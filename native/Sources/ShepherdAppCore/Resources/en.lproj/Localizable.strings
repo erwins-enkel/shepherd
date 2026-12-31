@@ -2552,6 +2552,8 @@
 "plangate_title" = "Pre-execution plan gate";
 "plangate_view" = "PLAN";
 "planpanel_back_aria" = "Back to session";
+"planpanel_current_failed" = "The plan was changed after the approval, but its current version couldn't be loaded. Nothing starts until you have read it. Press Go to try again.";
+"planpanel_current_unreviewed" = "This is the current plan. It was changed after the approval and hasn't been reviewed.";
 "planpanel_draft_load_failed" = "Could not load the plan. Reopen this panel to try again.";
 "planpanel_draft_loading" = "Loading plan…";
 "planpanel_draft_unreviewed" = "Live draft · not reviewed yet";
@@ -2572,6 +2574,7 @@
 "planpanel_native_go_failed" = "Execution could not be started. Try again.";
 "planpanel_native_not_releasable" = "The plan is not approved or is no longer in the planning phase.";
 "planpanel_no_verdict" = "The plan reviewer did not produce a verdict.";
+"planpanel_plan_changed" = "The plan changed since you opened it. Nothing was started. Read the current version before you start it.";
 "planpanel_plan_unavailable" = "No reviewed plan available yet.";
 "planpanel_proposed_caption" = "Proposed — not yet built · the plan text below is authoritative";
 "planpanel_quota_dismiss" = "Dismiss stall";

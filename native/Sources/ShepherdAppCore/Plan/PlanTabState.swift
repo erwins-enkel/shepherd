@@ -5,12 +5,12 @@ import SwiftUI
 
 public struct PlanTabWriter: Sendable {
     var review: @MainActor @Sendable (String) async throws -> PlanReviewResult
-    /// Go with the refusal cause; the Bool is `skipEffortSwitch` (#3434).
-    var go: @MainActor @Sendable (String, Bool) async throws -> PlanGoResult
+    /// Go with the refusal cause: session, hash of the shown plan (#4814), `skipEffortSwitch` (#3434).
+    var go: @MainActor @Sendable (String, String, Bool) async throws -> PlanGoResult
     var quota: @MainActor @Sendable (String, Bool) async throws -> PlanQuotaResult
 
     init(review: @escaping @MainActor @Sendable (String) async throws -> PlanReviewResult,
-         go: @escaping @MainActor @Sendable (String, Bool) async throws -> PlanGoResult,
+         go: @escaping @MainActor @Sendable (String, String, Bool) async throws -> PlanGoResult,
          quota: @escaping @MainActor @Sendable (String, Bool) async throws -> PlanQuotaResult) {
         self.review = review; self.go = go; self.quota = quota
     }
@@ -19,23 +19,24 @@ public struct PlanTabWriter: Sendable {
     init(review: @escaping @MainActor @Sendable (String) async throws -> PlanReviewResult,
          release: @escaping @MainActor @Sendable (String) async throws -> Bool,
          quota: @escaping @MainActor @Sendable (String, Bool) async throws -> PlanQuotaResult) {
-        self.init(review: review, go: { id, _ in try await release(id) ? .started : .refused(nil) }, quota: quota)
+        self.init(review: review, go: { id, _, _ in try await release(id) ? .started : .refused(nil) }, quota: quota)
     }
 
-    /// Started-or-not view of `go`, for writers that know no effort-switch cause.
+    /// Started-or-not view of `go`, for writers that know no cause. Read back, it names no plan, and
+    /// the server refuses an empty hash.
     var release: @MainActor @Sendable (String) async throws -> Bool {
-        get { { [go] id in try await go(id, false) == .started } }
-        set { go = { id, _ in try await newValue(id) ? .started : .refused(nil) } }
+        get { { [go] id in try await go(id, "", false) == .started } }
+        set { go = { id, _, _ in try await newValue(id) ? .started : .refused(nil) } }
     }
 
-    var draft: (@MainActor @Sendable (String) async throws -> String?)?
+    var plan: (@MainActor @Sendable (String) async throws -> PlanSnapshot?)?
 
     public static func live(_ client: ShepherdClient, host: String? = nil) -> Self {
         var writer = Self(review: { id in
             try await ShepherdClient.$expectedHost.withValue(host) { try await client.reviewPlan(sessionID: id) }
-        }, go: { id, skip in
+        }, go: { id, planHash, skip in
             try await ShepherdClient.$expectedHost.withValue(host) {
-                try await client.goPlanGate(sessionID: id, skipEffortSwitch: skip)
+                try await client.goPlanGate(sessionID: id, planHash: planHash, skipEffortSwitch: skip)
             }
         }, quota: { id, resume in
             try await ShepherdClient.$expectedHost.withValue(host) {
@@ -43,8 +44,8 @@ public struct PlanTabWriter: Sendable {
                 return try await client.dismissPlanQuota(sessionID: id)
             }
         })
-        writer.draft = { id in
-            try await ShepherdClient.$expectedHost.withValue(host) { try await client.planDraft(sessionID: id) }
+        writer.plan = { id in
+            try await ShepherdClient.$expectedHost.withValue(host) { try await client.sessionPlan(sessionID: id) }
         }
         return writer
     }
@@ -66,11 +67,14 @@ public final class PlanTabActions {
     public private(set) var quotaBusy: Bool?
     public private(set) var quotaOutcome: StaticString?
     public private(set) var releaseNote: StaticString?
+    /// Go was not sent or refused because the live plan is not the one that was shown (#4814).
+    private var planChanged = false
     /// A Go the server withheld (#3434): its 409 code bridges until the gate update carrying the
     /// same `effortSwitchError` arrives.
     public private(set) var goRefusal: PlanGoRefusal?
     public var confirming = false
     private var pendingGate: PlanGate?
+    private var pendingHash: String?
     private let writer: PlanTabWriter
     private let isCurrent: @MainActor () -> Bool
     private let sleep: @MainActor (Duration) async throws -> Void
@@ -89,6 +93,7 @@ public final class PlanTabActions {
         awaitingReview = false
         quotaOutcome = nil
         releaseNote = nil
+        planChanged = false
         cancelConfirmation()
     }
     #endif
@@ -105,22 +110,56 @@ public final class PlanTabActions {
         self.sleep = sleep
     }
 
-    public enum Draft {
-        case loading, missing, failed, loaded(String)
-    }
-    public private(set) var draft: Draft = .missing
+    private var read: PlanVersion.Read?
+    private var readSequence = 0
 
-    public func loadDraft() async {
-        guard gate == nil, session.planPhase?.known == .planning, session.status.known != .archived,
-              let read = writer.draft else { return }
-        draft = .loading
+    /// What the views show and Go releases are one value, so Go can never start unread text.
+    public var shown: PlanVersion { .shown(session: effectiveSession, gate: gate, read: read) }
+
+    /// Changes whenever the live plan has to be read again.
+    public struct ReadKey: Hashable { let reads: Bool, gateHash: String?, liveHash: String? }
+    public var readKey: ReadKey {
+        .init(reads: PlanVersion.readsLive(session: effectiveSession, gate: gate),
+              gateHash: gate?.planHash, liveHash: gate?.livePlanHash)
+    }
+
+    /// Reads the live plan. The last read stays on screen until the newest one is in.
+    public func loadPlan() async {
+        guard readKey.reads, let fetch = writer.plan else { return }
+        readSequence &+= 1
+        let mine = readSequence
+        let gateHash = gate?.planHash
+        let result: PlanVersion.Read.Result
         do {
-            let text = try await read(session.id)
-            guard !Task.isCancelled, gate == nil else { return }
-            draft = text.map(Draft.loaded) ?? .missing
-        } catch {
-            if !Task.isCancelled { draft = .failed }
+            if let plan = try await fetch(session.id) { result = .loaded(plan) } else { result = .missing }
+        } catch { result = .failed }
+        guard mine == readSequence, !Task.isCancelled else { return }
+        read = .init(gateHash: gateHash, result: result)
+        reconcile()
+    }
+
+    /// What to say when there is no text to show.
+    public var emptyPlanKey: StaticString {
+        guard gate == nil, readKey.reads else { return "planpanel_empty" }
+        switch shown.live {
+        case .loading: return "planpanel_draft_loading"
+        case .failed: return "planpanel_draft_load_failed"
+        case .missing, .loaded: return "planpanel_empty"
         }
+    }
+
+    /// The gate, with `livePlanHash` as fresh as the read.
+    private var freshGate: PlanGate? {
+        guard var value = gate else { return nil }
+        if shown.live == .loaded { value.livePlanHash = shown.hash }
+        return value
+    }
+    /// The plan was edited after its approval, whether or not its current text could be read.
+    public var edited: Bool { PlanGateChip.edited(freshGate) }
+    /// What to say about a plan that is not the one the operator read.
+    public var planNote: StaticString? {
+        if shown.live == .failed, edited || planChanged { return "planpanel_current_failed" }
+        return planChanged ? "planpanel_plan_changed" : nil
     }
 
     public var gate: PlanGate? { model.gates[session.id] }
@@ -134,7 +173,7 @@ public final class PlanTabActions {
     public var chip: PlanGateChip { .chip(session: effectiveSession, gate: gate, reviewing: reviewing) }
     public var canReview: Bool { PlanGateChip.canOfferPlanReview(session: effectiveSession, gate: gate) }
     public var reviewBlock: PlanReviewBlockReason? {
-        PlanGateChip.canTriggerPlanReview(session: effectiveSession, gate: gate, reviewing: inFlight)
+        PlanGateChip.canTriggerPlanReview(session: effectiveSession, gate: freshGate, reviewing: inFlight)
     }
     public var canRelease: Bool { model.canRelease(session) }
     public var stalled: Bool {
@@ -160,7 +199,13 @@ public final class PlanTabActions {
         }
         if gate != nil || !canReview { planUnavailable = false }
         if gate?.approved != false || (gate?.round ?? 0) < (gate?.cap ?? 0) { heldAtCap = false }
-        if !canRelease || pendingGate != gate { cancelConfirmation() }
+        if !canRelease || pendingGate != gate {
+            cancelConfirmation()
+        } else if let asked = pendingHash, asked != shown.hash {
+            // The question was about the text that was on screen until now.
+            cancelConfirmation()
+            planChanged = true
+        }
     }
 
     public func review() async {
@@ -203,44 +248,50 @@ public final class PlanTabActions {
     public func requestConfirmation() {
         guard isCurrent(), canRelease, !inFlight, quotaBusy == nil else { return }
         pendingGate = gate
+        pendingHash = shown.hash
         confirming = true
     }
 
-    public func cancelConfirmation() { confirming = false; pendingGate = nil }
+    public func cancelConfirmation() { confirming = false; pendingGate = nil; pendingHash = nil }
 
     public func release() async {
         let consent = pendingGate
+        let planHash = pendingHash
         cancelConfirmation()
-        guard isCurrent(), let consent, consent == gate, canRelease,
+        guard isCurrent(), let consent, consent == gate, let planHash, planHash == shown.hash, canRelease,
               !inFlight, quotaBusy == nil else { return }
-        await go(skipEffortSwitch: false)
+        await go(planHash: planHash, skipEffortSwitch: false)
     }
 
     /// The withheld notice's two ways out (#3434): Retry Go, or Go at planning effort via
     /// `skipEffortSwitch`. The original Go was already confirmed, so no second confirmation.
     public func retryWithheldGo(skipEffortSwitch: Bool) async {
-        guard isCurrent(), effortSwitch?.isWithheld == true, canRelease,
+        guard isCurrent(), effortSwitch?.isWithheld == true, canRelease, let planHash = shown.hash,
               !inFlight, quotaBusy == nil else { return }
-        await go(skipEffortSwitch: skipEffortSwitch)
+        await go(planHash: planHash, skipEffortSwitch: skipEffortSwitch)
     }
 
-    private func go(skipEffortSwitch: Bool) async {
+    private func go(planHash: String, skipEffortSwitch: Bool) async {
         let mine = generation
         #if os(iOS)
         let presentation = presentationGeneration
         #endif
         busy = true
         releaseNote = nil
+        planChanged = false
         goRefusal = nil
         defer { if mine == generation { busy = false } }
         do {
-            let result = try await writer.go(session.id, skipEffortSwitch)
+            let result = try await writer.go(session.id, planHash, skipEffortSwitch)
             #if os(iOS)
             guard presentation == presentationGeneration else { return }
             #endif
             guard valid(mine) else { return }
             switch result {
             case .started: model.markReleased(session.id)
+            case .planChanged:
+                planChanged = true
+                await loadPlan()
             case .refused(let code):
                 goRefusal = code
                 releaseNote = "planpanel_native_not_releasable"
@@ -289,6 +340,7 @@ public final class PlanTabActions {
 
     public func teardown() {
         generation &+= 1
+        readSequence &+= 1
         bridgeTask?.cancel()
         outcomeTask?.cancel()
         bridgeTask = nil

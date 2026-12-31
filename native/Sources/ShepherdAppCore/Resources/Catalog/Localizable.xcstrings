@@ -43905,6 +43905,40 @@
         }
       }
     },
+    "planpanel_current_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Plan wurde nach der Freigabe geändert, aber die aktuelle Fassung konnte nicht geladen werden. Es startet nichts, bevor du sie gelesen hast. Drücke „Los“, um es noch einmal zu versuchen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plan was changed after the approval, but its current version couldn't be loaded. Nothing starts until you have read it. Press Go to try again."
+          }
+        }
+      }
+    },
+    "planpanel_current_unreviewed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist der aktuelle Plan. Er wurde nach der Freigabe geändert und nicht geprüft."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is the current plan. It was changed after the approval and hasn't been reviewed."
+          }
+        }
+      }
+    },
     "planpanel_draft_load_failed": {
       "extractionState": "manual",
       "localizations": {
@@ -44242,6 +44276,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "The plan reviewer did not produce a verdict."
+          }
+        }
+      }
+    },
+    "planpanel_plan_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Plan hat sich geändert, seit du ihn geöffnet hast. Es wurde nichts gestartet. Lies die aktuelle Fassung, bevor du sie startest."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plan changed since you opened it. Nothing was started. Read the current version before you start it."
           }
         }
       }

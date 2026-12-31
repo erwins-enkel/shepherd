@@ -70,6 +70,15 @@ final class IOSPlanTests: XCTestCase {
         XCTAssertFalse(IOSPlanPresentation.opensPlan(session: s, gate: nil, questionsUnanswered: false))
     }
 
+    func testChangedPlanKeepsOnlyFormsAtTheirOwnIndex() throws {
+        let note = VisualBlock(value1: .init(_type: .richText, id: "why", markdown: "Approved reasoning"))
+        let blocks = [note, VisualBlock(value13: block())]
+        XCTAssertEqual(IOSVisualBlocksView.shown(blocks, formsOnly: false).map(\.offset), [0, 1])
+        let forms = IOSVisualBlocksView.shown(blocks, formsOnly: true)
+        XCTAssertEqual(forms.map(\.offset), [1])
+        XCTAssertNotNil(try XCTUnwrap(forms.first).element.value13)
+    }
+
     func testGoalChipNamesConditionAndWhatGoDoes() {
         var s = session()
         s.goalCondition = " tests pass "

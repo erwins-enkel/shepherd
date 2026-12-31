@@ -106,11 +106,11 @@ struct RemoteSessionParityTests {
                     json: Data(#"{"error":"missing","code":"no_plan"}"#.utf8))
         let writer = PlanTabWriter.live(client, host: "mac")
         async let queue = ShepherdClient.$expectedHost.withValue("other") { try await client.getBuildQueue(id: "b") }
-        let text = try await writer.draft?("a")
-        let result = try await writer.go("a", false)
-        let local = try await client.planDraft(sessionID: "local")
+        let plan = try await writer.plan?("a")
+        let result = try await writer.go("a", "hash", false)
+        let local = try await client.sessionPlan(sessionID: "local")
         let loaded = try await queue
-        #expect(text == "Draft")
+        #expect(plan?.plan == "Draft" && plan?.planHash == "hash")
         #expect(result == .refused(nil))
         #expect(local == nil)
         #expect(loaded.sessionId == "b")

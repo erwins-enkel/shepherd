@@ -23,7 +23,7 @@ private struct IOSPlanInstance: View {
     var body: some View {
         ScrollView { IOSPlanBody(presentation: presentation) }
             .accessibilityIdentifier("detail-tab-plan")
-            .task(id: presentation.actions.gate == nil) { await presentation.actions.loadDraft() }
+            .task(id: presentation.actions.readKey) { await presentation.actions.loadPlan() }
             .onAppear { presentation.update(session: session, visible: true, active: scenePhase == .active) }
             .onChange(of: scenePhase) { _, phase in presentation.update(active: phase == .active) }
             .onChange(of: session) { _, value in presentation.update(session: value) }
@@ -61,26 +61,25 @@ struct IOSPlanBody: View {
                     .accessibilityIdentifier("plan-readonly")
             }
             environments
-            if PlanGateChip.edited(actions.gate) {
+            if actions.shown.state == .changed {
+                Text(verbatim: L.t("planpanel_current_unreviewed")).foregroundStyle(SessionListStyle.amber)
+                    .accessibilityIdentifier("plan-current-unreviewed")
+            } else if actions.edited {
                 Text(verbatim: L.t("planpanel_edited_note")).foregroundStyle(SessionListStyle.amber)
             }
-            if let blocks = actions.gate?.blocks, !blocks.isEmpty {
+            // The other blocks describe the plan that was approved, not the edited one on screen.
+            let formsOnly = actions.shown.state == .changed
+            if let blocks = actions.gate?.blocks, blocks.contains(where: { !formsOnly || $0.value13 != nil }) {
                 Text(verbatim: L.t("planpanel_proposed_caption")).sessionFont(label: true)
                     .foregroundStyle(SessionListStyle.muted)
-                IOSVisualBlocksView(blocks: blocks, presentation: presentation, fixture: fixture)
+                IOSVisualBlocksView(blocks: blocks, presentation: presentation, fixture: fixture, formsOnly: formsOnly)
             }
-            if let source = actions.gate?.plan, !source.isEmpty {
-                IOSPlanMarkdownView(source: source, fixture: fixture)
-            } else if actions.gate == nil {
-                switch actions.draft {
-                case .loaded(let text):
-                    Text(verbatim: L.t("planpanel_draft_unreviewed")).sessionFont(label: true)
-                    IOSPlanMarkdownView(source: text, fixture: fixture)
-                case .loading: Text(verbatim: L.t("planpanel_draft_loading"))
-                case .failed: Text(verbatim: L.t("planpanel_draft_load_failed"))
-                case .missing: Text(verbatim: L.t("planpanel_empty"))
-                }
-            } else { Text(verbatim: L.t("planpanel_empty")) }
+            if actions.shown.state == .draft {
+                Text(verbatim: L.t("planpanel_draft_unreviewed")).sessionFont(label: true)
+            }
+            if !actions.shown.text.isEmpty {
+                IOSPlanMarkdownView(source: actions.shown.text, fixture: fixture)
+            } else { Text(verbatim: L.t(actions.emptyPlanKey)) }
             if let gate = actions.gate { verdict(gate) }
             if actions.heldAtCap {
                 Text(verbatim: L.t(actions.stalled ? "planpanel_review_at_cap" : "planpanel_review_at_cap_no_resume"))
@@ -104,7 +103,7 @@ struct IOSPlanBody: View {
             if let effortSwitch = actions.effortSwitch { effortSwitchNotice(effortSwitch) }
             footer
             // The withheld notice above already names why Go was refused (#3434).
-            if let key = actions.releaseNote, actions.effortSwitch?.isWithheld != true {
+            if let key = actions.planNote ?? (actions.effortSwitch?.isWithheld == true ? nil : actions.releaseNote) {
                 Text(verbatim: L.t(key)).foregroundStyle(SessionListStyle.amber).accessibilityIdentifier("plan-release-note")
             }
         }

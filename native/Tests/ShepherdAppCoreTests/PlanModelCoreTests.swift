@@ -444,7 +444,7 @@ struct PlanTabTests {
         var calls: [Bool] = []
         var results: [PlanGoResult] = [.refused(.busy), .refused(.unconfirmed), .started]
         var writer = writer()
-        writer.go = { _, skip in calls.append(skip); return results.removeFirst() }
+        writer.go = { _, _, skip in calls.append(skip); return results.removeFirst() }
         let actions = PlanTabActions(session: session, model: model, writer: writer)
         defer { actions.teardown(); model.teardown() }
         #expect(actions.effortSwitch == nil)
@@ -483,6 +483,112 @@ struct PlanTabTests {
         #expect(EffortSwitchState.resolve(session: session, gate: gate) == .notRestored(effort: L.t("effort_label_high")))
         gate.effortSwitchError = .init(unknown: "newer_code")
         #expect(EffortSwitchState.resolve(session: session, gate: gate) == nil)
+    }
+
+    private func live(_ text: String, hash: String) -> PlanSnapshot {
+        .init(plan: text, planHash: hash, revision: nil)
+    }
+
+    /// #4814: the shown plan falls back to the reviewed one unless a current read says otherwise.
+    @Test func shownPlanFollowsOnlyACurrentRead() async throws {
+        let (model, session) = await fixture(approved: true)
+        defer { model.teardown() }
+        let gate = try #require(model.gates[session.id])
+        func shown(_ read: PlanVersion.Read?, gate: PlanGate?, session: Session) -> PlanVersion {
+            PlanVersion.shown(session: session, gate: gate, read: read)
+        }
+        let edit = PlanVersion.Read(gateHash: "hash", result: .loaded(live("# Edited", hash: "edited")))
+        let changed = shown(edit, gate: gate, session: session)
+        #expect(changed.state == .changed && changed.text == "# Edited" && changed.hash == "edited")
+        let stale = PlanVersion.Read(gateHash: "earlier", result: .loaded(live("# Edited", hash: "edited")))
+        let same = PlanVersion.Read(gateHash: "hash", result: .loaded(live("# Deployment\n", hash: "hash")))
+        let reads: [PlanVersion.Read?] = [
+            nil, stale, same, PlanVersion.Read(gateHash: "hash", result: .missing),
+            PlanVersion.Read(gateHash: "hash", result: .failed),
+        ]
+        for read in reads {
+            let version = shown(read, gate: gate, session: session)
+            #expect(version.state == .reviewed && version.text == "# Deployment" && version.hash == "hash")
+        }
+        var executing = session
+        executing.planPhase = .init(known: .executing)
+        #expect(shown(edit, gate: gate, session: executing).state == .reviewed)
+        let draft = PlanVersion.Read(gateHash: nil, result: .loaded(live("# Draft", hash: "draft")))
+        #expect(shown(draft, gate: nil, session: session).state == .draft)
+        #expect(shown(nil, gate: nil, session: session).hash == nil)
+    }
+
+    @Test func goSendsTheShownHashAndAChangedPlanIsReadAgain() async throws {
+        let (model, session) = await fixture(approved: true)
+        var plans = [live("# First edit", hash: "first"), live("# Second edit", hash: "second")]
+        var results: [PlanGoResult] = [.planChanged, .started]
+        var hashes: [String] = []
+        var writer = writer()
+        writer.plan = { _ in plans.removeFirst() }
+        writer.go = { _, hash, _ in hashes.append(hash); return results.removeFirst() }
+        let actions = PlanTabActions(session: session, model: model, writer: writer)
+        defer { actions.teardown(); model.teardown() }
+        #expect(actions.shown.hash == "hash" && actions.reviewBlock == .approved)
+        await actions.loadPlan()
+        #expect(actions.shown.state == .changed && actions.edited)
+        #expect(actions.reviewBlock == nil, "the read knows of the edit before the gate does")
+        actions.requestConfirmation()
+        await actions.release()
+        #expect(hashes == ["first"] && actions.canRelease)
+        #expect(actions.planNote.map { L.t($0) } == L.t("planpanel_plan_changed"))
+        #expect(actions.shown.text == "# Second edit")
+        actions.requestConfirmation()
+        await actions.release()
+        #expect(hashes == ["first", "second"] && !actions.canRelease)
+        #expect(actions.planNote == nil)
+    }
+
+    @Test func consentIsForTheTextThatWasOnScreen() async throws {
+        let (model, session) = await fixture(approved: true)
+        var hashes: [String] = []
+        var writer = writer()
+        let edit = live("# Edited", hash: "edited")
+        writer.plan = { _ in edit }
+        writer.go = { _, hash, _ in hashes.append(hash); return .started }
+        let actions = PlanTabActions(session: session, model: model, writer: writer)
+        defer { actions.teardown(); model.teardown() }
+        actions.requestConfirmation()
+        await actions.loadPlan()
+        #expect(!actions.confirming)
+        #expect(actions.planNote.map { L.t($0) } == L.t("planpanel_plan_changed"))
+        await actions.release()
+        #expect(hashes.isEmpty)
+    }
+
+    @Test func failedReadSaysSoOnlyForAKnownEditAndLateReadsAreIgnored() async throws {
+        let (model, session) = await fixture(approved: true)
+        let latch = PlanReadLatch()
+        var fails = true
+        var writer = writer()
+        let edit = live("# Late", hash: "late")
+        writer.plan = { _ in
+            if fails { throw ShepherdError.notFound }
+            await latch.enter()
+            return edit
+        }
+        writer.go = { _, _, _ in .planChanged }
+        let actions = PlanTabActions(session: session, model: model, writer: writer)
+        defer { actions.teardown(); model.teardown() }
+        await actions.loadPlan()
+        #expect(actions.shown.hash == "hash" && actions.planNote == nil)
+        actions.requestConfirmation()
+        await actions.release()
+        #expect(actions.planNote.map { L.t($0) } == L.t("planpanel_current_failed"))
+        #expect(actions.canRelease, "Go stays available: it checks and reads again")
+        fails = false
+        let late = Task { await actions.loadPlan() }
+        let deadline = ContinuousClock.now + .seconds(10)
+        while await latch.count == 0, ContinuousClock.now < deadline { await Task.yield() }
+        fails = true
+        await actions.loadPlan()
+        await latch.open()
+        await late.value
+        #expect(actions.shown.text == "# Deployment", "the newest read wins")
     }
 
     @Test func changedGateAndCancelledConsentNeverRelease() async throws {

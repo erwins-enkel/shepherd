@@ -15,6 +15,8 @@
 # <tmpDir> (created+owned by the caller, NOT this script) contains:
 #   egress.nft     — nftables ruleset (loaded with `nft -f`).
 #   dnsmasq.argv   — dnsmasq arguments, one per line (read into a bash array).
+#   proxy.argv     — the 443 proxy's command line, one arg per line. It reads the
+#                    allowed names from egress-hosts.json and creates proxy.ready.
 #
 # <inner argv...> is execed verbatim inside the netns. Its stdio (fds 0/1/2 =
 # the inherited PTY) MUST pass through unchanged — do NOT redirect it.
@@ -60,6 +62,7 @@ done
 [ -d "$TMP" ] || die "tmp dir does not exist: $TMP"
 [ -r "$TMP/egress.nft" ] || die "missing or unreadable: $TMP/egress.nft"
 [ -r "$TMP/dnsmasq.argv" ] || die "missing or unreadable: $TMP/dnsmasq.argv"
+[ -r "$TMP/proxy.argv" ] || die "missing or unreadable: $TMP/proxy.argv"
 
 # ── required host tools ───────────────────────────────────────────────────────
 for tool in setpriv unshare slirp4netns nft dnsmasq; do
@@ -72,12 +75,12 @@ trap cleanup EXIT INT TERM
 
 # Live-reload channel (see reload_loop below): Shepherd writes a seq here to apply a changed
 # allowlist without restarting the agent. Created before the ns so it exists once the agent runs.
-rm -f "$TMP/reload.fifo" "$TMP/reload.status"
+rm -f "$TMP/reload.fifo" "$TMP/reload.status" "$TMP/proxy.ready"
 mkfifo -m 600 "$TMP/reload.fifo" || die "mkfifo failed: $TMP/reload.fifo"
 
 # ── (A) netns owner = PID 1 of a fresh pid+net+user ns under pdeathsig ─────────
 # Inside the ns: bring lo up, wait for slirp's tap0 to appear, load nft, start
-# dnsmasq, then exec the inner argv (inheriting the PTY fds).
+# dnsmasq and the 443 proxy, then exec the inner argv (inheriting the PTY fds).
 setpriv --pdeathsig SIGKILL \
   unshare --user --map-root-user --net --pid --fork --mount-proc --kill-child --forward-signals \
   bash -c '
@@ -92,6 +95,14 @@ setpriv --pdeathsig SIGKILL \
     # Best-effort: lets the devfwd DNAT (egress.nft) hand slirp hostfwd traffic to a dev server
     # bound to the netns loopback. Failure only means such a server stays unreachable.
     sysctl -qw net.ipv4.conf.tap0.route_localnet=1 2>/dev/null || true
+    # The nft rules trust source ports below 1024 because the agent cannot bind them.
+    sysctl -qw net.ipv4.ip_unprivileged_port_start=1024 2>/dev/null ||
+      [ "$(cat /proc/sys/net/ipv4/ip_unprivileged_port_start 2>/dev/null)" = 1024 ] || {
+      echo "egress-runner: cannot reserve ports below 1024; refusing to exec agent" >&2
+      exit 1
+    }
+    # Best-effort: no TIME_WAIT in this netns, so the proxy can reuse its few source ports at once.
+    sysctl -qw net.ipv4.tcp_max_tw_buckets=0 2>/dev/null || true
     nft -f "$1" || {
       echo "egress-runner: nft load failed; refusing to exec agent" >&2
       exit 1
@@ -102,6 +113,23 @@ setpriv --pdeathsig SIGKILL \
     sleep 0.2
     kill -0 "$DNSMASQ_PID" 2>/dev/null || {
       echo "egress-runner: dnsmasq failed to start; refusing to exec agent" >&2
+      exit 1
+    }
+    # 443 proxy: a crash restarts it, and 443 stays closed meanwhile (nft lets only its source ports
+    # out). env -i and cd /: it must not pick up config from the worktree or the agent env.
+    mapfile -t PROXY < "$3/proxy.argv"
+    proxy_loop() {
+      cd / || return
+      while :; do
+        env -i BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 "${PROXY[@]}"
+        sleep 0.5
+      done
+    }
+    proxy_loop </dev/null >/dev/null 2>&1 &
+    for i in $(seq 1 100); do [ -e "$3/proxy.ready" ] && break; sleep 0.05; done
+    [ -e "$3/proxy.ready" ] || {
+      echo "egress-runner: 443 proxy failed to start; refusing to exec agent" >&2
+      tail -n 1 "$3/egress-proxy.log" >&2 2>/dev/null
       exit 1
     }
     # Live reload: Shepherd rewrites egress.reload.nft + dnsmasq.argv and writes a seq to

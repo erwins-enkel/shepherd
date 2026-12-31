@@ -41,7 +41,7 @@ describe("needsInstall (version-guard predicate)", () => {
 
   it("skips a tool above the floor", () => {
     expect(needsInstall("24.0.0", NODE_MIN_VERSION)).toBe(false);
-    expect(needsInstall("1.3.0", BUN_MIN_VERSION)).toBe(false);
+    expect(needsInstall("1.4.0", BUN_MIN_VERSION)).toBe(false);
   });
 
   it("presence-only (no floor) installs only when absent", () => {
@@ -59,7 +59,7 @@ describe("selectPrereqCommand", () => {
 
   it("returns nothing for an adequate tool (above floor)", () => {
     const bun = PREREQS.find((p) => p.bin === "bun")!;
-    expect(selectPrereqCommand(bun, { version: "1.3.0" })).toBeUndefined();
+    expect(selectPrereqCommand(bun, { version: "1.4.0" })).toBeUndefined();
   });
 
   it("returns nothing for an adequate presence-only tool (claude present)", () => {

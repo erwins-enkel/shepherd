@@ -36,6 +36,7 @@ import {
   buildEgressReloadNft,
   requestEgressReload,
   SLIRP_HOST_GATEWAY,
+  writeEgressConfigFiles,
   writeEgressReloadFiles,
 } from "../src/egress";
 import { slirpApiCall } from "../src/netns-dev-forward";
@@ -72,12 +73,11 @@ const SKIP = egressRunnerShouldSkip({
 
 // ── helpers ─────────────────────────────────────────────────────────────────────
 
-/** Write a minimal-but-valid egress.nft + dnsmasq.argv into a fresh tmp dir. */
+/** Write the runner's config files into a fresh tmp dir. */
 function makeTmp(): string {
   const dir = mkdtempSync(join(tmpdir(), "egress-runner-"));
   const cfg = buildEgressConfig(["api.anthropic.com"], { tmpDir: dir });
-  writeFileSync(join(dir, "egress.nft"), cfg.nftRuleset);
-  writeFileSync(join(dir, "dnsmasq.argv"), cfg.dnsmasqArgv.join("\n"));
+  writeEgressConfigFiles(dir, cfg);
   return dir;
 }
 
@@ -91,8 +91,7 @@ function makeTmpWithGateway(port: number): string {
     tmpDir: dir,
     hostGateways: [{ ip: SLIRP_HOST_GATEWAY, port }],
   });
-  writeFileSync(join(dir, "egress.nft"), cfg.nftRuleset);
-  writeFileSync(join(dir, "dnsmasq.argv"), cfg.dnsmasqArgv.join("\n"));
+  writeEgressConfigFiles(dir, cfg);
   return dir;
 }
 
@@ -274,8 +273,7 @@ test.skipIf(SKIP)(
     // Short base: the slirp API socket path must fit AF_UNIX's 108 bytes, or the runner omits it.
     const dir = mkdtempSync(join(process.env.XDG_RUNTIME_DIR || "/tmp", "egr-"));
     const cfg = buildEgressConfig(["api.anthropic.com"], { tmpDir: dir });
-    writeFileSync(join(dir, "egress.nft"), cfg.nftRuleset);
-    writeFileSync(join(dir, "dnsmasq.argv"), cfg.dnsmasqArgv.join("\n"));
+    writeEgressConfigFiles(dir, cfg);
     tmpDirs.push(dir);
     const devPort = 5173;
     const serve = `Bun.serve({hostname:"127.0.0.1",port:${devPort},fetch:()=>new Response("dev")});await Bun.sleep(20000)`;
@@ -384,8 +382,8 @@ test.skipIf(SKIP)(
     const dir = mkdtempSync(join(tmpdir(), "egress-runner-failclosed-"));
     tmpDirs.push(dir);
     const cfg = buildEgressConfig(["api.anthropic.com"], { tmpDir: dir });
+    writeEgressConfigFiles(dir, cfg);
     writeFileSync(join(dir, "egress.nft"), "this is not valid nft\n");
-    writeFileSync(join(dir, "dnsmasq.argv"), cfg.dnsmasqArgv.join("\n"));
 
     const sentinel = join(dir, "AGENT_RAN");
     const proc = Bun.spawn([SCRIPT, "--tmp", dir, "--", "bash", "-c", `touch ${sentinel}`], {

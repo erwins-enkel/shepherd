@@ -75,7 +75,7 @@ function versionRunner(map: Record<string, string | Error>): DiagnosticsDeps["ru
 
 const HEALTHY_VERSIONS: Record<string, string> = {
   herdr: "herdr 0.7.0",
-  bun: "1.3.10",
+  bun: "1.4.4",
   node: "v24.14.1",
   git: "git version 2.45.0",
   claude: "1.2.3 (Claude Code)",
@@ -280,7 +280,7 @@ describe("DiagnosticsService probes", () => {
     [
       "bun",
       "bun",
-      "1.3.10",
+      "1.4.4",
       "1.0.0",
       "diagnostics_hint_bun_ok",
       "diagnostics_hint_bun_outdated",

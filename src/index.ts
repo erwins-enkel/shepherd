@@ -402,7 +402,7 @@ import { MIN_BUN_VERSION, bunTooOld } from "./runtime-guard";
 
 if (bunTooOld(Bun.version)) {
   console.warn(
-    `[shepherd] Bun ${Bun.version} is older than ${MIN_BUN_VERSION}: it can drop connections and crash — run \`bun upgrade\` and restart`,
+    `[shepherd] Bun ${Bun.version} is older than ${MIN_BUN_VERSION}: autonomous sessions can't start, and versions before 1.3.2 also drop connections and crash — run \`bun upgrade\` and restart`,
   );
 }
 

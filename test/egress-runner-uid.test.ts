@@ -66,6 +66,10 @@ test.skipIf(!hostCapable())("inner agent runs as the host uid, not root", () => 
   }
   writeFileSync(join(tmp, "egress.nft"), "");
   writeFileSync(join(tmp, "dnsmasq.argv"), "-d\n");
+  writeFileSync(
+    join(tmp, "proxy.argv"),
+    ["/bin/sh", "-c", `: > '${tmp}/proxy.ready'; exec /bin/sleep 30`].join("\n"),
+  );
   writeFileSync(join(tmp, "resolv.conf"), "nameserver 127.0.0.1\n");
   writeFileSync(join(tmp, "nsswitch.conf"), "hosts: files dns\n");
 

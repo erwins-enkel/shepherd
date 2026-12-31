@@ -7,7 +7,8 @@
  *
  * The mechanism: an autonomous agent runs inside a rootless network namespace.
  * dnsmasq resolves ONLY allowlisted domains (pinning resolved IPs into an nftables
- * set); nft rejects all other outbound traffic. This module produces the config
+ * set); TCP 443 goes through a per-session proxy that checks the TLS server name
+ * (`scripts/egress-sni-proxy.ts`); nft rejects all other outbound traffic. This module produces the config
  * artefacts consumed by later tasks (backend detection, the runner script, service
  * wiring). It never spawns processes itself.
  */
@@ -19,6 +20,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   writeFileSync,
   constants as fsConstants,
@@ -27,7 +29,8 @@ import * as fsp from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { execFileSync, execFileAsync } from "./instrument";
-import { resolveNodeBin } from "./node-bin";
+import { HOSTNAME_RE, IPV4_RE, patternCovers } from "./egress-pattern";
+import { resolveBunBin, resolveNodeBin } from "./node-bin";
 import { shepherdRuntimeDir } from "./runtime-dir";
 import {
   type BackendProbeDeps,
@@ -100,6 +103,12 @@ export function egressRunnerPath(): string {
   return join(resolve(import.meta.dir, ".."), "scripts", "egress-runner.sh");
 }
 
+/** The per-session 443 proxy's argv (one line per arg in `proxy.argv`, read by egress-runner.sh). */
+function egressProxyArgv(tmpDir: string): string[] {
+  const script = join(resolve(import.meta.dir, ".."), "scripts", "egress-sni-proxy.ts");
+  return [resolveBunBin() ?? process.execPath, script, tmpDir];
+}
+
 let _egressBackendCache: EgressBackend | undefined;
 
 /** Clear the per-process egress backend cache. {@link refreshEgressBackend} overwrites it in
@@ -152,6 +161,8 @@ function buildProbeInnerArgv(tmpDir: string, deps: EgressBackendProbeDeps): stri
   writeFile(join(tmpDir, "dnsmasq.argv"), cfg.dnsmasqArgv.join("\n"));
   writeFile(join(tmpDir, "resolv.conf"), cfg.resolvConf);
   writeFile(join(tmpDir, "nsswitch.conf"), cfg.nsswitchConf);
+  writeFile(join(tmpDir, "egress-hosts.json"), JSON.stringify(cfg.proxyHosts));
+  writeFile(join(tmpDir, "proxy.argv"), egressProxyArgv(tmpDir).join("\n"));
 
   const probeMembrane = buildProbeMembrane(tmpDir, deps);
   const membraneFlags = buildMembraneFlags(
@@ -493,17 +504,14 @@ const SLIRP4NETNS_HOSTLOOPBACK_MIN: [number, number, number] = [1, 0, 0];
 export const DNSMASQ_QUERY_PORT_MIN = 512;
 export const DNSMASQ_QUERY_PORT_MAX = 1023;
 
+/** Source ports the session's 443 proxy dials from (nft range), privileged so the agent can't use
+ *  them. TCP only, so they never collide with dnsmasq's UDP query ports. */
+const PROXY_SOURCE_PORTS = "1-1023";
+
 /** dnsmasq min-cache-ttl in seconds: keeps resolved IPs pinned in the nft set longer. */
 const DEFAULT_MIN_CACHE_TTL = 600;
 
 // ── hostname validation ───────────────────────────────────────────────────────
-
-/**
- * RFC 1123 hostname: each label starts+ends with alphanumeric, hyphens in the middle;
- * requires ≥2 labels (dot-separated), so bare names and leading/trailing-hyphen labels
- * (e.g. -foo.com, foo-.com, .foo.com) are rejected.
- */
-const HOSTNAME_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
 /**
  * Trim + lowercase a host and accept it ONLY if it is a syntactically valid
@@ -527,7 +535,6 @@ const EGRESS_DEFAULT_PORT = 443;
 
 /** `[*.]host[:port]`: an optional leading `*.` label, a host, an optional port without leading zero. */
 const EGRESS_ENTRY_RE = /^(\*\.)?([^:*]+)(?::([1-9]\d{0,4}))?$/;
-const IPV4_RE = /^\d+(\.\d+)+$/;
 
 /** One parsed allowlist entry: `pattern` is an exact host or `*.host` (strict subdomains only). */
 interface EgressEntry {
@@ -682,13 +689,6 @@ export function egressEntryCovered(entry: string, allowlist: string[]): boolean 
   });
 }
 
-/** Whether allowlist pattern `pattern` (`d` / `*.d`) covers `target` (a host or `*.host`). */
-function patternCovers(pattern: string, target: string): boolean {
-  if (!pattern.startsWith("*.")) return target === pattern;
-  const base = pattern.slice(2);
-  return target.endsWith(`.${base}`) || target === pattern;
-}
-
 // ── config types + builder ────────────────────────────────────────────────────
 
 /** All generated config artefacts for one egress-sandboxed agent run. */
@@ -701,6 +701,8 @@ export interface EgressConfig {
   resolvConf: string;
   /** Content for the nsswitch.conf override file. */
   nsswitchConf: string;
+  /** Patterns open on 443, which the session's proxy checks the TLS server name against. */
+  proxyHosts: string[];
 }
 
 /**
@@ -714,6 +716,8 @@ export interface EgressConfig {
  * @param opts.hostGateways  Opens exactly these host IP+port pairs outbound (least-privilege
  *                           reachability via the slirp host-loopback gateway: the agent ingress,
  *                           and the on-demand Postgres port when the repo uses it).
+ * @param opts.sniProxy      Route TCP 443 through the session's proxy (default true). False only to
+ *                           reload a session whose runner predates the proxy and has none running.
  */
 export function buildEgressConfig(
   allowlist: string[],
@@ -723,6 +727,7 @@ export function buildEgressConfig(
     minCacheTtl?: number;
     nftSet?: string;
     hostGateways?: HostGateway[];
+    sniProxy?: boolean;
   },
 ): EgressConfig {
   const resolver = opts.resolver ?? SLIRP_RESOLVER;
@@ -730,6 +735,7 @@ export function buildEgressConfig(
   const nftSet = opts.nftSet ?? DEFAULT_NFT_SET;
   const { tmpDir } = opts;
   const hostGateways = opts.hostGateways ?? [];
+  const sniProxy = opts.sniProxy ?? true;
 
   // Guard: nftSet is interpolated directly into dnsmasq and nft config — must be safe.
   if (!/^[a-z0-9#_]+$/i.test(nftSet)) {
@@ -794,6 +800,11 @@ export function buildEgressConfig(
   // to 127.0.0.1 is reachable too (needs tap0 route_localnet, set by the runner).
   // Allowed IPs are open on ONE TCP port each (#3923): set `allowed` on 443, set `allowed_p<N>`
   // on N for every `host:N` entry.
+  // TCP 443 (`sniProxy`): table `egressnat` redirects it to the session's proxy on the netns loopback,
+  // except from the privileged source ports the proxy itself dials from, and only those reach the
+  // `allowed` set on 443. The agent can't bind them (same basis as DNSMASQ_QUERY_PORT_MIN). The
+  // filter chain still sees the original interface after the redirect, hence the 127.0.0.1 accept.
+  // Other ports may not be TLS, so they stay address-based.
   const ports = [...new Set([EGRESS_DEFAULT_PORT, ...[...groups.values()].flat()])].sort(
     (a, b) => a - b,
   );
@@ -801,8 +812,26 @@ export function buildEgressConfig(
     .map((p) => `  set ${portSetName("allowed", p)} {\n    type ipv4_addr\n    flags timeout\n  }`)
     .join("\n");
   const allowRules = ports
-    .map((p) => `    ip daddr @${portSetName("allowed", p)} tcp dport ${p} accept`)
+    .map((p) => {
+      const source =
+        sniProxy && p === EGRESS_DEFAULT_PORT ? `tcp sport ${PROXY_SOURCE_PORTS} ` : "";
+      return `    ip daddr @${portSetName("allowed", p)} ${source}tcp dport ${p} accept`;
+    })
     .join("\n");
+  const proxyAccept = sniProxy
+    ? `    ip daddr 127.0.0.1 tcp dport ${EGRESS_DEFAULT_PORT} accept\n`
+    : "";
+  const proxyTable = sniProxy
+    ? `table ip egressnat {
+  chain out {
+    type nat hook output priority -100;
+    oifname "lo" return
+    tcp sport ${PROXY_SOURCE_PORTS} return
+    tcp dport ${EGRESS_DEFAULT_PORT} redirect to :${EGRESS_DEFAULT_PORT}
+  }
+}
+`
+    : "";
   const hostGatewayRule = hostGateways
     .map((g) => `\n    ip daddr ${g.ip} tcp dport ${g.port} accept`)
     .join("");
@@ -813,7 +842,7 @@ ${sets}
     oifname "lo" accept
     ct state established,related accept
     ip daddr ${resolver} udp sport ${DNSMASQ_QUERY_PORT_MIN}-${DNSMASQ_QUERY_PORT_MAX} udp dport 53 accept
-${allowRules}${hostGatewayRule}
+${proxyAccept}${allowRules}${hostGatewayRule}
     meta nfproto ipv6 reject
     meta l4proto tcp reject with tcp reset
     reject
@@ -825,13 +854,14 @@ table ip devfwd {
     iifname "tap0" ip daddr ${SLIRP_GUEST_ADDR} dnat to 127.0.0.1
   }
 }
-`;
+${proxyTable}`;
 
   return {
     dnsmasqArgv,
     nftRuleset,
     resolvConf: "nameserver 127.0.0.1\n",
     nsswitchConf: "hosts: files dns\n",
+    proxyHosts: [...groups].filter(([, p]) => p.includes(EGRESS_DEFAULT_PORT)).map(([d]) => d),
   };
 }
 
@@ -1016,8 +1046,8 @@ function egressTmpRoot(): string {
 
 /**
  * Materialize the egress config artefacts into `tmpDir` (created recursively).
- * Writes egress.nft, dnsmasq.argv (one arg per line), resolv.conf, nsswitch.conf —
- * exactly the files egress-runner.sh + the membrane override binds consume.
+ * Writes egress.nft, dnsmasq.argv + proxy.argv (one arg per line), egress-hosts.json, resolv.conf,
+ * nsswitch.conf — exactly the files egress-runner.sh + the membrane override binds consume.
  */
 export function writeEgressConfigFiles(tmpDir: string, cfg: EgressConfig): void {
   mkdirSync(tmpDir, { recursive: true });
@@ -1025,22 +1055,33 @@ export function writeEgressConfigFiles(tmpDir: string, cfg: EgressConfig): void 
   writeFileSync(join(tmpDir, "dnsmasq.argv"), cfg.dnsmasqArgv.join("\n"), "utf8");
   writeFileSync(join(tmpDir, "resolv.conf"), cfg.resolvConf, "utf8");
   writeFileSync(join(tmpDir, "nsswitch.conf"), cfg.nsswitchConf, "utf8");
+  writeFileSync(join(tmpDir, "proxy.argv"), egressProxyArgv(tmpDir).join("\n"), "utf8");
+  writeProxyHosts(tmpDir, cfg);
   // A reload script left from an earlier spawn of this session must never reach the new runner.
   rmSync(join(tmpDir, "egress.reload.nft"), { force: true });
+}
+
+/** Swap in the proxy's host list. Renamed into place: the proxy re-reads it on every connection. */
+function writeProxyHosts(tmpDir: string, cfg: EgressConfig): void {
+  const file = join(tmpDir, "egress-hosts.json");
+  writeFileSync(`${file}.tmp`, JSON.stringify(cfg.proxyHosts), "utf8");
+  renameSync(`${file}.tmp`, file);
 }
 
 // ── live reload (allowlist edits reach running sessions) ───────────────────────
 
 /**
  * The nft script the runner's reload loop applies (`nft -f`, one atomic transaction) to swap a
- * running session's ruleset for `cfg`'s. `flushPinned` (an entry was removed) drops both tables
+ * running session's ruleset for `cfg`'s. `flushPinned` (an entry was removed) drops the tables
  * first, so IPs pinned for removed hosts are revoked. Otherwise the chains are emptied and the
  * full ruleset re-declared on top: nft merges a declaration into an existing table, so existing
  * sets keep their pinned IPs, new port sets are created and the rules land in the empty chains.
  */
 export function buildEgressReloadNft(cfg: EgressConfig, opts: { flushPinned: boolean }): string {
+  // Only when the ruleset has it: a session without the proxy has no such table to delete.
+  const proxied = cfg.nftRuleset.includes("table ip egressnat");
   const prefix = opts.flushPinned
-    ? "delete table inet egress\ndelete table ip devfwd\n"
+    ? `delete table inet egress\ndelete table ip devfwd\n${proxied ? "delete table ip egressnat\n" : ""}`
     : [
         "add table inet egress",
         "add chain inet egress out { type filter hook output priority 0; policy drop; }",
@@ -1048,18 +1089,27 @@ export function buildEgressReloadNft(cfg: EgressConfig, opts: { flushPinned: boo
         "add table ip devfwd",
         "add chain ip devfwd pre { type nat hook prerouting priority -100; }",
         "flush chain ip devfwd pre",
+        ...(proxied
+          ? [
+              "add table ip egressnat",
+              "add chain ip egressnat out { type nat hook output priority -100; }",
+              "flush chain ip egressnat out",
+            ]
+          : []),
         "",
       ].join("\n");
   return prefix + cfg.nftRuleset;
 }
 
-/** Write the reload artefacts: the reload nft script plus the new dnsmasq argv + ruleset. Sync
+/** Write the reload artefacts: the reload nft script plus the new dnsmasq argv, ruleset and
+ *  proxy host list. Sync
  *  (tiny files) so a caller can check {@link readEgressSpawnId} and write in one loop tick, with
  *  no respawn of the session slipping in between. */
 export function writeEgressReloadFiles(tmpDir: string, cfg: EgressConfig, reloadNft: string): void {
   writeFileSync(join(tmpDir, "egress.reload.nft"), reloadNft, "utf8");
   writeFileSync(join(tmpDir, "dnsmasq.argv"), cfg.dnsmasqArgv.join("\n"), "utf8");
   writeFileSync(join(tmpDir, "egress.nft"), cfg.nftRuleset, "utf8");
+  writeProxyHosts(tmpDir, cfg);
 }
 
 /** How a live reload request ended. `unsupported`: no reload loop listening (a runner from
@@ -1136,6 +1186,9 @@ export interface EgressSpawnInputs {
   /** A reload timed out or failed part-way, so what the session runs is unknown: the next reapply
    *  must reload (dropping pinned IPs) even when `allowlist` matches the wanted list. */
   uncertain?: boolean;
+  /** The spawn runs the 443 proxy; absent for one from before it, whose reloads must keep the
+   *  ruleset without the redirect (see {@link buildEgressConfig}). */
+  sniProxy?: boolean;
 }
 
 const SPAWN_INPUTS_FILE = "egress-spawn.json";
@@ -1188,7 +1241,8 @@ export async function readEgressSpawnInputs(tmpDir: string): Promise<EgressSpawn
       isStringArray(v.allowlist) &&
       (v.hostGateways === undefined ||
         (Array.isArray(v.hostGateways) && v.hostGateways.every(isHostGateway))) &&
-      (v.uncertain === undefined || typeof v.uncertain === "boolean");
+      (v.uncertain === undefined || typeof v.uncertain === "boolean") &&
+      (v.sniProxy === undefined || typeof v.sniProxy === "boolean");
     return ok ? (v as EgressSpawnInputs) : null;
   } catch {
     return null;

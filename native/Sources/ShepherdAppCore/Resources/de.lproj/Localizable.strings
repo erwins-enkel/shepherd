@@ -1834,7 +1834,7 @@
 "native_local_bun_outdated_title" = "Bun muss aktualisiert werden";
 "native_local_bun_outdated_what_body" = "Er führt `bun upgrade` aus und startet den Server danach neu. Das dauert meist unter einer Minute. Dein Arbeitsordner, deine Sessions und Einstellungen bleiben unverändert.";
 "native_local_bun_outdated_what_title" = "Was der Button macht";
-"native_local_bun_outdated_why_body" = "Bun %1$@ hat einen Fehler: Sobald Shepherd seine Hintergrundarbeit startet, bricht Bun offene Verbindungen ab und stürzt kurz darauf ab. Die App meldet dann irreführend eine andere API-Version.";
+"native_local_bun_outdated_why_body" = "In Bun %1$@ fehlen Korrekturen und Funktionen, auf die Shepherd angewiesen ist. Je nach Version kann der Server Verbindungen verlieren oder abstürzen, oder einzelne Sessions starten nicht.";
 "native_local_bun_outdated_why_label" = "Warum ist das nötig?";
 "native_local_bun_outdated_why_title" = "Die Ursache";
 "native_local_bun_upgrade" = "Bun aktualisieren";

@@ -33,17 +33,28 @@ describe("buildEgressReloadNft", () => {
     const out = buildEgressReloadNft(cfg, { flushPinned: false });
     expect(out).toContain("flush chain inet egress out\n");
     expect(out).toContain("flush chain ip devfwd pre\n");
+    expect(out).toContain("flush chain ip egressnat out\n");
     expect(out).not.toContain("delete table");
     expect(out.endsWith(cfg.nftRuleset)).toBe(true);
     expect(out).toContain("set allowed_p8443");
   });
 
-  test("flushPinned drops both tables before re-declaring", () => {
+  test("flushPinned drops the tables before re-declaring", () => {
     const out = buildEgressReloadNft(cfg, { flushPinned: true });
-    expect(out.startsWith("delete table inet egress\ndelete table ip devfwd\n")).toBe(true);
+    expect(
+      out.startsWith(
+        "delete table inet egress\ndelete table ip devfwd\ndelete table ip egressnat\n",
+      ),
+    ).toBe(true);
     expect(out).not.toContain("flush chain");
     expect(out.endsWith(cfg.nftRuleset)).toBe(true);
   });
+});
+
+test("a session without the proxy never gets a script naming its table", () => {
+  const cfg = buildEgressConfig(["a.example.com"], { tmpDir: "/t", sniProxy: false });
+  for (const flushPinned of [true, false])
+    expect(buildEgressReloadNft(cfg, { flushPinned })).not.toContain("egressnat");
 });
 
 describe("writeEgressReloadFiles", () => {
@@ -54,7 +65,21 @@ describe("writeEgressReloadFiles", () => {
     expect(readFileSync(join(d, "egress.reload.nft"), "utf8")).toBe("RELOAD");
     expect(readFileSync(join(d, "dnsmasq.argv"), "utf8")).toBe(cfg.dnsmasqArgv.join("\n"));
     expect(readFileSync(join(d, "egress.nft"), "utf8")).toBe(cfg.nftRuleset);
+    expect(JSON.parse(readFileSync(join(d, "egress-hosts.json"), "utf8"))).toEqual([
+      "a.example.com",
+    ]);
   });
+});
+
+test("writeEgressConfigFiles writes the proxy's argv and host list", () => {
+  const d = tmp();
+  writeEgressConfigFiles(d, buildEgressConfig(["a.example.com"], { tmpDir: d }));
+  const argv = readFileSync(join(d, "proxy.argv"), "utf8").split("\n");
+  expect(argv).toHaveLength(3);
+  expect(argv[1]).toEndWith("scripts/egress-sni-proxy.ts");
+  expect(existsSync(argv[1]!)).toBe(true);
+  expect(argv[2]).toBe(d);
+  expect(JSON.parse(readFileSync(join(d, "egress-hosts.json"), "utf8"))).toEqual(["a.example.com"]);
 });
 
 test("writeEgressConfigFiles drops a reload script left by an earlier spawn", () => {
@@ -140,6 +165,7 @@ describe("egress spawn inputs", () => {
       ],
       connectorHosts: ["mcp-proxy.anthropic.com"],
       allowlist: ["a.example.com"],
+      sniProxy: true,
     };
     writeEgressSpawnInputs(d, inputs);
     expect(await readEgressSpawnInputs(d)).toEqual(inputs);

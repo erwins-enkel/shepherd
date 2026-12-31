@@ -32,7 +32,11 @@ const SHIMS: Record<string, string> = {
 
 let dirs: string[] = [];
 afterEach(() => {
-  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  for (const d of dirs) {
+    // The shimmed unshare makes no pid namespace, so nothing reaps the runner's background loops.
+    spawnSync("pkill", ["-KILL", "-f", d]);
+    rmSync(d, { recursive: true, force: true });
+  }
   dirs = [];
 });
 
@@ -49,6 +53,11 @@ function setup(): { bin: string; tmp: string } {
   }
   writeFileSync(join(tmp, "egress.nft"), "");
   writeFileSync(join(tmp, "dnsmasq.argv"), "-d\n");
+  // Stand-in 443 proxy: reports ready, then idles.
+  writeFileSync(
+    join(tmp, "proxy.argv"),
+    ["/bin/sh", "-c", `: > '${tmp}/proxy.ready'; exec /bin/sleep 30`].join("\n"),
+  );
   return { bin, tmp };
 }
 
@@ -61,4 +70,17 @@ test("inner agent reads the runner's stdin (not /dev/null)", () => {
   });
   expect(r.stdout.toString()).toBe("hello-from-pty\n");
   expect(r.status).toBe(0);
-});
+}, 20_000);
+
+test("a 443 proxy that never reports ready keeps the agent from starting", () => {
+  const { bin, tmp } = setup();
+  writeFileSync(join(tmp, "proxy.argv"), "/bin/false");
+  writeFileSync(join(tmp, "proxy.ready"), ""); // left by an earlier spawn
+  const r = spawnSync(SCRIPT, ["--tmp", tmp, "--", "echo", "agent-ran"], {
+    env: { PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}` },
+    timeout: 20_000,
+  });
+  expect(r.stderr.toString()).toContain("443 proxy failed to start");
+  expect(r.stdout.toString()).toBe("");
+  expect(r.status).toBe(1);
+}, 20_000);

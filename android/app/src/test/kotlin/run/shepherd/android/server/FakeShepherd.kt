@@ -43,7 +43,7 @@ class ServerSocket : WebSocketListener() {
 class FakeShepherd {
     val web = MockWebServer()
     val url by lazy { web.url("/") }
-    private val answers = ConcurrentHashMap<String, () -> MockResponse>()
+    private val answers = ConcurrentHashMap<String, (RecordedRequest) -> MockResponse>()
 
     init {
         val cookie = "shepherd_session=fake; Path=/; HttpOnly"
@@ -58,12 +58,16 @@ class FakeShepherd {
         web.dispatcher =
             object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest) =
-                    answers["${request.method} ${request.url.encodedPath}"]?.invoke() ?: MockResponse(code = 404)
+                    answers["${request.method} ${request.url.encodedPath}"]?.invoke(request) ?: MockResponse(code = 404)
             }
         web.start()
     }
 
     fun on(route: String, answer: () -> MockResponse) {
+        answers[route] = { answer() }
+    }
+
+    fun onRequest(route: String, answer: (RecordedRequest) -> MockResponse) {
         answers[route] = answer
     }
 
@@ -74,6 +78,21 @@ class FakeShepherd {
 
     fun acceptEvents() =
         on("GET /events") { MockResponse.Builder().webSocketUpgrade(ServerSocket().also(sockets::add)).build() }
+
+    /** Takes any push registration, with all categories on. */
+    fun acceptPush() {
+        on("GET /api/push/vapid", 200, """{"publicKey":"KEY"}""")
+        on("GET /api/push/prefs", 200, """{"categories":{"agent":true,"reviews":true,"ci":true}}""")
+        for (route in listOf("subscribe", "unsubscribe", "prefs")) on("POST /api/push/$route", 200, """{"ok":true}""")
+    }
+
+    /** The body of the next request to [route]; what comes before it is skipped. */
+    fun awaitRequest(route: String): String {
+        while (true) {
+            val request = web.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS) ?: error("no $route")
+            if ("${request.method} ${request.url.encodedPath}" == route) return request.body?.utf8().orEmpty()
+        }
+    }
 
     fun link(code: String = CODE) =
         "shepherd://pair?server=http%3A%2F%2F${url.host}%3A${url.port}&code=$code"

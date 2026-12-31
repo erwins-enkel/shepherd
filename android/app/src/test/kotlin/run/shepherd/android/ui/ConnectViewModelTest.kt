@@ -19,6 +19,8 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.MemoryChats
+import run.shepherd.android.push.FakePhone
+import run.shepherd.android.push.MemoryPush
 import run.shepherd.android.task.MemoryDrafts
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
@@ -47,6 +49,8 @@ class ConnectViewModelTest {
             EncryptedCredentialStore(folder.root) { testKey() },
             MemoryChats(),
             MemoryDrafts(),
+            FakePhone(),
+            MemoryPush(),
             SignIn(http, "Pixel 9"),
             http,
             scope,

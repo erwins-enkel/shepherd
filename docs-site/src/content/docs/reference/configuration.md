@@ -118,6 +118,10 @@ A keypair is generated and persisted in the `settings` table on first use, so pu
 with none of these set. Provide them to pin a stable pair across DB resets — a rotated
 keypair invalidates every existing browser subscription, which then has to re-subscribe.
 
+The Android app uses the same Web Push over the phone's Google services. It needs no Google or
+Firebase key: Google forwards the messages but can't read them. Phones without Google services
+get no push.
+
 | Variable                 | Default                                    | Purpose                                                                                                                                                                                                                                                                        |
 | ------------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `SHEPHERD_VAPID_PUBLIC`  | _(generated + persisted)_                  | VAPID public key, handed to the browser when it subscribes                                                                                                                                                                                                                     |
@@ -138,7 +142,7 @@ upload the `.p8` file or paste its text, enter the key and team IDs, and save. T
 the key (it must be Apple's EC P-256 key) and both IDs right away and takes the change without a
 restart. The key is stored in `apns.json` beside the database at mode `0600`, and no route ever
 returns it — the dialog only shows that a key is on file, since when, and the last APNs error.
-The same section lists every registered device (iPhone and browser) with its categories, a test
+The same section lists every registered device (iPhone, Android app and browser) with its categories, a test
 send that bypasses presence and cooldown, and removal.
 
 The variables below still work for deployments and override the stored value field by field; a

@@ -5,7 +5,7 @@
       "id": "push",
       "feature": "Push notifications for sessions that need the operator",
       "ios": ["App/IOSPushRegistration.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "badge",

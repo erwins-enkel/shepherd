@@ -10638,6 +10638,67 @@ components:
         agent: { type: boolean }
         reviews: { type: boolean }
         ci: { type: boolean }
+    PushKey:
+      type: object
+      additionalProperties: true
+      required: [publicKey]
+      properties:
+        publicKey:
+          type: [string, "null"]
+          description: The server's VAPID public key, base64url without padding; null when the server has no push.
+    PushSubscriptionKeys:
+      type: object
+      additionalProperties: false
+      required: [p256dh, auth]
+      properties:
+        p256dh:
+          { type: string, description: "The device's P-256 public key, uncompressed, base64url." }
+        auth: { type: string, description: "The device's auth secret, base64url." }
+    PushSubscriptionRequest:
+      type: object
+      additionalProperties: false
+      required: [endpoint, keys]
+      properties:
+        endpoint:
+          type: string
+          description: Where the push service takes messages for this device. Must be a public https URL.
+        keys:
+          $ref: "#/components/schemas/PushSubscriptionKeys"
+        locale:
+          type: string
+          description: Notification language for this device (en or de; anything else reads as en).
+        coveredInstances:
+          type: array
+          maxItems: 64
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+          description: As in ApnsRegistration.
+        relayRemote:
+          type: boolean
+          description: As in ApnsRegistration.
+    PushEndpointRequest:
+      type: object
+      additionalProperties: false
+      required: [endpoint]
+      properties:
+        endpoint: { type: string }
+    PushPrefs:
+      type: object
+      additionalProperties: true
+      required: [categories]
+      properties:
+        categories:
+          $ref: "#/components/schemas/PushCategories"
+    PushPrefsRequest:
+      type: object
+      additionalProperties: false
+      required: [endpoint, categories]
+      properties:
+        endpoint: { type: string }
+        categories:
+          $ref: "#/components/schemas/PushCategories"
     PushDevice:
       type: object
       additionalProperties: true
@@ -10648,6 +10709,12 @@ components:
         kind:
           type: string
           enum: [ios, web]
+          description: How the device is reached. The Android app is reached by Web Push, so it is web; see platform.
+        platform:
+          type: string
+          enum: [android]
+          x-shepherd-open-enum: true
+          description: The app a web device belongs to. Absent for browsers and iOS devices, and on older servers.
         environment:
           type: [string, "null"]
           enum: [sandbox, production, null]
@@ -18655,6 +18722,123 @@ paths:
                 $ref: "#/components/schemas/Error"
         "502":
           description: Handler refusal; see the verified status matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/push/vapid:
+    get:
+      operationId: getPushKey
+      description: The key a device registers with at its push service (Web Push, RFC 8292).
+      responses:
+        "200":
+          description: The key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushKey"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/push/subscribe:
+    post:
+      operationId: subscribePush
+      description: Registers a browser or the Android app for Web Push. Registering the same endpoint again keeps its categories.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushSubscriptionRequest"
+      responses:
+        "200":
+          description: Registered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: Malformed subscription or relay fields, or an endpoint that is no public https URL.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/push/unsubscribe:
+    post:
+      operationId: unsubscribePush
+      description: Removes the device with this endpoint. Also succeeds when there is none.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushEndpointRequest"
+      responses:
+        "200":
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: Malformed body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/push/prefs:
+    get:
+      operationId: getPushPrefs
+      description: Which notification categories the device receives. All are on for an unknown endpoint.
+      parameters:
+        - name: endpoint
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The categories.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushPrefs"
+        "400":
+          description: The endpoint is missing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: setPushPrefs
+      description: Sets which notification categories the device receives.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushPrefsRequest"
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: Malformed body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No device is registered with this endpoint.
           content:
             application/json:
               schema:

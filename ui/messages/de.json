@@ -2049,8 +2049,8 @@
   "settings_notify_session_required": "Push lässt sich nur nach der Anmeldung mit dem Operator-Passwort verwalten, nicht mit einem Zugriffstoken.",
   "settings_notify_load_failed": "Die Push-Einstellungen ließen sich nicht laden.",
   "settings_notify_devices_title": "Geräte",
-  "settings_notify_devices_hint": "Alle iPhones und Browser, die von diesem Server Benachrichtigungen bekommen. Die Kategorien gelten je Gerät.",
-  "settings_notify_devices_empty": "Noch kein Gerät registriert. Öffne die iPhone-App oder schalte unten Benachrichtigungen für diesen Browser ein.",
+  "settings_notify_devices_hint": "Alle iPhones, Android-Telefone und Browser, die von diesem Server Benachrichtigungen bekommen. Die Kategorien gelten je Gerät.",
+  "settings_notify_devices_empty": "Noch kein Gerät registriert. Öffne die iPhone- oder Android-App oder schalte unten Benachrichtigungen für diesen Browser ein.",
   "settings_notify_kind_ios": "iPhone-App",
   "settings_notify_kind_web": "Browser",
   "settings_notify_this_browser": "dieser Browser",
@@ -10788,5 +10788,13 @@
   "android_plan_block_broken": "Ein Teil des Plans konnte hier nicht angezeigt werden. Im Browser siehst du den ganzen Plan.",
   "android_plan_steer_waiting": "Der Agent wartet im Chat auf eine Antwort. Beantworte sie zuerst.",
   "android_queue_load_failed": "Die Build-Queue konnte nicht geladen werden.",
-  "android_queue_not_saved": "Die Änderung wurde nicht gespeichert. Versuche es erneut."
+  "android_queue_not_saved": "Die Änderung wurde nicht gespeichert. Versuche es erneut.",
+  "settings_notify_kind_android": "Android-App",
+  "android_push_channel": "Sitzungen, die dich brauchen",
+  "android_push_no_google": "Benachrichtigungen sind nicht verfügbar: Dieses Telefon hat keine Google-Dienste.",
+  "android_push_server_without": "Dieser Server kann keine Benachrichtigungen an dieses Telefon senden.",
+  "android_push_blocked": "Android blockiert die Benachrichtigungen von Shepherd.",
+  "android_push_open_settings": "Android-Einstellungen öffnen",
+  "android_push_no_address": "Die Google-Dienste haben dieses Telefon nicht registriert. Prüfe die Internetverbindung und versuche es erneut.",
+  "android_push_not_saved": "Deine Auswahl wurde nicht gespeichert."
 }

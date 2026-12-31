@@ -37,6 +37,7 @@ fun SettingsScreen(connection: ServerConnection, state: SettingsUiState, onBack:
         (server as? ServerState.Reachable)?.let {
             Detail(stringResource(R.string.settings_about_version), it.version)
         }
+        NotificationsSection(connection.push)
         WideButton(
             stringResource(R.string.settings_logout_button),
             enabled = !state.signingOut,

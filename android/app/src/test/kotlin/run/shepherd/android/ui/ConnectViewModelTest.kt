@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.MemoryChats
+import run.shepherd.android.task.MemoryDrafts
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import run.shepherd.android.R
@@ -45,6 +46,7 @@ class ConnectViewModelTest {
             profiles,
             EncryptedCredentialStore(folder.root) { testKey() },
             MemoryChats(),
+            MemoryDrafts(),
             SignIn(http, "Pixel 9"),
             http,
             scope,

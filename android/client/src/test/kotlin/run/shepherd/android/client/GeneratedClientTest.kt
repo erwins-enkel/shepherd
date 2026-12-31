@@ -14,6 +14,7 @@ import okhttp3.OkHttpClient
 import retrofit2.HttpException
 import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.HerdrState
+import run.shepherd.android.api.models.IssueFilterSettings
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionStatus
 
@@ -54,6 +55,18 @@ class GeneratedClientTest {
         assertEquals(
             listOf(SessionStatus.unknown_default_open_api, SessionStatus.running),
             ShepherdJson.decodeFromString<List<Session>>(list).map { it.status },
+        )
+    }
+
+    @Test
+    fun `a map of enum values is a map`() {
+        val filter =
+            """{"scope":"all","forks":"all","hiddenLabels":[],"hideActive":false,"hideSubIssues":true,
+                "hideBlocked":true,"repoOverrides":{"/repos/a":"mine"}}"""
+
+        assertEquals(
+            mapOf("/repos/a" to "mine"),
+            ShepherdJson.decodeFromString<IssueFilterSettings>(filter).repoOverrides,
         )
     }
 

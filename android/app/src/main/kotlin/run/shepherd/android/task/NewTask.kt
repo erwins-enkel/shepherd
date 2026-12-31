@@ -1,0 +1,446 @@
+package run.shepherd.android.task
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import run.shepherd.android.api.models.AgentProvider
+import run.shepherd.android.api.models.BranchListing
+import run.shepherd.android.api.models.BranchStatus
+import run.shepherd.android.api.models.HeldTask
+import run.shepherd.android.api.models.Issue
+import run.shepherd.android.api.models.Repo
+import run.shepherd.android.api.models.RepoConfig
+import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.Settings
+import run.shepherd.android.api.models.SpawnPhase
+import run.shepherd.android.api.models.SpawnProgressEvent
+import run.shepherd.android.api.models.UsageLimits
+import run.shepherd.android.server.RefusedException
+import run.shepherd.android.server.ServerProblem
+import run.shepherd.android.server.ServerProblemException
+import run.shepherd.android.server.StartProblem
+import run.shepherd.android.server.StartResult
+import run.shepherd.android.server.TaskServer
+
+/** Something read from the server. Neither a value nor a problem: still being read. */
+data class Read<T>(val value: T? = null, val problem: ServerProblem? = null) {
+    val loading: Boolean
+        get() = value == null && problem == null
+}
+
+/** The start that is under way. [phase] is null until the server reports one. */
+data class Starting(val spawnId: String, val since: Long, val phase: SpawnPhase? = null)
+
+/** How the last start ended. */
+sealed interface Outcome {
+    data class Started(val session: String) : Outcome
+
+    /** It runs on [machine], and this app can't show it. */
+    data class Elsewhere(val machine: String) : Outcome
+
+    data class Held(val task: HeldTask) : Outcome
+
+    /** The draft is still there. */
+    data class Failed(val problem: StartProblem) : Outcome
+}
+
+/**
+ * The task being written on one server (`ComposeModel.swift`, `ComposeSubmission.swift`). It outlives the
+ * screen, so uploads and a start go on without it. Everything is snapshot state of the main thread.
+ */
+class NewTask(
+    private val server: TaskServer,
+    saved: TaskDraft,
+    private val save: (TaskDraft) -> Unit,
+    /** Returns once the draft is on the disk. */
+    private val saveDurably: suspend (TaskDraft) -> Unit,
+    files: File,
+    /** The sessions known now. */
+    private val sessions: () -> List<Session>,
+    /** Adds a session to the list. */
+    private val list: suspend (Session) -> Unit,
+    spawns: Flow<SpawnProgressEvent>,
+    private val scope: CoroutineScope,
+    io: CoroutineDispatcher,
+    private val now: () -> Long,
+    private val newId: () -> String,
+) {
+    var draft by mutableStateOf(saved)
+        private set
+
+    val attachments = Attachments(saved.attachments, files, server::upload, ::keepFiles, scope, io, now, newId)
+
+    var repos by mutableStateOf(Read<List<Repo>>())
+        private set
+
+    var settings by mutableStateOf(Read<Settings>())
+        private set
+
+    var config by mutableStateOf(Read<RepoConfig>())
+        private set
+
+    var branches by mutableStateOf(Read<BranchListing>())
+        private set
+
+    /** The open issues of the repo. */
+    var issues by mutableStateOf(Read<List<Issue>>())
+        private set
+
+    /** GitHub didn't deliver them, so an empty list says nothing. */
+    var issuesFailed by mutableStateOf(false)
+        private set
+
+    private var limits by mutableStateOf<UsageLimits?>(null)
+    private var baseStatus by mutableStateOf<BranchStatus?>(null)
+
+    var repairing by mutableStateOf(false)
+        private set
+
+    var repairProblem by mutableStateOf<StartProblem?>(null)
+        private set
+
+    var starting by mutableStateOf<Starting?>(null)
+        private set
+
+    /** An attempt that was never answered, for instance because the app ended meanwhile. */
+    var outcome by mutableStateOf<Outcome?>(saved.attempt?.let { Outcome.Failed(StartProblem.MayHaveStarted) })
+        private set
+
+    /** The draft is from before the screen was opened. */
+    var restored by mutableStateOf(false)
+        private set
+
+    /** Files the last pick had too many. */
+    var leftOut by mutableStateOf(0)
+        private set
+
+    private var showing = false
+    private var loading: Job? = null
+    private var repoLoading: Job? = null
+    private var issuesLoading: Job? = null
+
+    init {
+        scope.launch {
+            spawns.collect { event ->
+                starting?.let { if (it.spawnId == event.spawnId) starting = it.copy(phase = event.phase) }
+            }
+        }
+    }
+
+    // What the screen shows and the request says.
+
+    private val defaults: RunDefaults?
+        get() = settings.value?.let { global -> config.value?.let { RunConfig.defaults(global, it) } }
+
+    val run: RunSelection
+        get() = RunConfig.resolve(defaults, RunPicks(draft.provider, draft.model, draft.effort))
+
+    /** Tells which repos were used lately. */
+    val knownSessions: List<Session>
+        get() = sessions()
+
+    val mythosAvailable: Boolean
+        get() = settings.value?.mythosAvailable == true
+
+    /** Null while the repo's own setting is unknown. */
+    val planGate: Boolean?
+        get() = draft.planGate ?: config.value?.planGateEnabled
+
+    val autopilot: Boolean?
+        get() = draft.autopilot ?: config.value?.autopilotEnabled
+
+    /** Null while the repo's branches are being read. */
+    val baseBranch: String?
+        get() = draft.baseBranch ?: if (branches.loading) null else Repositories.baseBranch(branches.value)
+
+    val baseMissing: Boolean
+        get() = Repositories.baseMissing(branches.value, baseStatus)
+
+    val holdLikely: Boolean
+        get() = Readiness.holdLikely(settings.value, limits, run.provider)
+
+    /** Why the task can't start now; null when it can. */
+    val blocker: Blocker?
+        get() = Readiness.blocker {
+            when (it) {
+                Blocker.Starting -> starting != null
+                // The request of an unanswered attempt is complete.
+                else -> draft.attempt == null && applies(it)
+            }
+        }
+
+    private fun applies(blocker: Blocker): Boolean =
+        when (blocker) {
+            Blocker.Starting -> starting != null
+            Blocker.Uploading -> attachments.rows.any { it.pending }
+            Blocker.UploadFailed -> attachments.rows.any { it.state is UploadState.Failed }
+            Blocker.Repairing -> repairing
+            Blocker.NoRepo -> draft.repo == null
+            Blocker.Loading -> settings.loading || config.loading || baseBranch == null
+            Blocker.BaseMissing -> baseMissing
+            Blocker.EmptyPrompt -> draft.prompt.isBlank() && draft.issue == null
+        }
+
+    // The screen comes and goes.
+
+    fun enter() {
+        showing = true
+        restored = draft.hasContent && starting == null
+        // Its session was already in the list when the operator came back.
+        if (outcome is Outcome.Started) outcome = null
+        load()
+    }
+
+    /** Also when the screen is only rebuilt, for instance on rotation. What it tells the operator stays. */
+    fun leave() {
+        showing = false
+    }
+
+    /** The operator closed the screen and has seen what it said. A failure stays with its draft. */
+    fun close() {
+        leftOut = 0
+        if (outcome !is Outcome.Failed) outcome = null
+    }
+
+    /** Reads everything the screen offers, again too after a failure. */
+    fun load() {
+        loading?.cancel()
+        // What is there stays until the answer comes; a problem doesn't.
+        settings = Read(settings.value)
+        repos = Read(repos.value)
+        loading =
+            scope.launch {
+                launch { settings = read(settings.value) { server.settings() } }
+                // Only decides whether to offer the choice to wait; without it the server still holds.
+                launch { limits = read { server.limits() }.value }
+                repos = read(repos.value) { server.repos() }
+                chooseFirstRepo()
+            }
+    }
+
+    /** A failed read keeps what was known [before]. */
+    private suspend fun <T> read(before: T? = null, request: suspend () -> T): Read<T> =
+        try {
+            Read(request())
+        } catch (e: ServerProblemException) {
+            Read(before, e.problem)
+        }
+
+    private fun chooseFirstRepo() {
+        val all = repos.value
+        val current = draft.repo
+        if (all == null || starting != null || draft.attempt != null) {
+            current?.let(::loadRepo)
+            return
+        }
+        // An untouched draft starts out in the repo used last; a repo that is gone can't be kept.
+        val keep = current != null && all.any { it.path == current } && draft != TaskDraft(repo = current)
+        val repo = if (keep) current else Repositories.preselected(all, sessions())?.path
+        if (repo != current) moveTo(repo, picked = false) else repo?.let(::loadRepo)
+    }
+
+    private fun moveTo(repo: String?, picked: Boolean) {
+        val written = draft.prompt.takeIf { it != draft.issue?.prompt }.orEmpty()
+        change { copy(repo = repo, repoPicked = picked, baseBranch = null, issue = null, prompt = written) }
+        issuesLoading?.cancel()
+        issues = Read()
+        issuesFailed = false
+        config = Read()
+        branches = Read()
+        repairing = false
+        repairProblem = null
+        repo?.let(::loadRepo)
+    }
+
+    private fun loadRepo(repo: String) {
+        repoLoading?.cancel()
+        config = Read(config.value)
+        branches = Read(branches.value)
+        baseStatus = null
+        repoLoading =
+            scope.launch {
+                launch { config = read(config.value) { server.repoConfig(repo) } }
+                branches = read(branches.value) { server.branches(repo) }
+                // Only a repo without any branch can lack a commit to start from.
+                if (branches.value?.branches?.isEmpty() == true)
+                    baseStatus = baseBranch?.let { base -> read { server.branchStatus(repo, base) }.value }
+            }
+    }
+
+    fun loadIssues() {
+        val repo = draft.repo ?: return
+        issuesLoading?.cancel()
+        issues = Read(issues.value)
+        issuesFailed = false
+        issuesLoading =
+            scope.launch {
+                val listing = read { server.issues(repo) }
+                issuesFailed = listing.value?.error != null
+                issues = Read(listing.value?.issues, listing.problem)
+            }
+    }
+
+    /** Makes the first commit of an empty repo, so a task has something to start from. */
+    fun repair() {
+        val repo = draft.repo ?: return
+        val branch = baseBranch ?: return
+        if (repairing || starting != null) return
+        repairing = true
+        repairProblem = null
+        scope.launch {
+            val problem =
+                try {
+                    server.createFirstCommit(repo, branch)
+                    null
+                } catch (e: RefusedException) {
+                    StartProblem.Refused(e.reason)
+                } catch (e: ServerProblemException) {
+                    StartProblem.NotReached(e.problem)
+                }
+            if (draft.repo != repo) return@launch
+            repairing = false
+            repairProblem = problem
+            if (problem == null) {
+                branches = Read()
+                loadRepo(repo)
+            }
+        }
+    }
+
+    // The operator's edits.
+
+    fun write(prompt: String) = change { copy(prompt = prompt) }
+
+    fun pickRepo(path: String) {
+        if (starting != null) return
+        if (path != draft.repo) {
+            moveTo(path, picked = true)
+        } else {
+            draft = draft.copy(repoPicked = true)
+            save(draft)
+        }
+    }
+
+    fun pickBaseBranch(name: String) = change { copy(baseBranch = name) }
+
+    /** [prompt] describes the issue; it fills the prompt unless something is written there. */
+    fun link(issue: Issue, prompt: String) = change {
+        val unwritten = this.prompt.isBlank() || this.prompt == this.issue?.prompt
+        copy(issue = LinkedIssue(issue, prompt), prompt = if (unwritten) prompt else this.prompt)
+    }
+
+    fun unlink() = change { copy(issue = null, prompt = prompt.takeIf { it != issue?.prompt }.orEmpty()) }
+
+    /** Another CLI has other models, so its default comes with it. */
+    fun pickProvider(provider: AgentProvider) = change {
+        if (provider == run.provider) copy(provider = provider) else copy(provider = provider, model = null)
+    }
+
+    fun pickModel(model: String) = change { copy(model = model) }
+
+    fun pickEffort(effort: String) = change { copy(effort = effort) }
+
+    fun pickPlanGate(on: Boolean) = change { copy(planGate = on) }
+
+    fun pickAutopilot(on: Boolean) = change { copy(autopilot = on) }
+
+    fun attach(files: List<PickedFile>) {
+        if (starting != null || files.isEmpty()) return
+        change { this }
+        leftOut = attachments.add(files)
+    }
+
+    fun detach(id: String) {
+        if (starting != null) return
+        change { this }
+        leftOut = 0
+        attachments.remove(id)
+    }
+
+    /** Throws the draft away. */
+    fun discard() {
+        if (starting != null) return
+        outcome = null
+        clear()
+    }
+
+    private fun clear() {
+        attachments.clear()
+        restored = false
+        draft = TaskDraft(repo = draft.repo)
+        save(draft)
+    }
+
+    /** An edited draft is another task, so an earlier attempt or refusal no longer speaks for it. */
+    private fun change(edit: TaskDraft.() -> TaskDraft) {
+        if (starting != null) return
+        draft = draft.edit().copy(attempt = null)
+        if ((outcome as? Outcome.Failed)?.problem is StartProblem.Refused) outcome = null
+        save(draft)
+    }
+
+    /** Also while a start is under way: this isn't the operator's edit. */
+    private fun keepFiles(files: List<Attachment>) {
+        draft = draft.copy(attachments = files)
+        save(draft)
+    }
+
+    // The start.
+
+    /** [force]: start although the server would hold the task back. */
+    fun start(force: Boolean = false) {
+        if (blocker != null) return
+        val attempt = draft.attempt ?: newAttempt(force) ?: return
+        starting = Starting(attempt.spawnId, now())
+        outcome = null
+        draft = draft.copy(attempt = attempt)
+        scope.launch {
+            // On the disk first: if the app ends now, the task may run and must not start twice.
+            saveDurably(draft)
+            val result = server.create(attempt.request, attempt.spawnId, attempt.key)
+            if (result is StartResult.Started && result.session.host == null) list(result.session)
+            starting = null
+            settle(result)
+        }
+    }
+
+    /** Null when old uploads have to be repeated first; [blocker] then says so. */
+    private fun newAttempt(force: Boolean): Attempt? {
+        if (attachments.renewStale()) return null
+        val repo = draft.repo ?: return null
+        val base = baseBranch ?: return null
+        return Attempt(newId(), newId(), draft.request(repo, base, run, force))
+    }
+
+    private fun settle(result: StartResult) {
+        when (result) {
+            is StartResult.Started -> {
+                val host = result.session.host
+                outcome =
+                    when {
+                        host != null -> Outcome.Elsewhere(host.name)
+                        showing -> Outcome.Started(result.session.id)
+                        else -> null
+                    }
+                clear()
+            }
+            is StartResult.Held -> {
+                outcome = Outcome.Held(result.task)
+                clear()
+            }
+            is StartResult.Failed -> {
+                // These are final for their key. Any other attempt may still be answered.
+                if (result.problem is StartProblem.Refused || result.problem == StartProblem.Interrupted) change { this }
+                // The server may have lost the files.
+                if (result.problem is StartProblem.Refused && result.problem.invalid) attachments.renewAll()
+                outcome = Outcome.Failed(result.problem)
+            }
+        }
+    }
+}

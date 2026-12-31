@@ -113,6 +113,19 @@ describe("OpenAPI Generator (Kotlin) derivation", () => {
     );
   });
 
+  test("a map of inline enum values becomes a map of strings", async () => {
+    const values = { type: "string", enum: ["repo", "rechner"] };
+    expect(await deriveSchema({ type: "object", additionalProperties: values })).toEqual({
+      type: "object",
+      additionalProperties: { type: "string" },
+    });
+    expect(nodes(derived).filter(({ path }) => path.endsWith("/additionalProperties"))).not.toEqual(
+      [],
+    );
+    for (const { path, node } of nodes(derived))
+      if (path.endsWith("/additionalProperties")) expect(node).not.toHaveProperty("enum");
+  });
+
   test("Kotlin-only properties join the typed ones, and never shadow one", async () => {
     const schema = (extra: Obj) => ({
       type: "object",

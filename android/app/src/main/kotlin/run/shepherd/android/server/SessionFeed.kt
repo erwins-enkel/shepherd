@@ -1,18 +1,28 @@
 package run.shepherd.android.server
 
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.encodeToJsonElement
 import retrofit2.Response
 import run.shepherd.android.api.apis.DefaultApi
+import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.SpawnProgressEvent
+import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.herd.HerdData
 
 private typealias Install = (HerdData) -> HerdData
@@ -64,6 +74,8 @@ internal constructor(
 
         data class Read(val part: Part, val job: Job, val outcome: Result<Install>) : Input
 
+        data class Created(val session: Session) : Input
+
         data object Refresh : Input
 
         data object Hidden : Input
@@ -74,6 +86,10 @@ internal constructor(
     private val inputs = Channel<Input>(Channel.UNLIMITED)
     private val mutableState = MutableStateFlow(FeedState())
     val state: StateFlow<FeedState> = mutableState.asStateFlow()
+    private val mutableSpawns = MutableSharedFlow<SpawnProgressEvent>(extraBufferCapacity = 16)
+
+    /** How far the sessions that are being started have come. */
+    val spawns: SharedFlow<SpawnProgressEvent> = mutableSpawns.asSharedFlow()
 
     // Everything below belongs to the one coroutine that runs [work].
     private var herd = HerdData()
@@ -110,6 +126,13 @@ internal constructor(
         inputs.trySend(Input.Refresh)
     }
 
+    /** Lists a session this phone just created, without waiting for the server to announce it. */
+    suspend fun add(session: Session) {
+        inputs.send(Input.Created(session))
+        // Before the first read there is no list it could be missing from.
+        withTimeoutOrNull(2.seconds) { state.first { !it.loaded || it.herd.sessions.any { s -> s.id == session.id } } }
+    }
+
     private suspend fun work(input: Input) {
         when (input) {
             is Input.Stream ->
@@ -123,6 +146,7 @@ internal constructor(
                     StreamEvent.Refused -> onSignInExpired()
                 }
             is Input.Read -> if (reading[input.part]?.job == input.job) finished(input)
+            is Input.Created -> apply(StreamEvent.Frame("session:new", ShepherdJson.encodeToJsonElement(input.session)))
             Input.Refresh -> {
                 mutableState.value = mutableState.value.copy(refreshing = true)
                 if (connected) Part.entries.forEach(::read) else stream.reconnectNow()
@@ -161,11 +185,25 @@ internal constructor(
     private fun frame(frame: StreamEvent.Frame) {
         // Left over from a connection that was given up; the next one reads everything again.
         if (!connected) return
-        if (frame.name in REREAD) {
-            read(Part.WorkingBlocked)
-            read(Part.Blocks)
-            return
+        when (frame.name) {
+            in REREAD -> {
+                read(Part.WorkingBlocked)
+                read(Part.Blocks)
+            }
+            "spawn:progress" -> progress(frame)?.let(mutableSpawns::tryEmit)
+            else -> apply(frame)
         }
+    }
+
+    private fun progress(frame: StreamEvent.Frame): SpawnProgressEvent? =
+        try {
+            decode<SpawnProgressEvent>(frame.data)
+        } catch (_: IllegalArgumentException) {
+            // Not what its name says.
+            null
+        }
+
+    private fun apply(frame: StreamEvent.Frame) {
         frameCount++
         if (reading.isNotEmpty()) frames += frameCount to frame
         val after = herd.afterOrSame(frame)

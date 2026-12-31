@@ -47,7 +47,13 @@ import run.shepherd.android.server.ServerConnection
 
 /** The home screen: the sessions of the server this phone is signed in to. */
 @Composable
-fun HerdScreen(connection: ServerConnection, model: HerdViewModel, onOpen: (String) -> Unit, onSettings: () -> Unit) {
+fun HerdScreen(
+    connection: ServerConnection,
+    model: HerdViewModel,
+    onOpen: (String) -> Unit,
+    onNew: () -> Unit,
+    onSettings: () -> Unit,
+) {
     val state by model.state.collectAsStateWithLifecycle()
     var pickingRepo by rememberSaveable { mutableStateOf(false) }
     val refresh = connection.feed::refresh
@@ -60,6 +66,7 @@ fun HerdScreen(connection: ServerConnection, model: HerdViewModel, onOpen: (Stri
                     color = Palette.Bright,
                     style = MaterialTheme.typography.titleLarge,
                 )
+                TextButton(onNew) { Text(stringResource(R.string.newtask_title)) }
                 TextButton(onSettings) { Text(stringResource(R.string.settings_title)) }
             }
             // The error screen says the same with more detail.
@@ -150,7 +157,7 @@ private fun Controls(
             onLens(HerdLens.Ready)
         }
         val repo = controls.repo ?: stringResource(R.string.repos_sheet_all)
-        Pick("$repo ▾", controls.repo != null, "$repo, ${stringResource(R.string.repo_switcher_label)}", onRepo)
+        Pick("$repo ▾", controls.repo != null, "$repo, ${stringResource(R.string.repo_switcher_label)}", onClick = onRepo)
         val group = stringResource(R.string.herd_group_aria)
         for ((byRepo, label) in listOf(false to R.string.herd_group_stage, true to R.string.herd_group_repo)) {
             val text = stringResource(label)
@@ -160,10 +167,11 @@ private fun Controls(
 }
 
 @Composable
-private fun Pick(text: String, selected: Boolean, description: String, onClick: () -> Unit) =
+fun Pick(text: String, selected: Boolean, description: String, enabled: Boolean = true, onClick: () -> Unit) =
     FilterChip(
         selected = selected,
         onClick = onClick,
+        enabled = enabled,
         label = { Text(text, Modifier.semantics { contentDescription = description }) },
         colors =
             FilterChipDefaults.filterChipColors(
@@ -173,7 +181,7 @@ private fun Pick(text: String, selected: Boolean, description: String, onClick: 
             ),
         border =
             FilterChipDefaults.filterChipBorder(
-                enabled = true,
+                enabled = enabled,
                 selected = selected,
                 borderColor = Palette.Line,
                 selectedBorderColor = Palette.Amber,

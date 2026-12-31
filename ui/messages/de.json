@@ -10761,5 +10761,17 @@
   "android_chat_not_reached": "Nicht gesendet. Der Agent läuft nicht oder war nicht bereit für eine Eingabe. Dein Entwurf bleibt erhalten. Sieh dir den Prompt des Agenten an, bevor du es erneut versuchst.",
   "android_chat_not_submitted": "Deine Nachricht steht im Prompt des Agenten, wurde aber nicht abgeschickt. Schick sie dort im Browser ab. Wenn du sie hier noch einmal sendest, bekommt der Agent sie doppelt.",
   "android_chat_unconfirmed": "Der Server hat deine Nachricht nicht bestätigt. Sie kann angekommen sein: Sieh in der Unterhaltung nach, bevor du sie noch einmal sendest.",
-  "android_chat_unavailable": "Für diese Session gibt es kein lesbares Transkript."
+  "android_chat_unavailable": "Für diese Session gibt es kein lesbares Transkript.",
+  "android_newtask_may_have_started": "Der Server hat den Start nicht bestätigt. Die Aufgabe läuft vielleicht schon: Sieh in der Session-Liste nach. Wenn du sie unverändert erneut startest, läuft sie nicht doppelt.",
+  "android_newtask_interrupted": "Der Start wurde unterbrochen, aber die Aufgabe läuft vielleicht schon: Sieh zuerst in der Session-Liste nach. Ein erneuter Start kann eine zweite Aufgabe anlegen.",
+  "android_newtask_not_started": "Die Aufgabe wurde nicht gestartet. Dein Entwurf und deine Anhänge bleiben erhalten.",
+  "android_newtask_elsewhere": "Die Aufgabe ist auf {machine} gestartet. Sessions auf anderen Rechnern kann diese App noch nicht zeigen.",
+  "android_newtask_held": "Die Aufgabe ist eingereiht und noch nicht gestartet.",
+  "android_newtask_loading": "Repo-Standards werden geladen…",
+  "android_newtask_defaults_failed": "Die Repo-Standards konnten nicht geladen werden. Was du hier nicht auswählst, entscheidet der Server.",
+  "android_newtask_branches_failed": "Die Branches konnten nicht geladen werden. Die Aufgabe startet von {branch}.",
+  "android_newtask_too_many_files": "Eine Aufgabe nimmt höchstens {limit} Dateien an. Nicht angehängt: {count}.",
+  "android_newtask_file_unreadable": "Die Datei konnte nicht kopiert werden. Prüfe den freien Speicher auf diesem Handy und hänge sie erneut an.",
+  "android_newtask_no_issues": "Keine offenen Issues",
+  "android_newtask_no_branches": "Keine Branches"
 }

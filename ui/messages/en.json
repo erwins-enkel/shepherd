@@ -10797,5 +10797,20 @@
   "android_push_blocked": "Android blocks Shepherd's notifications.",
   "android_push_open_settings": "Open Android settings",
   "android_push_no_address": "Google's services didn't register this phone. Check the internet connection and try again.",
-  "android_push_not_saved": "Your choice wasn't saved."
+  "android_push_not_saved": "Your choice wasn't saved.",
+  "android_automerge_failed": "Couldn't change auto-merge for this session. Try again.",
+  "android_automerge_needs_autopilot": "Only acts while autopilot is on.",
+  "android_clearmerged_failed": "Couldn't decommission merged sessions: {reason}",
+  "android_clearmerged_left": "Not decommissioned: {count}. These sessions are still in the list.",
+  "android_end_hold_hint": "Hold to decommission. Tap to see what happens first.",
+  "android_end_working": "The agent is still working.",
+  "android_end_waiting": "The agent is waiting for your answer.",
+  "android_end_uncommitted": "There are uncommitted changes. They will be lost.",
+  "android_end_unmerged": "There are commits that aren't known to be in a merged pull request.",
+  "android_end_pr_unchecked": "The pull request couldn't be checked. It stays as it is.",
+  "android_end_worktree_unchecked": "The worktree couldn't be checked. Uncommitted changes in it would be lost.",
+  "android_end_still_merging": "The merge is still running. The session wasn't decommissioned.",
+  "android_end_pr_settled": "The pull request is already merged or closed. Only the session is left to decommission.",
+  "android_repos_load_failed": "The repos couldn't be loaded.",
+  "android_end_not_held": "Not decommissioned: something is unfinished or couldn't be checked."
 }

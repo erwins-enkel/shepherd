@@ -472,6 +472,14 @@ test("slowRequestTimeoutSec budgets the known-slow routes and leaves others on t
   expect(sec("POST", "/api/manual-steps/abc-123/handoff")).toBe(255);
   // A reply may resume a stopped session first.
   expect(sec("POST", "/api/sessions/abc-123/reply")).toBe(255);
+  // #4787: these boot or tear down an agent, and go on when the socket is cut.
+  for (const action of ["relaunch", "replace", "resume"])
+    expect(sec("POST", `/api/sessions/abc-123/${action}`)).toBe(255);
+  expect(sec("DELETE", "/api/sessions/abc-123")).toBe(255);
+  expect(sec("POST", "/api/sessions/clear-merged")).toBe(255);
+  expect(sec("GET", "/api/sessions/clear-merged")).toBeNull();
+  expect(sec("DELETE", "/api/sessions/abc-123/amendments/a1")).toBeNull();
+  expect(sec("POST", "/api/sessions/abc-123/rename")).toBeNull();
   expect(sec("POST", "/api/manual-steps/abc-123/dismiss")).toBeNull();
   expect(sec("GET", "/api/manual-steps/abc-123/prompt")).toBeNull();
   expect(sec("GET", "/api/prs/merge")).toBeNull();

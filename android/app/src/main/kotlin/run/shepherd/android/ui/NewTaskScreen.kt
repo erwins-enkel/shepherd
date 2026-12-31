@@ -218,7 +218,7 @@ private fun Repair(task: NewTask, editable: Boolean) =
 
 /** One choice and what it is now. A tap changes it. */
 @Composable
-private fun Setting(label: String, value: String, enabled: Boolean, onClick: () -> Unit) =
+fun Setting(label: String, value: String, enabled: Boolean, onClick: () -> Unit) =
     Row(
         Modifier.fillMaxWidth()
             .clickable(enabled, role = Role.Button, onClick = onClick)
@@ -234,7 +234,7 @@ private fun Setting(label: String, value: String, enabled: Boolean, onClick: () 
 
 /** [on] is null while the repo's own setting is unknown. */
 @Composable
-private fun Guard(label: String, on: Boolean?, inherited: Boolean, enabled: Boolean, onPick: (Boolean) -> Unit) =
+fun Guard(label: String, on: Boolean?, inherited: Boolean, enabled: Boolean, onPick: (Boolean) -> Unit) =
     Row(
         Modifier.fillMaxWidth()
             .toggleable(on == true, enabled = enabled, role = Role.Switch, onValueChange = onPick)

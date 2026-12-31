@@ -72,6 +72,12 @@ class FeedStateTest {
     }
 
     @Test
+    fun `auto-merge follows its event, back to the repo default as well`() {
+        assertEquals(true, patched("automerge", """"enabled":true""").autoMergeEnabled)
+        assertNull(patched("automerge", """"enabled":null""", session("s1").copy(autoMergeEnabled = true)).autoMergeEnabled)
+    }
+
+    @Test
     fun `a field left out keeps its value, an explicit null clears it`() {
         val before = session("s1").copy(autopilotEnabled = true, autopilotQuestion = "which?")
         val kept = patched("autopilot", """"paused":true,"complete":false""", before)

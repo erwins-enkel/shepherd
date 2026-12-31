@@ -1,0 +1,137 @@
+package run.shepherd.android.server
+
+import java.util.concurrent.TimeUnit
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockResponse
+import mockwebserver3.SocketEffect
+import okhttp3.OkHttpClient
+import run.shepherd.android.api.models.ComposeReplaceRequest
+import run.shepherd.android.api.models.MergeConfirmation
+import run.shepherd.android.api.models.PrState
+import run.shepherd.android.api.models.RelaunchRequest
+import run.shepherd.android.client.shepherdApi
+import run.shepherd.android.herd.sessionJson
+
+class ActionApiTest {
+    private val server = FakeShepherd()
+    private val http = OkHttpClient.Builder().callTimeout(500, TimeUnit.MILLISECONDS).build()
+    private val once = shepherdApi(server.url, http.sendingOnce(REPLY_LIMIT))
+    private var expired = 0
+    private val api = ActionApi(shepherdApi(server.url, http), once, once) { expired++ }
+
+    @AfterTest fun stop() = server.close()
+
+    private fun <T> call(block: suspend ActionApi.() -> T): T = runBlocking { api.block() }
+
+    private fun body() = server.requests().last().second.body?.utf8()
+
+    private val s1 = "/api/sessions/s1"
+    private val git = """{"state":"open","checks":"success","deployConfigured":false}"""
+
+    @Test
+    fun `the plain writes send only what is meant`() {
+        server.on("POST $s1/interrupt", 200, """{"ok":true}""")
+        assertEquals(Written.Done(Unit), call { stop("s1") })
+        server.on("POST $s1/resume", 200, sessionJson("s1"))
+        assertEquals(Written.Done(Unit), call { resume("s1") })
+        assertEquals("""{"force":true}""", body())
+        server.on("POST $s1/ready", 200, """{"ok":true}""")
+        assertEquals(Written.Done(Unit), call { ready("s1", false) })
+        assertEquals("""{"ready":false}""", body())
+        server.on("PUT $s1/autopilot", 200, sessionJson("s1"))
+        assertEquals(Written.Done(Unit), call { autopilot("s1", true) })
+        assertEquals("""{"enabled":true}""", body())
+        server.on("PUT $s1/automerge", 200, sessionJson("s1"))
+        assertEquals(Written.Done(Unit), call { autoMerge("s1", false) })
+        assertEquals("""{"enabled":false}""", body())
+        server.on("POST $s1/relaunch", 201, """{"session":${sessionJson("s2")},"archived":true}""")
+        assertEquals("s2", (call { relaunch("s1", RelaunchRequest(prompt = "x")) } as Written.Done).value.session.id)
+        assertEquals("""{"prompt":"x"}""", body())
+        server.on("DELETE $s1", 200, """{"ok":true}""")
+        assertEquals(Written.Done(Unit), call { archive("s1", listOf("k")) })
+        assertEquals("""{"reap":["k"]}""", body())
+        call { archive("s1", null) }
+        assertEquals("{}", body())
+    }
+
+    @Test
+    fun `a recap that wasn't started is a failure`() {
+        val route = "POST $s1/recap/regenerate"
+        server.on(route, 202, """{"ok":true,"status":"started"}""")
+        assertEquals(Written.Done(Unit), call { recap("s1") })
+        server.on(route, 202, """{"ok":true,"status":"error"}""")
+        assertEquals(Written.Refused(null), call { recap("s1") })
+    }
+
+    @Test
+    fun `a refusal keeps Shepherd's words`() {
+        server.on("POST $s1/rename", 409, """{"error":"name_taken"}""")
+        assertEquals(Written.Refused(null, "name_taken"), call { rename("s1", "x") })
+        server.on("POST $s1/rename", 401, refusal("unauthorized"))
+        call { rename("s1", "x") }
+        assertEquals(1, expired)
+    }
+
+    @Test
+    fun `a server error means what its call says`() {
+        fun <T> fails(route: String, body: String, call: suspend ActionApi.() -> Written<T>): Written<T> {
+            server.on(route, if (route.startsWith("DELETE")) 500 else 502, body)
+            return call(call)
+        }
+        val plain = refusal("boom")
+        val refused = Written.Refused(null, "boom")
+        val relaunch = "POST $s1/relaunch"
+        val replace = "POST $s1/replace"
+        val merge = "POST $s1/git/merge"
+        assertEquals(refused, fails(relaunch, plain) { relaunch("s1", RelaunchRequest()) })
+        assertEquals(refused, fails("DELETE $s1", plain) { archive("s1", null) })
+        assertEquals(Written.Lost, fails("DELETE $s1", "<html/>") { archive("s1", null) })
+        assertEquals(Written.Lost, fails(replace, plain) { replace("s1", ComposeReplaceRequest()) })
+        val unresolved = """{"error":"x","code":"issue_unresolved"}"""
+        assertEquals(Written.Refused("issue_unresolved", "x"), fails(replace, unresolved) { replace("s1", ComposeReplaceRequest()) })
+        for (code in listOf("merge_enqueued", "merge_pending"))
+            assertEquals(
+                Written.Done(MergeStep.InProgress),
+                fails(merge, """{"error":"x","code":"$code"}""") { merge("s1", MergeConfirmation()) },
+            )
+        assertEquals(Written.Lost, fails(merge, plain) { merge("s1", MergeConfirmation()) })
+        assertEquals(Written.Lost, fails("POST $s1/git/close", plain) { close("s1") })
+        assertEquals(Written.Lost, fails("POST $s1/interrupt", plain) { stop("s1") })
+    }
+
+    @Test
+    fun `a merge confirms the pull request it was shown`() {
+        server.on("POST $s1/git/merge", 200, git)
+        assertEquals(Written.Done(MergeStep.Merged), call { merge("s1", MergeConfirmation(headSha = "h")) })
+        assertEquals("""{"deleteBranch":true,"confirm":{"headSha":"h"}}""", body())
+        server.on("POST $s1/git/merge", 409, """{"error":"x","code":"merge_confirm_stale"}""")
+        assertEquals(Written.Refused("merge_confirm_stale", "x"), call { merge("s1", MergeConfirmation()) })
+    }
+
+    @Test
+    fun `a lost answer isn't asked for again`() {
+        server.on("DELETE $s1") { MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build() }
+        assertEquals(Written.Lost, call { archive("s1", null) })
+        assertEquals(1, server.requests().size)
+        server.close()
+        assertEquals(Written.Offline, call { archive("s1", null) })
+    }
+
+    @Test
+    fun `a repository without a forge is told from a failed read`() {
+        val route = "GET $s1/git"
+        server.on(route, 200, git)
+        assertEquals(PrState.`open`, call { git("s1") }?.state)
+        server.on(route, 404, refusal("no forge for this repo"))
+        assertNull(call { git("s1") })
+        for ((code, body) in listOf(404 to refusal("not found"), 404 to "<html/>", 502 to refusal("boom"))) {
+            server.on(route, code, body)
+            assertFailsWith<ServerProblemException> { call { git("s1") } }
+        }
+    }
+}

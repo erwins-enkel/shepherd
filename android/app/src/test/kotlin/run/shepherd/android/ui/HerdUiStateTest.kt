@@ -6,6 +6,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import run.shepherd.android.R
+import run.shepherd.android.actions.SessionAction
 import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.ChecksState
 import run.shepherd.android.api.models.PrHandoff
@@ -137,5 +138,21 @@ class HerdUiStateTest {
         assertTrue(offline.incomplete)
         assertEquals(4, sections(offline).sumOf { it.rows.size })
         assertEquals(Freshness.Live, ui().freshness)
+    }
+
+    @Test
+    fun `the merged ones shown can be ended together, in either layout`() {
+        assertEquals(listOf("01"), ui().merged)
+        assertEquals(listOf("01"), ui(controls = HerdControls(HerdLayout(byRepo = true))).merged)
+        assertEquals(emptyList(), ui(controls = HerdControls(repo = "b")).merged)
+    }
+
+    @Test
+    fun `a card has the actions of its session, and none while the list isn't live`() {
+        fun actions(state: HerdUiState) = sections(state).flatMap { it.rows }.associate { it.card.id to it.actions }
+        val offered = actions(ui())
+        assertEquals(listOf(SessionAction.Stop, SessionAction.End), offered["80"])
+        assertEquals(listOf(SessionAction.Resume, SessionAction.Ready, SessionAction.End), offered["72"])
+        assertTrue(actions(ui(live.copy(live = false))).values.all { it.isEmpty() })
     }
 }

@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import run.shepherd.android.R
+import run.shepherd.android.actions.SessionAction
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.herd.HerdHeartbeat
 import run.shepherd.android.herd.HerdStepper
@@ -47,9 +49,16 @@ import run.shepherd.android.herd.SessionCard
 
 private val Chip = RoundedCornerShape(3.dp)
 
-/** A session in the list. A screen reader reads it as one stop and offers its links as actions. */
+/** A session in the list. A screen reader reads it as one stop and offers its links and [HerdRow.actions] as actions. */
 @Composable
-fun SessionCardView(row: HerdRow, modifier: Modifier = Modifier, onRefresh: () -> Unit, onOpen: () -> Unit) {
+fun SessionCardView(
+    row: HerdRow,
+    modifier: Modifier = Modifier,
+    onRefresh: () -> Unit,
+    onAction: (SessionAction) -> Unit,
+    onLongPress: () -> Unit,
+    onOpen: () -> Unit,
+) {
     val card = row.card
     val tag = row.stageTag?.let { stringResource(it) }
     val open = rememberLinkOpener()
@@ -63,6 +72,12 @@ fun SessionCardView(row: HerdRow, modifier: Modifier = Modifier, onRefresh: () -
                 }
             }
         } +
+            row.actions.map { action ->
+                CustomAccessibilityAction(stringResource(actionLabel(action, card.readyToMerge))) {
+                    onAction(action)
+                    true
+                }
+            } +
             CustomAccessibilityAction(stringResource(R.string.native_detail_refresh)) {
                 onRefresh()
                 true
@@ -73,7 +88,7 @@ fun SessionCardView(row: HerdRow, modifier: Modifier = Modifier, onRefresh: () -
             .background(Palette.Panel, MaterialTheme.shapes.small)
             .border(1.dp, Palette.Line, MaterialTheme.shapes.small)
             .clip(MaterialTheme.shapes.small)
-            .clickable(onClick = onOpen)
+            .combinedClickable(onLongClick = onLongPress, onClick = onOpen)
             .clearAndSetSemantics {
                 contentDescription = description
                 role = Role.Button

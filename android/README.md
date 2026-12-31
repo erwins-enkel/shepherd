@@ -192,6 +192,22 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   tag 3.1.0 still carries the LGPL-2.1 text; its repository moved to Apache-2.0 afterwards to match. Used
   unmodified, either is fine here. Look again before changing or copying its code.
 
+## Session actions
+
+- **`ActionRules` decides what is offered**, in the detail's menu and in the list. Nothing is while the list
+  isn't live. The rules and their test cases are ported from Swift; change them on both sides. Only the
+  autopilot and auto-merge switches have no counterpart in the iPhone app.
+- **Every command is sent once.** A call has four outcomes (`Written`): done, refused, offline and lost. Lost is
+  shown as "may have happened". Which of Shepherd's own 5xx answers are refusals depends on the call
+  (`ActionApi`). What the screen shows about the session always comes from the server, never from the tap.
+- **One command at a time per session** (`ActionLane`). `SessionActions` belongs to the connection, so a
+  result isn't lost when its screen is closed.
+- **Ending a session** (`Decommission`) first reads its processes, its worktree and its pull request. Holding
+  the button ends it at once only if `EndFacts.nothingAtStake`; an unknown counts as something at stake. After
+  a merge or close whose answer got lost, the pull request is read again instead of repeating the step.
+- **A swipe only uncovers buttons** (`SwipeRow`). TalkBack doesn't see them, so `SessionCardView` offers the
+  same actions as custom actions.
+
 ## The client
 
 `contracts/openapi.kotlin.yaml` is derived from `contracts/openapi.yaml` (`bun run gen:contract-kotlin`)

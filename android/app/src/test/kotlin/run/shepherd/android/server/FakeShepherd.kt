@@ -1,10 +1,14 @@
 package run.shepherd.android.server
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.LinkedBlockingQueue
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 
 const val TOKEN = "shp_minted"
 const val CODE = "shpp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -13,6 +17,27 @@ val MINTED =
     """{"token":"$TOKEN","entry":{"id":"tok_1","name":"x","hint":"…","createdAt":1,"lastUsedAt":null,"expiresAt":null,"scope":"full","repoPaths":null}}"""
 
 fun refusal(error: String) = """{"error":"$error"}"""
+
+/** The server's end of one `/events` connection. */
+class ServerSocket : WebSocketListener() {
+    private val opened = LinkedBlockingQueue<WebSocket>()
+    val received = LinkedBlockingQueue<String>()
+    val web: WebSocket by lazy { opened.poll(5, java.util.concurrent.TimeUnit.SECONDS) ?: error("never opened") }
+
+    override fun onOpen(webSocket: WebSocket, response: Response) {
+        opened.add(webSocket)
+    }
+
+    override fun onMessage(webSocket: WebSocket, text: String) {
+        received.add(text)
+    }
+
+    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+        webSocket.close(code, null)
+    }
+
+    fun send(event: String, data: String) = web.send("""{"event":"$event","data":$data}""")
+}
 
 /** A server with one scripted answer per route. It starts out as a Shepherd that agrees to everything. */
 class FakeShepherd {
@@ -43,6 +68,12 @@ class FakeShepherd {
     }
 
     fun on(route: String, code: Int, body: String = "") = on(route) { MockResponse(code = code, body = body) }
+
+    /** Answers `/events` with a socket; every connection goes to [sockets]. */
+    val sockets = LinkedBlockingQueue<ServerSocket>()
+
+    fun acceptEvents() =
+        on("GET /events") { MockResponse.Builder().webSocketUpgrade(ServerSocket().also(sockets::add)).build() }
 
     fun link(code: String = CODE) =
         "shepherd://pair?server=http%3A%2F%2F${url.host}%3A${url.port}&code=$code"

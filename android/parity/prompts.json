@@ -5,7 +5,7 @@
       "id": "questions",
       "feature": "Answer an agent's questions",
       "ios": ["Plan/IOSAskViews.swift", "Plan/IOSQuestionFormView.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "gh-permissions",
@@ -17,7 +17,7 @@
       "id": "terminal-dialogs",
       "feature": "Answer permission prompts and yes/no dialogs",
       "ios": ["Terminal/IOSTerminalDialog.swift"],
-      "status": "missing"
+      "status": "done"
     }
   ]
 }

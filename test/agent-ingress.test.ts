@@ -70,6 +70,8 @@ test("isAgentIngressRoute: DENIES everything else (containment property)", () =>
   // Enabling Artifact (#4293) widens the session's own tool set: the operator's call, never the agent's.
   expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/artifact`))).toBe(false);
   expect(isAgentIngressRoute("GET", parts(`/api/sessions/${ID}/artifact`))).toBe(false);
+  // An agent must not approve its own permission prompt (#4782).
+  expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/answer-prompt`))).toBe(false);
   // The human/autopilot approve gate — NOT an agent action.
   expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/queue/approve`))).toBe(false);
   // The epic-draft approve gate (the whole #1507 point: agent never triggers GitHub writes).

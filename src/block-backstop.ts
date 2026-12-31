@@ -29,7 +29,7 @@
 
 import { JudgeError, type Judge, type JudgeAnswer, type JudgeNoulQuestion } from "./judge";
 import { UNTRUSTED_CONTENT_DIRECTIVE, fenceUntrusted } from "./untrusted";
-import type { BlockReason, BlockShape } from "./blocked";
+import type { UnidentifiedBlock, BlockShape } from "./blocked";
 import type { BlockJudgeLogRow, BlockJudgeMode } from "./types";
 
 /**
@@ -243,7 +243,7 @@ export class BlockBackstop {
    * construction rather than by a guard — withholding means it does not emit and does not touch its
    * announced-signature map, so whatever was already announced stays announced.
    */
-  hold(sessionId: string, reason: BlockReason): boolean {
+  hold(sessionId: string, reason: UnidentifiedBlock): boolean {
     const mode = this.deps.mode();
     const judge = this.deps.judge();
     if (mode === "off" || judge === null) return false;
@@ -319,7 +319,7 @@ export class BlockBackstop {
     judge: Judge,
     sessionId: string,
     ep: Episode,
-    reason: BlockReason,
+    reason: UnidentifiedBlock,
     t: number,
     mode: BlockJudgeMode,
   ): void {
@@ -352,7 +352,7 @@ export class BlockBackstop {
     judge: Judge,
     sessionId: string,
     ep: Episode,
-    reason: BlockReason,
+    reason: UnidentifiedBlock,
     mode: BlockJudgeMode,
   ): Promise<void> {
     let decision: BackstopDecision;
@@ -389,7 +389,7 @@ export class BlockBackstop {
 
   private emit(
     sessionId: string,
-    reason: BlockReason,
+    reason: UnidentifiedBlock,
     mode: BlockJudgeMode,
     decision: BackstopDecision,
     model: string | null,

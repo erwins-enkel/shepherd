@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,6 +60,8 @@ import run.shepherd.android.chat.ChatTimeline
 import run.shepherd.android.chat.ChatTimeline.Kind
 import run.shepherd.android.chat.SessionChat
 import run.shepherd.android.chat.TaskReferences
+import run.shepherd.android.prompts.PromptCard
+import run.shepherd.android.prompts.requests
 import run.shepherd.android.server.SendProblem
 import run.shepherd.android.server.ServerConnection
 
@@ -76,14 +79,28 @@ fun ChatView(connection: ServerConnection, session: Session, onOpen: (String) ->
     }
     val openLink = rememberLinkOpener()
     val openInBrowser = { openLink(connection.webAddress(session.id)) }
-    Column(Modifier.fillMaxSize()) {
-        if (state.loadProblem != null)
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                StatusLine(stringResource(R.string.native_ios_chat_load_failed), Palette.Red)
+    val feed by connection.feed.state.collectAsStateWithLifecycle()
+    val block = feed.herd.blocks[session.id]
+    val asks = block.requests()
+    val card = remember(block) { PromptCard.of(block) }
+    val prompts = remember(connection, session.id) { connection.prompts.of(session.id) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // The conversation keeps a part of the screen, however long a plan is.
+        val promptHeight = maxHeight * 0.6f
+        Column {
+            if (state.loadProblem != null)
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    StatusLine(stringResource(R.string.native_ios_chat_load_failed), Palette.Red)
+                }
+            Box(Modifier.weight(1f).fillMaxWidth()) { Conversation(state, log, onOpen, openInBrowser) }
+            HorizontalDivider()
+            Column(Modifier.heightIn(max = promptHeight)) {
+                AskView(prompts, asks, openInBrowser)
+                PromptCardView(prompts.prompts, card, openInBrowser)
             }
-        Box(Modifier.weight(1f).fillMaxWidth()) { Conversation(state, log, onOpen, openInBrowser) }
-        HorizontalDivider()
-        Composer(chat, state, openInBrowser)
+            // A reply ends with Enter, which would answer an open dialog.
+            Composer(chat, state, openInBrowser, enabled = asks.isEmpty() && card?.takesKeys != true)
+        }
     }
 }
 
@@ -281,7 +298,7 @@ private fun steerLabel(steer: String?): Int =
     }
 
 @Composable
-private fun Composer(chat: SessionChat, state: ChatState, openInBrowser: () -> Unit) =
+private fun Composer(chat: SessionChat, state: ChatState, openInBrowser: () -> Unit, enabled: Boolean) =
     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.sendProblem?.let { problem ->
             StatusLine(problemText(problem), Palette.Red)
@@ -295,6 +312,7 @@ private fun Composer(chat: SessionChat, state: ChatState, openInBrowser: () -> U
                 value = chat.draft,
                 onValueChange = chat::edit,
                 modifier = Modifier.weight(1f).semantics { contentDescription = label },
+                enabled = enabled,
                 readOnly = state.sending,
                 placeholder = { Text(stringResource(R.string.session_chat_placeholder)) },
                 maxLines = 5,
@@ -306,7 +324,7 @@ private fun Composer(chat: SessionChat, state: ChatState, openInBrowser: () -> U
                     CircularProgressIndicator(Modifier.size(24.dp).semantics { contentDescription = sending })
                 }
             } else
-                TextButton(chat::send, Modifier.heightIn(min = 56.dp), enabled = chat.draft.isNotBlank()) {
+                TextButton(chat::send, Modifier.heightIn(min = 56.dp), enabled = enabled && chat.draft.isNotBlank()) {
                     Text(stringResource(R.string.assistant_chat_send))
                 }
         }

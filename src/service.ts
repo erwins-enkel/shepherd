@@ -10612,11 +10612,11 @@ export class SessionService {
     id: string,
     writes: string[],
     gapMs: number,
-    stillValid: () => boolean = () => true,
+    stillValid: () => boolean | Promise<boolean> = () => true,
   ): Promise<number> {
     const s = this.deps.store.get(id);
     if (!s) return 0;
-    this.assertNotTerminal(s, "answer-ask");
+    this.assertNotTerminal(s, "answer");
     let agent: HerdrAgent | null;
     try {
       agent = await this.liveAgentFor(id);
@@ -10630,8 +10630,8 @@ export class SessionService {
         if (i > 0) await sleep(gapMs);
         // Checked AFTER the gap, right before the write: a local answer landing during the sleep
         // must stop the next key from reaching whatever prompt follows the dialog.
-        if (!stillValid()) return i;
         try {
+          if (!(await stillValid())) return i;
           await this.deps.herdr.send(target, w);
         } catch {
           return i;

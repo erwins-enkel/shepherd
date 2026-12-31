@@ -13,7 +13,7 @@
       "feature": "Read the conversation and reply",
       "ios": ["Sessions/IOSChatModel.swift", "Sessions/IOSChatView.swift"],
       "status": "partial",
-      "reason": "Saved steers, answering the agent's questions and the jump from an activity entry into the chat are missing."
+      "reason": "Saved steers and the jump from an activity entry into the chat are missing."
     },
     {
       "id": "reply-attachments",

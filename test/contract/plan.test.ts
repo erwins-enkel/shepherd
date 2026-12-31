@@ -168,6 +168,35 @@ describe("answer ask (#3165)", () => {
   });
 });
 
+describe("answer prompt (#4782)", () => {
+  test("400, 404, 409 without an open prompt, 401, then 200 with the result", async () => {
+    const id = await createSession("prompt me");
+    const path = "/api/sessions/{id}/answer-prompt";
+    const url = `/api/sessions/${id}/answer-prompt`;
+    const body = { promptId: "p1", optionIndex: 0 };
+    for (const [res, status] of [
+      [await postJson(url, { promptId: "p1" }), 400],
+      [await postJson("/api/sessions/nope/answer-prompt", body), 404],
+      [await postJson(url, body, false), 401],
+    ] as const) {
+      expect(res.status).toBe(status);
+      await validateResponse("POST", path, res);
+    }
+    const closed = await postJson(url, body);
+    expect(closed.status).toBe(409);
+    expect(await validateResponse("POST", path, closed)).toMatchObject({ code: "prompt_not_open" });
+
+    s.stubs.promptAnswers.outcome = { ok: true, result: "answered" };
+    try {
+      const ok = await postJson(url, body);
+      expect(ok.status).toBe(200);
+      expect(await validateResponse("POST", path, ok)).toEqual({ result: "answered" });
+    } finally {
+      s.stubs.promptAnswers.outcome = null;
+    }
+  });
+});
+
 describe("keyed question answers (#4352)", () => {
   test("POST 400/401/404/409/200 and GET 200/401/404 for a bound single-select answer", async () => {
     const id = await createSession("answer one question");

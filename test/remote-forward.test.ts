@@ -152,6 +152,7 @@ describe("allowlist", () => {
     ["POST", "preview/stop"],
     ["POST", "review-feedback/send"],
     ["POST", "review-feedback/dismiss"],
+    ["POST", "answer-prompt"],
     ["POST", "question-answers"],
     ["GET", "question-answers/demo-key-1"],
   ])("%s %s is forwarded", (method, leaf) => {

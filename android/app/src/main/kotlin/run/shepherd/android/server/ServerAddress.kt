@@ -45,9 +45,9 @@ object ServerAddress {
     /** With the leading dot, so "evilts.net" and a bare "ts.net" are no Tailscale names. */
     private fun isTailnet(host: String) = host.removeSuffix(".").endsWith(".ts.net")
 
-    private fun isLoopback(host: String): Boolean {
-        if (host == "localhost" || host == "::1") return true
-        val octets = host.split(".")
-        return octets.size == 4 && octets[0] == "127" && octets.all { it.toUByteOrNull() != null }
-    }
+    /**
+     * Exactly the hosts `network_security_config.xml` lists. Unlike on the iPhone, not all of
+     * 127.0.0.0/8: that file cannot express a range, and Android would refuse the request.
+     */
+    private fun isLoopback(host: String) = host == "localhost" || host == "127.0.0.1" || host == "::1"
 }

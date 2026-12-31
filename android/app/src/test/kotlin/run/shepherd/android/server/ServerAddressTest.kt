@@ -32,8 +32,8 @@ class ServerAddressTest {
 
     @Test
     fun `plain http is accepted for this device`() {
-        for (host in listOf("localhost", "127.0.0.1", "127.0.0.2", "[::1]", "[0:0:0:0:0:0:0:1]")) parsed("http://$host:7330")
-        assertEquals(AddressError.Insecure, error("http://127.example.com"))
+        for (host in listOf("localhost", "127.0.0.1", "[::1]", "[0:0:0:0:0:0:0:1]")) parsed("http://$host:7330")
+        for (host in listOf("127.0.0.2", "127.example.com")) assertEquals(AddressError.Insecure, error("http://$host"), host)
     }
 
     @Test

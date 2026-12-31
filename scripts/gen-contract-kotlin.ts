@@ -16,7 +16,9 @@
  *   e. A `null` member of an `enum` is dropped; the nullability rides on (b).
  *   f. String enums keep their members. The build generates them with `enumUnknownDefaultCase`, so
  *      a value the app has never heard of decodes to `unknown_default_open_api`. The open-enum
- *      union `anyOf: [{$ref: XKnown}, {type: string}]` therefore becomes a plain `XKnown`.
+ *      union `anyOf: [{$ref: XKnown}, {type: string}]` therefore becomes a plain `XKnown`. A
+ *      component that is itself such a union gets the members: the generator turns a component
+ *      with nothing but a `$ref` into an empty class, which decodes no value.
  *   g. Beside `properties`, a boolean `additionalProperties` is dropped (the model would extend
  *      HashMap; the app's JSON config ignores unknown fields anyway). A typed one turns the object
  *      into a plain map of that type, provided every named property has the same type.
@@ -99,6 +101,19 @@ function rewriteUnion(node: Obj, schemas: Obj, pointer: string): Obj | null {
     return { ...annotations, allOf: [known], ...(nullable ? { nullable: true } : {}) };
   }
   return freeForm(annotations, nullable);
+}
+
+/** Rule (f) for a whole component. */
+function deriveComponent(source: Obj, schemas: Obj, pointer: string): Obj {
+  const out = transformSchema(source, schemas, pointer);
+  const known = Array.isArray(source.anyOf)
+    ? source.anyOf.find((b) => isStringEnumRef(b, schemas))
+    : undefined;
+  if (!isObj(known) || !Array.isArray(out.allOf)) return out;
+  const annotations = { ...out };
+  delete annotations.allOf;
+  const members = schemas[String(known.$ref).split("/").at(-1)!] as Obj;
+  return { ...transformSchema(members, schemas, pointer), ...annotations };
 }
 
 /** Rule (g), typed half: `{properties, additionalProperties: T}` → a map of T. */
@@ -277,7 +292,7 @@ function walkDocument(node: unknown, schemas: Obj, pointer: string): unknown {
       out[key] = Object.fromEntries(
         Object.entries(value).map(([name, s]) => [
           name,
-          isObj(s) ? transformSchema(s, schemas, ptr(here, name)) : s,
+          isObj(s) ? deriveComponent(s, schemas, ptr(here, name)) : s,
         ]),
       );
     } else if (key === "schema" && isObj(value)) out[key] = transformSchema(value, schemas, here);

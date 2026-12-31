@@ -16,6 +16,7 @@ import okhttp3.OkHttpClient
 import run.shepherd.android.chat.ChatStore
 import run.shepherd.android.chat.SessionChats
 import run.shepherd.android.client.shepherdApi
+import run.shepherd.android.plan.ServerPlans
 import run.shepherd.android.prompts.ServerPrompts
 import run.shepherd.android.task.DraftStore
 import run.shepherd.android.task.NewTask
@@ -55,7 +56,10 @@ class ServerConnection(
     /** Its session list. Stays empty until [follow]. */
     val feed = SessionFeed(api, EventStream(profile.baseUrl, signedIn), scope) { signInExpired() }
 
-    val sessions = SessionApi(api, shepherdApi(profile.baseUrl, signedIn.sendingOnce(REPLY_LIMIT))) { signInExpired() }
+    /** For requests that must not be repeated. */
+    private val once = shepherdApi(profile.baseUrl, signedIn.sendingOnce(REPLY_LIMIT))
+
+    val sessions = SessionApi(api, once) { signInExpired() }
 
     private val mainScope by lazy { CoroutineScope(scope.coroutineContext + Dispatchers.Main.immediate) }
 
@@ -89,6 +93,9 @@ class ServerConnection(
 
     /** Used from the main thread only. */
     val prompts by lazy { ServerPrompts(sessions, mainScope) }
+
+    /** Used from the main thread only. */
+    val plans by lazy { ServerPlans(PlanApi(api, once) { signInExpired() }, sessions, feed, mainScope) }
 
     /** Where the web app shows a session. */
     fun webAddress(session: String): String =

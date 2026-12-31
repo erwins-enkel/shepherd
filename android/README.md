@@ -114,7 +114,7 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
 ## Questions and terminal prompts
 
 - **Questions** have a form and go to `answer-ask`. `QuestionForm` and `AskAnswerFlow` are ported from
-  Swift, test cases included. The plan gate's own question form is not built yet.
+  Swift, test cases included. A plan's question forms use `QuestionForm` too.
 - **Menus and yes/no prompts** are answered by prompt id and option index through `answer-prompt`,
   never with keys. The server types only while that prompt is still open.
 - **A block without `prompt`** comes from a server that is too old for the route. `PromptCard` then
@@ -123,6 +123,26 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   Enter, which would confirm the selected option.
 - **`AnswerOutcome`** keeps "nothing was typed" and "may have arrived" apart. No answer is repeated by
   itself.
+
+## Plans and the build queue
+
+- **`PlanVersion`** is the text on the screen with its hash. For an approved plan that is the plan file
+  as it is now (`GET /plan`), not the text the reviewer read.
+- **Go is bound to that hash.** The confirmation keeps it and the server compares it with the live plan
+  (`planHash`). A plan that changed gives `plan_changed`: nothing starts and the new version is shown.
+  A server older than this check ignores the hash, so there only the app's own comparison protects.
+- **`Written`** is the result of every write. Each is sent once. `Lost` means it may have been carried
+  out, and is never shown as done or as failed.
+- **Answers are recorded before they are delivered** (`PlanAnswers`). A recorded answer is never sent
+  again, delivered or not. After a lost one the server is asked what it recorded first. When the app was
+  closed in between, it knows only that an answer was recorded, and says no more than that.
+- **One thing at a time** (`PlanLock`). Plan, answers and steer all end up as a message to the same agent,
+  so while one is sent the others wait. A used verdict stays locked until the list shows what came of it.
+- **Plan blocks** are an agent's text. Types the app doesn't know are left out, a broken one of a known
+  type shows as missing, and HTML and diagrams are never run.
+- **Queue changes** apply to the newest queue by step id, and the whole list is saved. The answer to a
+  save shows only until the server says anything about that queue (`queueNews`), even if it is the same again.
+- **`plan/` is ported from Swift**, test cases included. Change a rule on both sides.
 
 ## The client
 

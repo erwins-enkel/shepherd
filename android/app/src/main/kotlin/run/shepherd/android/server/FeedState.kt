@@ -7,6 +7,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.herd.HerdData
+import run.shepherd.android.herd.Reviewer
 
 /** The session list of one server and how far it can be trusted. */
 data class FeedState(
@@ -35,7 +36,7 @@ data class FeedState(
 internal fun HerdData.after(frame: StreamEvent.Frame): HerdData {
     val change = changes[frame.name] ?: return this
     val data = frame.data as? JsonObject ?: throw IllegalArgumentException("${frame.name} is not an object")
-    return change(data.read("id"), data)
+    return change(data.read(if (frame.name == "queue:update") "sessionId" else "id"), data)
 }
 
 private typealias Change = HerdData.(id: String, data: JsonObject) -> HerdData
@@ -74,8 +75,10 @@ private fun HerdData.keep(id: (String) -> Boolean): HerdData =
         workingBlocked = workingBlocked.filterKeys(id),
         blocks = blocks.filterKeys(id),
         planGates = planGates.filterKeys(id),
-        planReviewRunning = planReviewRunning.filterTo(mutableSetOf(), id),
+        planReviewRunning = planReviewRunning.filterKeys(id),
         recaps = recaps.filterKeys(id),
+        queues = queues?.filterKeys(id),
+        queueNews = queueNews.filterKeys(id),
     )
 
 /** Without what is known about sessions that aren't listed. */
@@ -118,10 +121,21 @@ private val changes: Map<String, Change> =
                 val phased =
                     if (data["planPhase"].let { it == null || it is JsonNull }) this
                     else patch { copy(planPhase = it.read("planPhase")) }(id, data)
-                phased.copy(planGates = planGates.with(id, data.read("gate", planGates[id])))
+                val gate = data.read("gate", planGates[id])
+                // A verdict ends the review that reached it.
+                val landed = gate != null && "gate" in data
+                phased.copy(
+                    planGates = planGates.with(id, gate),
+                    planReviewRunning = if (landed) planReviewRunning - id else planReviewRunning,
+                )
             },
         "session:plangate-reviewing" to
-            { id, data -> copy(planReviewRunning = planReviewRunning.with(id, data.read("reviewing"))) },
+            { id, data ->
+                // Who reviews comes with the start, and again when it changes.
+                val known = planReviewRunning[id] ?: Reviewer()
+                val reviewer = data.read<Reviewer?>("env", null) ?: known
+                copy(planReviewRunning = planReviewRunning.with(id, reviewer.takeIf { data.read("reviewing") }))
+            },
         "session:block" to { id, data -> copy(blocks = blocks.with(id, data.read("block"))) },
         "session:git" to { id, data -> copy(git = git.with(id, data.read("git"))) },
         "session:activity" to { id, data -> copy(activity = activity.with(id, data.read("activity"))) },
@@ -130,6 +144,8 @@ private val changes: Map<String, Change> =
             { id, data -> copy(verdicts = verdicts.with(id, data.read("review")), criticRunning = criticRunning - id) },
         "session:reviewing" to
             { id, data -> copy(criticRunning = criticRunning.with(id, data.read("reviewing"))) },
+        // Before the queues were read there is nothing to change; the read has it.
+        "queue:update" to { id, data -> if (queues == null) this else withQueue(id, decode(data)) },
         "session:recap" to { id, data -> copy(recaps = recaps.with(id, data.read("recap"))) },
         "session:working-blocked" to
             { id, data -> copy(workingBlocked = workingBlocked.with(id, data.read("working"))) },

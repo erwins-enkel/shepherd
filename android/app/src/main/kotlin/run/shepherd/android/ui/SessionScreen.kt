@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -32,20 +32,34 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
+import run.shepherd.android.api.models.PlanGate
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.herd.HerdData
 import run.shepherd.android.herd.HerdPartition
+import run.shepherd.android.herd.PlanGateChip
 import run.shepherd.android.herd.SessionCard
 import run.shepherd.android.server.ServerConnection
 
 enum class SessionTab(@StringRes val title: Int) {
     Chat(R.string.viewport_chat_tab),
+    Plan(R.string.planpanel_env_plan),
     Activity(R.string.native_detail_tab_activity),
     Info(R.string.native_ios_detail_info);
 
     companion object {
         /** A clean terminal is a bare shell: it has no agent to chat with. */
-        fun of(session: Session): List<SessionTab> = if (session.terminal == true) entries - Chat else entries
+        fun of(session: Session, gate: PlanGate?): List<SessionTab> =
+            entries.filter {
+                when (it) {
+                    Chat -> session.terminal != true
+                    Plan -> session.planPhase != null || gate != null
+                    else -> true
+                }
+            }
+
+        /** What a session opens on. */
+        fun first(session: Session, gate: PlanGate?): SessionTab =
+            if (PlanGateChip.opensPlan(session, gate)) Plan else of(session, gate).first()
     }
 }
 
@@ -61,7 +75,10 @@ fun SessionScreen(connection: ServerConnection, id: String, onBack: () -> Unit, 
             // The error below says the same with more detail.
             if (feed.loaded || problem == null) ConnectionLine(connection.profile.name, freshness(feed))
             when {
-                session != null -> Tabs(connection, session, feed.herd, onOpen)
+                session != null -> {
+                    QueueBar(connection, id)
+                    Tabs(connection, session, feed.herd, onOpen)
+                }
                 feed.loaded ->
                     Column(Modifier.padding(16.dp)) {
                         StatusLine(stringResource(R.string.native_error_not_found), Palette.Muted)
@@ -106,20 +123,30 @@ private fun Header(session: Session?, herd: HerdData, onBack: () -> Unit) =
 
 @Composable
 private fun Tabs(connection: ServerConnection, session: Session, herd: HerdData, onOpen: (String) -> Unit) {
-    val tabs = SessionTab.of(session)
-    var picked by rememberSaveable { mutableStateOf(tabs.first()) }
-    SecondaryTabRow(tabs.indexOf(picked), containerColor = Palette.Bg, contentColor = Palette.Amber) {
+    val gate = herd.planGates[session.id]
+    val tabs = SessionTab.of(session, gate)
+    // Chosen once: a plan that starts waiting later doesn't take the screen away.
+    var chosen by rememberSaveable { mutableStateOf(SessionTab.first(session, gate)) }
+    val picked = chosen.takeIf { it in tabs } ?: tabs.first()
+    SecondaryScrollableTabRow(
+        tabs.indexOf(picked),
+        containerColor = Palette.Bg,
+        contentColor = Palette.Amber,
+        edgePadding = 0.dp,
+        minTabWidth = 72.dp,
+    ) {
         for (tab in tabs)
             Tab(
                 selected = tab == picked,
-                onClick = { picked = tab },
-                text = { Text(stringResource(tab.title)) },
+                onClick = { chosen = tab },
+                text = { Text(stringResource(tab.title), maxLines = 1) },
                 selectedContentColor = Palette.Amber,
                 unselectedContentColor = Palette.Muted,
             )
     }
     when (picked) {
         SessionTab.Chat -> ChatView(connection, session, onOpen)
+        SessionTab.Plan -> PlanView(connection, session.id, onOpen)
         SessionTab.Activity -> ActivityView(connection, session.id)
         SessionTab.Info -> InfoView(session, herd)
     }

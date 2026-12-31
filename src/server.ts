@@ -8691,11 +8691,18 @@ async function handleSessionRecommend({ req, parts, deps }: Ctx): Promise<Respon
 // POST /api/sessions/:id/go — release an APPROVED planning session into execution.
 // 200 when the plan-gate transition fires (planning + approved); 409 otherwise. Optional body
 // `{skipEffortSwitch: true}` (#3434) = "Go at planning effort". A withheld Go because the effort
-// switch was busy/unconfirmed answers 409 with that `code`.
+// switch was busy/unconfirmed answers 409 with that `code`. `planHash` (#4785) names the plan the
+// operator read: when it is no longer the plan the agent would carry out, 409 `plan_changed`.
 async function handleSessionGo({ req, parts, deps }: Ctx): Promise<Response | null> {
   if (!(req.method === "POST" && parts[2] && parts[3] === "go")) return null;
-  const body = (await readJsonBody(req)) as { skipEffortSwitch?: unknown } | null;
+  const body = (await readJsonBody(req)) as {
+    skipEffortSwitch?: unknown;
+    planHash?: unknown;
+  } | null;
   const skipEffortSwitch = body?.skipEffortSwitch === true;
+  // No await between this check and the release: an edit in between would go out unread.
+  if (body?.planHash !== undefined && body.planHash !== currentPlanHash(parts[2], deps.store))
+    return json({ error: "the plan changed since it was read", code: "plan_changed" }, 409);
   if (await deps.service.releasePlanGate(parts[2], { skipEffortSwitch })) return json({ ok: true });
   const code = deps.store.getPlanGate(parts[2])?.effortSwitchError;
   if (code === "busy" || code === "unconfirmed")
@@ -8917,6 +8924,12 @@ function livePlan(
   const planHash = planHashOf(plan.trim());
   const latest = store.latestPlanRevision(s.id);
   return { plan, planHash, revision: latest?.planHash === planHash ? latest.revision : null };
+}
+
+/** The hash of the plan a Go would start: the live file's, or the gate's when no plan can be read. */
+function currentPlanHash(id: string, store: AppDeps["store"]): string | null {
+  const s = store.get(id);
+  return (s && livePlan(s, store)?.planHash) ?? store.getPlanGate(id)?.planHash ?? null;
 }
 
 // GET /api/sessions/:id/plan — the live plan, its hash and revision (#3514): what a client edits and

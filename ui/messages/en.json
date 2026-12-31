@@ -10761,5 +10761,7 @@
   "android_error_token_storage": "The secure storage on this phone can't be used right now. Try again.",
   "android_signin_expired": "The server no longer accepts this phone's sign-in. Sign in again.",
   "android_signin_unreadable": "The sign-in saved on this phone can't be read. Sign in again.",
-  "android_signout_failed": "Signed out on this phone, but the server didn't confirm that the token was revoked. It may still be valid until you revoke it under Settings → Access in the web app. {reason}"
+  "android_signout_failed": "Signed out on this phone, but the server didn't confirm that the token was revoked. It may still be valid until you revoke it under Settings → Access in the web app. {reason}",
+  "android_unknown": "Unknown",
+  "android_details_missing": "Some details couldn't be loaded. Groups and badges may be incomplete."
 }

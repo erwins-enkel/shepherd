@@ -113,6 +113,23 @@ describe("OpenAPI Generator (Kotlin) derivation", () => {
     );
   });
 
+  test("Kotlin-only properties join the typed ones, and never shadow one", async () => {
+    const schema = (extra: Obj) => ({
+      type: "object",
+      additionalProperties: true,
+      properties: { a: { type: "string" } },
+      "x-shepherd-kotlin-properties": extra,
+    });
+    expect(await deriveSchema(schema({ b: { type: ["string", "null"] } }))).toEqual({
+      type: "object",
+      properties: { a: { type: "string" }, b: { type: "string", nullable: true } },
+    });
+    expect(deriveSchema(schema({ a: { type: "string" } }))).rejects.toThrow("already in");
+    const session = schemasOf(derived).Session!.properties as Obj;
+    expect(session.egressDegraded).toMatchObject({ type: "boolean" });
+    expect(session.codexLaunchId).toMatchObject({ type: "string" });
+  });
+
   test("throws with the pointer on a construct it has no rule for", () => {
     expect(deriveSchema({ type: "object", patternProperties: {} })).rejects.toThrow(
       'unsupported schema keyword "patternProperties" at #/components/schemas/A',

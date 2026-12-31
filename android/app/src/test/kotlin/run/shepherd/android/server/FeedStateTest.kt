@@ -1,0 +1,141 @@
+package run.shepherd.android.server
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import run.shepherd.android.api.models.PrState
+import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.SessionStatus
+import run.shepherd.android.client.ShepherdJson
+import run.shepherd.android.herd.HerdData
+import run.shepherd.android.herd.git
+import run.shepherd.android.herd.session
+import run.shepherd.android.herd.sessionJson
+import run.shepherd.android.herd.verdict
+
+/** The event cases of `SessionStoreTests.swift`, and what the web app's store does with the rest. */
+class FeedStateTest {
+    private val herd = HerdData(sessions = listOf(session("s1"), session("s2")))
+
+    private fun HerdData.on(event: String, data: String) =
+        after(StreamEvent.Frame("session:$event", ShepherdJson.parseToJsonElement(data)))
+
+    private fun patched(event: String, fields: String, before: Session = session("s1")) =
+        HerdData(listOf(before)).on(event, """{"id":"s1",$fields}""").sessions.single()
+
+    private val gitJson = """{"state":"merged","checks":"success","deployConfigured":false}"""
+
+    @Test
+    fun `a new session is added once, at the end`() {
+        val added = herd.on("new", sessionJson("s3"))
+        assertEquals(listOf("s1", "s2", "s3"), added.sessions.map { it.id })
+        assertSame(added, added.on("new", sessionJson("s3", name = "again")))
+    }
+
+    @Test
+    fun `a session of a connected machine is left out`() {
+        val host = """"host":{"instanceId":"m1","name":"MacBook","platform":"macos"},"""
+        assertSame(herd, herd.on("new", sessionJson("s3").replaceFirst("{", "{$host")))
+    }
+
+    @Test
+    fun `archiving removes a session and everything about it`() {
+        val full =
+            herd.copy(
+                git = mapOf("s1" to git(), "s2" to git()),
+                verdicts = mapOf("s1" to verdict()),
+                criticRunning = setOf("s1"),
+                planReviewRunning = setOf("s1"),
+                workingBlocked = mapOf("s1" to true),
+            )
+        val left = full.on("archived", """{"id":"s1"}""")
+        assertEquals(HerdData(listOf(session("s2")), git = mapOf("s2" to git())), left)
+    }
+
+    @Test
+    fun `patches change only their own fields`() {
+        assertEquals(SessionStatus.blocked, patched("status", """"status":"blocked"""").status)
+        assertEquals(SessionStatus.unknown_default_open_api, patched("status", """"status":"hibernating"""").status)
+        val renamed = patched("renamed", """"name":"new","branch":"b"""")
+        assertEquals("new" to "b", renamed.name to renamed.branch)
+        assertEquals(true, patched("ready", """"ready":true""").readyToMerge)
+        assertEquals(5L, patched("merging", """"since":5,"trainId":"t"""").mergingSince)
+        assertEquals(1, patched("manual-steps", """"manualSteps":[{"text":"x"}]""").manualSteps.size)
+        assertEquals(Session.HaltReason.error, patched("halt", """"haltReason":"error","haltedAt":1""").haltReason)
+        val goal = patched("goal", """"goalCondition":"green","goalState":"held"""")
+        assertEquals("green" to Session.GoalState.held, goal.goalCondition to goal.goalState)
+        assertEquals(session("s1").copy(status = SessionStatus.done), patched("status", """"status":"done""""))
+    }
+
+    @Test
+    fun `a field left out keeps its value, an explicit null clears it`() {
+        val before = session("s1").copy(autopilotEnabled = true, autopilotQuestion = "which?")
+        val kept = patched("autopilot", """"paused":true,"complete":false""", before)
+        assertEquals(before.copy(autopilotPaused = true), kept)
+        val cleared = patched("autopilot", """"paused":false,"complete":false,"question":null""", kept)
+        assertNull(cleared.autopilotQuestion)
+        assertEquals(true, cleared.autopilotEnabled)
+        assertNull(patched("merging", """"since":null,"trainId":null""", before.copy(mergingSince = 5)).mergingSince)
+    }
+
+    @Test
+    fun `a plan gate carries the phase only when it changed`() {
+        val planning = HerdData(listOf(session("s1").copy(planPhase = Session.PlanPhase.planning)))
+        val gate =
+            """{"sessionId":"s1","planHash":"h","decision":"approved","summary":"","body":"","findings":[],
+                "round":1,"cap":3,"approved":true,"plan":"","updatedAt":0}"""
+        val approved = planning.on("plangate", """{"id":"s1","gate":$gate}""")
+        assertEquals(true, approved.planGates["s1"]?.approved)
+        assertEquals(Session.PlanPhase.planning, approved.sessions.single().planPhase)
+        val going = approved.on("plangate", """{"id":"s1","planPhase":"executing"}""")
+        assertEquals(Session.PlanPhase.executing, going.sessions.single().planPhase)
+        assertEquals(approved.planGates, going.planGates)
+        assertEquals(emptyMap(), going.on("plangate", """{"id":"s1","gate":null}""").planGates)
+    }
+
+    @Test
+    fun `maps follow their events and forget on null`() {
+        assertEquals(PrState.merged, herd.on("git", """{"id":"s1","git":$gitJson}""").git["s1"]?.state)
+        val block = """{"shape":"menu","options":[],"tail":[]}"""
+        val blocked = herd.on("block", """{"id":"s1","block":$block}""")
+        assertEquals(setOf("s1"), blocked.blocks.keys)
+        assertEquals(emptyMap(), blocked.on("block", """{"id":"s1","block":null}""").blocks)
+        val working = herd.on("working-blocked", """{"id":"s1","working":true}""")
+        assertEquals(mapOf("s1" to true), working.workingBlocked)
+        assertEquals(setOf("s1"), herd.on("plangate-reviewing", """{"id":"s1","reviewing":true}""").planReviewRunning)
+        val activity = """{"lastActivityTs":1,"summary":"Reading","recentTs":[],"recentErrTs":[]}"""
+        assertEquals("Reading", herd.on("activity", """{"id":"s1","activity":$activity}""").activity["s1"]?.summary)
+        val recap = """{"sessionId":"s1","state":"ready","headline":"Done","body":"","openItems":[],"updatedAt":1}"""
+        assertEquals("Done", herd.on("recap", """{"id":"s1","recap":$recap}""").recaps["s1"]?.headline)
+    }
+
+    @Test
+    fun `a verdict ends the running review`() {
+        val reviewing = herd.on("reviewing", """{"id":"s1","reviewing":true}""")
+        assertEquals(setOf("s1"), reviewing.criticRunning)
+        val cleared = reviewing.copy(verdicts = mapOf("s1" to verdict())).on("review", """{"id":"s1","review":null}""")
+        assertEquals(emptySet(), cleared.criticRunning)
+        assertEquals(emptyMap(), cleared.verdicts)
+    }
+
+    @Test
+    fun `unknown sessions and events change nothing`() {
+        assertSame(herd, herd.on("status", """{"id":"gone","status":"running"}"""))
+        assertSame(herd, herd.on("from-the-future", """{"id":"s1"}"""))
+        assertSame(herd, herd.after(StreamEvent.Frame("usage:limits", ShepherdJson.parseToJsonElement("[]"))))
+    }
+
+    @Test
+    fun `a frame that isn't what its name says is refused`() {
+        for (data in listOf("[]", "{}", """{"id":"s1"}""", """{"id":"s1","status":{}}""", """{"id":"s1","status":null}"""))
+            assertFailsWith<IllegalArgumentException>(data) { herd.on("status", data) }
+    }
+
+    @Test
+    fun `pruning forgets sessions that aren't listed`() {
+        val stray = herd.copy(git = mapOf("s1" to git(), "gone" to git()), criticRunning = setOf("gone"))
+        assertEquals(herd.copy(git = mapOf("s1" to git())), stray.pruned())
+    }
+}

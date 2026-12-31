@@ -1,0 +1,257 @@
+package run.shepherd.android.server
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import retrofit2.Response
+import run.shepherd.android.api.apis.DefaultApi
+import run.shepherd.android.herd.HerdData
+
+private typealias Install = (HerdData) -> HerdData
+
+/** One of the reads that together make up the list. */
+private enum class Part(val read: suspend (DefaultApi) -> Install) {
+    /** Without those of connected machines, which come with their host: the list doesn't show them yet. */
+    Sessions(part({ listSessions() }) { all -> copy(sessions = all.filter { it.host == null }) }),
+    Git(part({ gitStates() }) { copy(git = it) }),
+    Activity(part({ activityStates() }) { copy(activity = it) }),
+    Verdicts(part({ listReviews() }) { copy(verdicts = it) }),
+    CriticRunning(part({ listReviewsInflight() }) { all -> copy(criticRunning = all.mapTo(mutableSetOf()) { it.id }) }),
+    WorkingBlocked(part({ getWorkingBlocked() }) { copy(workingBlocked = it) }),
+    Blocks(part({ getBlocks() }) { copy(blocks = it) }),
+    PlanGates(part({ listPlanGates() }) { copy(planGates = it) }),
+    PlanReviewRunning(
+        part({ listPlanGatesInflight() }) { all -> copy(planReviewRunning = all.mapTo(mutableSetOf()) { it.id }) }
+    ),
+    Recaps(part({ listRecaps() }) { copy(recaps = it) }),
+}
+
+/** @throws ServerProblemException or [SignInExpiredException] from the read it returns */
+private fun <T> part(
+    request: suspend DefaultApi.() -> Response<T>,
+    install: HerdData.(T) -> HerdData,
+): suspend (DefaultApi) -> Install = { api ->
+    val response = answer { api.request() }
+    if (response.code() == 401 && response.shepherdError() != null) throw SignInExpiredException()
+    val value =
+        response.body()?.takeIf { response.isSuccessful } ?: throw ServerProblemException(ServerProblem.NotShepherd)
+    val installed: Install = { it.install(value) }
+    installed
+}
+
+private class SignInExpiredException : Exception()
+
+/**
+ * Keeps one server's session list current while the app is visible.
+ *
+ * One coroutine works through frames, finished reads and connection changes in the order they
+ * arrive. The socket opens before anything is read, and frames that come in during a read are
+ * applied again on top of its answer, so no change falls in between.
+ */
+class SessionFeed
+internal constructor(
+    private val api: DefaultApi,
+    private val stream: EventStream,
+    private val scope: CoroutineScope,
+    private val now: () -> Long = System::currentTimeMillis,
+    private val onSignInExpired: () -> Unit,
+) {
+    private sealed interface Input {
+        data class Stream(val event: StreamEvent) : Input
+
+        data class Read(val part: Part, val job: Job, val outcome: Result<Install>) : Input
+
+        data object Refresh : Input
+
+        data object Hidden : Input
+    }
+
+    private class Reading(val job: Job, /** Frames up to here are in the answer. */ val since: Long)
+
+    private val inputs = Channel<Input>(Channel.UNLIMITED)
+    private val mutableState = MutableStateFlow(FeedState())
+    val state: StateFlow<FeedState> = mutableState.asStateFlow()
+
+    // Everything below belongs to the one coroutine that runs [work].
+    private var herd = HerdData()
+    private var connected = false
+    private val everRead = mutableSetOf<Part>()
+    private val reading = mutableMapOf<Part, Reading>()
+    /** Asked for again while already being read. */
+    private val again = mutableSetOf<Part>()
+    /** Kept only while something is being read. */
+    private val frames = ArrayDeque<Pair<Long, StreamEvent.Frame>>()
+    private var frameCount = 0L
+
+    /** Follows [phase] until the scope ends. */
+    internal fun follow(phase: StateFlow<AppPhase>) {
+        scope.launch { for (input in inputs) work(input) }
+        scope.launch { phase.collect { stream.setActive(it == AppPhase.Active) } }
+        scope.launch {
+            phase
+                .map { it != AppPhase.Background }
+                .distinctUntilChanged()
+                .collectLatest { visible ->
+                    if (!visible) return@collectLatest
+                    try {
+                        stream.run { inputs.send(Input.Stream(it)) }
+                    } finally {
+                        inputs.trySend(Input.Hidden)
+                    }
+                }
+        }
+    }
+
+    /** Reads everything again; without a connection it tries to get one first, without waiting. */
+    fun refresh() {
+        inputs.trySend(Input.Refresh)
+    }
+
+    private suspend fun work(input: Input) {
+        when (input) {
+            is Input.Stream ->
+                when (val event = input.event) {
+                    StreamEvent.Connected -> {
+                        connected = true
+                        Part.entries.forEach(::read)
+                    }
+                    is StreamEvent.Frame -> frame(event)
+                    is StreamEvent.Lost -> disconnected(event.problem)
+                    StreamEvent.Refused -> onSignInExpired()
+                }
+            is Input.Read -> if (reading[input.part]?.job == input.job) finished(input)
+            Input.Refresh -> {
+                mutableState.value = mutableState.value.copy(refreshing = true)
+                if (connected) Part.entries.forEach(::read) else stream.reconnectNow()
+            }
+            Input.Hidden -> {
+                disconnected(null)
+                mutableState.value = mutableState.value.copy(problem = null, refreshing = false)
+            }
+        }
+    }
+
+    private fun read(part: Part) {
+        if (part in reading) {
+            again += part
+            return
+        }
+        val since = frameCount
+        // Lazy, so the answer can't arrive before the read is on record.
+        lateinit var job: Job
+        job =
+            scope.launch(start = CoroutineStart.LAZY) {
+                val outcome =
+                    try {
+                        Result.success(part.read(api))
+                    } catch (e: ServerProblemException) {
+                        Result.failure(e)
+                    } catch (e: SignInExpiredException) {
+                        Result.failure(e)
+                    }
+                inputs.send(Input.Read(part, job, outcome))
+            }
+        reading[part] = Reading(job, since)
+        job.start()
+    }
+
+    private fun frame(frame: StreamEvent.Frame) {
+        // Left over from a connection that was given up; the next one reads everything again.
+        if (!connected) return
+        if (frame.name in REREAD) {
+            read(Part.WorkingBlocked)
+            read(Part.Blocks)
+            return
+        }
+        frameCount++
+        if (reading.isNotEmpty()) frames += frameCount to frame
+        val after = herd.afterOrSame(frame)
+        if (after === herd) return
+        herd = after
+        publish()
+    }
+
+    private suspend fun finished(read: Input.Read) {
+        val since = reading.remove(read.part)!!.since
+        val install = read.outcome.getOrElse { failure ->
+            when {
+                failure is SignInExpiredException -> return onSignInExpired()
+                read.part == Part.Sessions && failure is ServerProblemException -> {
+                    // Without the sessions the connection is of no use.
+                    stream.fail()
+                    return disconnected(failure.problem)
+                }
+                else -> null
+            }
+        }
+        if (install != null) {
+            everRead += read.part
+            herd = install(herd)
+            for ((number, frame) in frames) if (number > since) herd = herd.afterOrSame(frame)
+        }
+        if (again.remove(read.part)) read(read.part)
+        if (reading.isEmpty()) {
+            frames.clear()
+            herd = herd.pruned()
+        }
+        publish()
+    }
+
+    private fun HerdData.afterOrSame(frame: StreamEvent.Frame): HerdData =
+        try {
+            after(frame)
+        } catch (_: IllegalArgumentException) {
+            // Not what its name says, a JSON error included. One such frame must not end the list.
+            this
+        }
+
+    private fun publish() {
+        val before = mutableState.value
+        val settled = reading.isEmpty()
+        // Sessions that were never read are not an empty list.
+        if (Part.Sessions !in everRead) return
+        // Without the pull requests every session would first turn up in the wrong group.
+        if (!before.loaded && !settled) return
+        val live = connected && (before.live || settled)
+        mutableState.value =
+            before.copy(
+                herd = herd,
+                loaded = true,
+                live = live,
+                problem = if (live) null else before.problem,
+                incomplete = everRead.size < Part.entries.size,
+                refreshing = before.refreshing && !settled,
+            )
+    }
+
+    /** [problem] is null when the socket had been open. */
+    private fun disconnected(problem: ServerProblem?) {
+        connected = false
+        reading.values.forEach { it.job.cancel() }
+        reading.clear()
+        again.clear()
+        frames.clear()
+        val before = mutableState.value
+        mutableState.value =
+            before.copy(
+                live = false,
+                // A connection that ended before it delivered anything is a failure too.
+                problem = problem ?: before.problem ?: ServerProblem.Unreachable.takeIf { !before.live },
+                lastContact = if (before.live) now() else before.lastContact,
+                refreshing = before.refreshing && problem == null,
+            )
+    }
+
+    private companion object {
+        /** They only say that something about blocked sessions changed. */
+        val REREAD = setOf("session:hold", "held:changed")
+    }
+}

@@ -11,13 +11,21 @@ import androidx.activity.viewModels
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import run.shepherd.android.ui.ConnectViewModel
+import run.shepherd.android.ui.HerdViewModel
 import run.shepherd.android.ui.RootScreen
+import run.shepherd.android.ui.SavedHerdLayouts
 import run.shepherd.android.ui.SettingsViewModel
 import run.shepherd.android.ui.ShepherdTheme
 
 class MainActivity : ComponentActivity() {
     private val servers by lazy { (application as ShepherdApp).servers }
     private val connect by viewModels<ConnectViewModel> { viewModelFactory { initializer { ConnectViewModel(servers) } } }
+    private val herd by
+        viewModels<HerdViewModel> {
+            viewModelFactory {
+                initializer { HerdViewModel(servers, SavedHerdLayouts(getSharedPreferences("herd", MODE_PRIVATE))) }
+            }
+        }
     private val settings by viewModels<SettingsViewModel> { viewModelFactory { initializer { SettingsViewModel(servers) } } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,7 +35,7 @@ class MainActivity : ComponentActivity() {
         // Recreating the activity or reopening it from recents delivers an old link again.
         val replayed = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!replayed) openLink(intent)
-        setContent { ShepherdTheme { RootScreen(servers, connect, settings) } }
+        setContent { ShepherdTheme { RootScreen(servers, connect, herd, settings) } }
     }
 
     override fun onNewIntent(intent: Intent) {

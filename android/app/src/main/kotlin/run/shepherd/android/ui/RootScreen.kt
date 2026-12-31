@@ -1,5 +1,6 @@
 package run.shepherd.android.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
@@ -7,15 +8,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
 import run.shepherd.android.server.Servers
 
-/** Signed out: the form or the scanner. Signed in: the server. */
+/** Signed out: the form or the scanner. Signed in: the sessions, with the settings behind them. */
 @Composable
-fun RootScreen(servers: Servers, connect: ConnectViewModel, settings: SettingsViewModel) {
+fun RootScreen(servers: Servers, connect: ConnectViewModel, herd: HerdViewModel, settings: SettingsViewModel) {
     val known by servers.state.collectAsStateWithLifecycle()
     val form by connect.state.collectAsStateWithLifecycle()
     val settingsState by settings.state.collectAsStateWithLifecycle()
@@ -23,7 +27,11 @@ fun RootScreen(servers: Servers, connect: ConnectViewModel, settings: SettingsVi
     when {
         !known.restored -> Surface(Modifier.fillMaxSize()) {}
         connection != null -> {
-            SettingsScreen(connection, settingsState) { settings.signOut(connection) }
+            var inSettings by rememberSaveable(connection.profile.id.toString()) { mutableStateOf(false) }
+            if (inSettings) {
+                BackHandler { inSettings = false }
+                SettingsScreen(connection, settingsState, { inSettings = false }) { settings.signOut(connection) }
+            } else HerdScreen(connection, herd) { inSettings = true }
             // A link was opened although the app is signed in.
             form.problem?.let { problem ->
                 AlertDialog(

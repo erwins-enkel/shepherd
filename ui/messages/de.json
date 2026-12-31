@@ -10761,5 +10761,7 @@
   "android_error_token_storage": "Der sichere Speicher dieses Telefons ist gerade nicht verfügbar. Versuche es erneut.",
   "android_signin_expired": "Der Server akzeptiert die Anmeldung dieses Telefons nicht mehr. Melde dich erneut an.",
   "android_signin_unreadable": "Die auf diesem Telefon gespeicherte Anmeldung ist nicht lesbar. Melde dich erneut an.",
-  "android_signout_failed": "Auf diesem Telefon abgemeldet, aber der Server hat den Widerruf des Tokens nicht bestätigt. Es kann gültig bleiben, bis du es in der Web-Oberfläche unter Einstellungen → Zugriff widerrufst. {reason}"
+  "android_signout_failed": "Auf diesem Telefon abgemeldet, aber der Server hat den Widerruf des Tokens nicht bestätigt. Es kann gültig bleiben, bis du es in der Web-Oberfläche unter Einstellungen → Zugriff widerrufst. {reason}",
+  "android_unknown": "Unbekannt",
+  "android_details_missing": "Einige Details konnten nicht geladen werden. Gruppen und Badges sind möglicherweise unvollständig."
 }

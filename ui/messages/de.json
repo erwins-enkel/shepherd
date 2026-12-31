@@ -10756,6 +10756,7 @@
   "android_signin_expired": "Der Server akzeptiert die Anmeldung dieses Telefons nicht mehr. Melde dich erneut an.",
   "android_signin_unreadable": "Die auf diesem Telefon gespeicherte Anmeldung ist nicht lesbar. Melde dich erneut an.",
   "android_signout_failed": "Auf diesem Telefon abgemeldet, aber der Server hat den Widerruf des Tokens nicht bestätigt. Es kann gültig bleiben, bis du es in der Web-Oberfläche unter Einstellungen → Zugriff widerrufst. {reason}",
+  "android_app_version": "App-Version",
   "android_unknown": "Unbekannt",
   "android_details_missing": "Einige Details konnten nicht geladen werden. Gruppen und Badges sind möglicherweise unvollständig.",
   "android_chat_not_reached": "Nicht gesendet. Der Agent läuft nicht oder war nicht bereit für eine Eingabe. Dein Entwurf bleibt erhalten. Sieh dir den Prompt des Agenten an, bevor du es erneut versuchst.",

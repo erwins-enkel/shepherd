@@ -1358,6 +1358,9 @@ sandboxed task session, except the Operator Assistant (`src/android-sdk.ts`, `sr
   symlinks, once no process of the session has them mounted: the AVD directory when the session
   stops, everything when it is archived.
 - **Its own adb server and emulator ports**, outside the range other adb servers scan.
+- **Wider egress under `autonomous`** (`androidHostsFor`, `src/egress-settings.ts`): the Gradle and
+  Android Maven hosts, plus `release-assets.githubusercontent.com`, which serves any GitHub release.
+  Blocked lookups of `ANDROID_GUEST_HOSTS` stay blocked but are not reported.
 
 A missing SDK, JDK or `/dev/kvm`, or no free port, refuses the session. It never starts without what
 the switch promises. Reviewer roles, the doc agent, plugin agents and previews get none of this.

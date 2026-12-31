@@ -1228,6 +1228,14 @@ export interface PlanGate {
   updatedAt: number;
 }
 
+/** A session's live `.shepherd-plan.md` (mirrors server `PlanSnapshot`). `planHash` is the same
+ *  digest as `PlanGate.planHash`. */
+export interface PlanSnapshot {
+  plan: string;
+  planHash: string;
+  revision: number | null;
+}
+
 /** Plan-gate effort-switch failure codes (#3434). */
 export type EffortSwitchError = "busy" | "unconfirmed" | "restore_skipped" | "restore_unconfirmed";
 

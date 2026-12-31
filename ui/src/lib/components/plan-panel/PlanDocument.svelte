@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { VisualBlock } from "#lib/types.js";
   import type { PlanOutline } from "#lib/plan-outline.js";
+  import type { ShownPlan } from "./plan-version";
   import { m } from "#lib/paraglide/messages.js";
   import { relativeTimeAgo } from "#lib/format.js";
   import { getLocale } from "#lib/i18n.js";
@@ -15,7 +16,7 @@
     asOf,
     blocks,
     answerCtx,
-    unreviewed,
+    version,
     edited,
     emptyLabel,
   }: {
@@ -24,13 +25,13 @@
     bytes: number;
     /** The planning agent's CLI label. */
     agent: string;
-    /** When the reviewed snapshot was taken (gate.updatedAt); null for the live draft. */
+    /** When the reviewed snapshot was taken (gate.updatedAt); null for the live plan file. */
     asOf: number | null;
     blocks: VisualBlock[];
     answerCtx?: { sessionId: string; locked: boolean };
-    /** The text below is the live draft, not a reviewed snapshot. */
-    unreviewed: boolean;
-    /** #2224: the live plan has changed since the snapshot below was approved. */
+    /** Which plan the text below is. */
+    version: ShownPlan["state"];
+    /** #2224: the live plan has changed since the approval. */
     edited: boolean;
     emptyLabel: string;
   } = $props();
@@ -54,10 +55,12 @@
 </script>
 
 <div class="plan-doc">
-  {#if unreviewed}
+  {#if version === "draft"}
     <p class="note" role="status">{m.planpanel_draft_unreviewed()}</p>
   {/if}
-  {#if edited}
+  {#if version === "changed"}
+    <p class="note edited-note" role="status">{m.planpanel_current_unreviewed()}</p>
+  {:else if edited}
     <p class="note edited-note" role="status">{m.planpanel_edited_note()}</p>
   {/if}
   {#if hasPlan}
@@ -97,7 +100,7 @@
     color: var(--color-muted);
     font-size: var(--fs-meta);
   }
-  /* #2224: says the text below is the approved snapshot, not the live file. */
+  /* #2224: the approved snapshot and the live file differ; says which one is below. */
   .edited-note {
     color: var(--color-amber);
   }

@@ -75,6 +75,7 @@ import type {
   ProjectIcons,
   ReviewVerdict,
   PlanGate,
+  PlanSnapshot,
   SpawnNotice,
   AgentReport,
   SpawnNoticeKind,
@@ -1651,24 +1652,14 @@ async function planRequest(owner: PlanOwner | undefined, url: string, init?: Req
   }
 }
 
-/** The live, unreviewed artifact; a gate's stored snapshot remains authoritative for approval. */
-export async function getPlanDraft(id: string, owner?: PlanOwner): Promise<string | null> {
-  if (owner) {
-    const response = await planRequest(owner, `/api/sessions/${encodeURIComponent(id)}/plan`);
-    if (!response.ok) {
-      const error = await failed(response, "plan draft");
-      if (response.status === 404 && error instanceof ApiError && error.code === "no_plan")
-        return null;
-      throw error;
-    }
-    const { plan } = await response.json();
-    return plan.trim() ? plan : null;
-  }
-  const r = await fetch(worktreeDownloadUrl(id, ".shepherd-plan.md"));
-  if (r.status === 404) return null;
-  if (!r.ok) throw await failed(r, "plan draft");
-  const text = await r.text();
-  return text.trim() ? text : null;
+/** The live plan file and its hash; null when none is written yet. A gate's stored snapshot remains
+ *  what was reviewed. */
+export async function getSessionPlan(id: string, owner?: PlanOwner): Promise<PlanSnapshot | null> {
+  const response = await planRequest(owner, `/api/sessions/${encodeURIComponent(id)}/plan`);
+  if (response.ok) return response.json();
+  const error = await failed(response, "session plan");
+  if (response.status === 404 && error instanceof ApiError && error.code === "no_plan") return null;
+  throw error;
 }
 
 /** Upload one arbitrary file into a session's scratchpad dir (#1258). Returns the root-relative path.
@@ -3607,26 +3598,33 @@ export async function regenerateRecap(id: string): Promise<{ status: string }> {
   return r.json();
 }
 
-/** Outcome of a Go: released, or refused. `code` names a withheld Go (#3434) — the agent was busy
- *  or the execution-effort switch was not confirmed; null for any other refusal (not approved). */
-export type PlanGoResult = { ok: true } | { ok: false; code: "busy" | "unconfirmed" | null };
+/** Why Go did not start: the agent was busy or the execution-effort switch was not confirmed
+ *  (#3434), or the live plan is not the one `planHash` names (#4814). */
+const GO_REFUSALS = ["busy", "unconfirmed", "plan_changed"] as const;
+export type PlanGoRefusal = (typeof GO_REFUSALS)[number];
 
-/** Release an approved plan gate so the agent executes. Never throws on a non-2xx (rejects only on a
- *  network error). `skipEffortSwitch` = "Go at planning effort": the server clears the session's
- *  execution effort, then runs a normal Go. */
+/** Outcome of a Go: released, or refused; `code` is null for any other refusal (not approved). */
+export type PlanGoResult = { ok: true } | { ok: false; code: PlanGoRefusal | null };
+
+/** Release an approved plan gate so the agent executes. `planHash` names the plan the operator was
+ *  shown; the server starts no other one. Never throws on a non-2xx (rejects only on a network
+ *  error). `skipEffortSwitch` = "Go at planning effort": the server clears the session's execution
+ *  effort, then runs a normal Go. */
 export async function releasePlanGate(
   id: string,
-  opts?: { skipEffortSwitch?: boolean; owner?: PlanOwner },
+  opts: { planHash: string; skipEffortSwitch?: boolean; owner?: PlanOwner },
 ): Promise<PlanGoResult> {
   const r = await planRequest(
-    opts?.owner,
+    opts.owner,
     `/api/sessions/${id}/go`,
-    JSON_POST(opts?.skipEffortSwitch ? { skipEffortSwitch: true } : undefined),
+    JSON_POST({
+      planHash: opts.planHash,
+      ...(opts.skipEffortSwitch && { skipEffortSwitch: true }),
+    }),
   );
   if (r.ok) return { ok: true };
   const body = (await r.json().catch(() => null)) as { code?: unknown } | null;
-  const code = body?.code === "busy" || body?.code === "unconfirmed" ? body.code : null;
-  return { ok: false, code };
+  return { ok: false, code: GO_REFUSALS.find((code) => code === body?.code) ?? null };
 }
 
 /** Outcome of an on-demand plan review trigger: a reviewer spawned, the request was a silent

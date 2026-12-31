@@ -1683,7 +1683,7 @@ describe("UnitRow plan-gate hold CTA", () => {
     expect(releasePlanGate).not.toHaveBeenCalled();
     await page.getByRole("button", { name: m.hold_cta_go_arm() }).click();
     expect(releasePlanGate).toHaveBeenCalledTimes(1);
-    expect(releasePlanGate).toHaveBeenCalledWith(id);
+    expect(releasePlanGate).toHaveBeenCalledWith(id, { planHash: baseGate.planHash });
   });
 
   it("no optimistic hide on a false release: Go CTA stays, persistent toast raised", async () => {
@@ -1720,6 +1720,25 @@ describe("UnitRow plan-gate hold CTA", () => {
     expect(t.durationMs).toBe(12000); // 12s failure — auto-dismisses
   });
 
+  it("opens the plan panel instead of starting a plan that was edited (#4814)", async () => {
+    const id = "hc-changed";
+    vi.mocked(releasePlanGate).mockResolvedValue({ ok: false, code: "plan_changed" });
+    planGates.map = {
+      [id]: { ...baseGate, sessionId: id, decision: "approved", approved: true, blocks: [] },
+    };
+    render(UnitRow, {
+      session: session({ id, status: "idle", planPhase: "planning" }),
+      selected: false,
+      nowMs: Date.now(),
+      onselect: () => {},
+    });
+    await page.getByRole("button", { name: m.hold_cta_go() }).click();
+    await page.getByRole("button", { name: m.hold_cta_go_arm() }).click();
+    await expect.element(page.getByRole("dialog", { name: m.planpanel_title() })).toBeVisible();
+    expect(toasts.items.some((t) => t.text === m.planpanel_plan_changed())).toBe(true);
+    document.querySelectorAll(".overlay").forEach((el) => el.remove());
+  });
+
   it("withheld Go (#3434): warning line with Retry Go and Go at planning effort", async () => {
     const id = "hc-es";
     planGates.map = {
@@ -1749,12 +1768,17 @@ describe("UnitRow plan-gate hold CTA", () => {
     await page.getByRole("button", { name: m.effort_switch_retry_go() }).click();
     expect(releasePlanGate).not.toHaveBeenCalled();
     await page.getByRole("button", { name: m.effort_switch_retry_go_arm() }).click();
-    await vi.waitFor(() => expect(releasePlanGate).toHaveBeenLastCalledWith(id));
+    await vi.waitFor(() =>
+      expect(releasePlanGate).toHaveBeenLastCalledWith(id, { planHash: baseGate.planHash }),
+    );
     await page.getByRole("button", { name: m.effort_switch_go_planning() }).click();
     expect(releasePlanGate).toHaveBeenCalledTimes(1);
     await page.getByRole("button", { name: m.effort_switch_go_planning_arm() }).click();
     await vi.waitFor(() =>
-      expect(releasePlanGate).toHaveBeenLastCalledWith(id, { skipEffortSwitch: true }),
+      expect(releasePlanGate).toHaveBeenLastCalledWith(id, {
+        planHash: baseGate.planHash,
+        skipEffortSwitch: true,
+      }),
     );
   });
 

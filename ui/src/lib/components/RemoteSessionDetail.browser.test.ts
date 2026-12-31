@@ -1091,7 +1091,7 @@ describe("the owning machine's plan and queue", () => {
       expect(api.releasePlanGate).not.toHaveBeenCalled();
       expect(api.replySession).not.toHaveBeenCalled();
       await page.getByRole("button", { name: m.planpanel_go() }).click();
-      expect(api.releasePlanGate).toHaveBeenCalledWith("r1", { owner: plan });
+      expect(api.releasePlanGate).toHaveBeenCalledWith("r1", { planHash: "hash", owner: plan });
     },
   );
 

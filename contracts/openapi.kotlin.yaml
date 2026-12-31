@@ -343,6 +343,12 @@ components:
         deviceName:
           type: string
           maxLength: 64
+        platform:
+          type: string
+          enum:
+            - ios
+            - android
+          description: The pairing app, named in the token. Absent means ios. Older servers ignore it.
     AccessTokenMintRequest:
       type: object
       required:
@@ -14477,7 +14483,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "401":
-          description: Invalid, expired or used invitation (pairing_code_invalid).
+          description: "Invitation refused: pairing_code_expired, pairing_code_used, or pairing_code_invalid when the server does not know the code. Older servers always answer pairing_code_invalid."
           content:
             application/json:
               schema:

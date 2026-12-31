@@ -1,19 +1,44 @@
 package run.shepherd.android
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import run.shepherd.android.ui.ConnectScreen
+import androidx.activity.viewModels
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import run.shepherd.android.ui.ConnectViewModel
+import run.shepherd.android.ui.RootScreen
+import run.shepherd.android.ui.SettingsViewModel
 import run.shepherd.android.ui.ShepherdTheme
 
 class MainActivity : ComponentActivity() {
+    private val servers by lazy { (application as ShepherdApp).servers }
+    private val connect by viewModels<ConnectViewModel> { viewModelFactory { initializer { ConnectViewModel(servers) } } }
+    private val settings by viewModels<SettingsViewModel> { viewModelFactory { initializer { SettingsViewModel(servers) } } }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val darkBars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = darkBars, navigationBarStyle = darkBars)
-        setContent { ShepherdTheme { ConnectScreen() } }
+        // Recreating the activity or reopening it from recents delivers an old link again.
+        val replayed = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!replayed) openLink(intent)
+        setContent { ShepherdTheme { RootScreen(servers, connect, settings) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openLink(intent)
+    }
+
+    /** A pairing link from the system camera. Its code is not kept in the activity's intent. */
+    private fun openLink(intent: Intent) {
+        val link = intent.dataString
+        setIntent(Intent())
+        if (intent.action == Intent.ACTION_VIEW && link != null) connect.openLink(link)
     }
 }

@@ -2,8 +2,8 @@
 
 A native app for running Shepherd from an Android phone, modelled on the iPhone app
 (`native/Apps/ShepherdIOS`). It is chat only: it has no terminal and never opens a `/pty`
-connection. Today it takes a server address and shows whether a Shepherd answers there and which
-version it runs. What else exists is in the [parity table](#parity-with-the-iphone-app).
+connection. Today it signs in to a server by QR code or password, stays signed in, and shows the
+server's address, state and version. What else exists is in the [parity table](#parity-with-the-iphone-app).
 
 ## Requirements
 
@@ -17,7 +17,7 @@ Bun is not needed to build the app.
 
 | Path           | Contents                                                                             |
 | -------------- | ------------------------------------------------------------------------------------ |
-| `app/`         | The Compose app: `server/` holds address rules and the connection, `ui/` the screens |
+| `app/`         | The Compose app: `server/` holds sign-in, storage and connections, `ui/` the screens |
 | `client/`      | The generated API client, its JSON settings and helpers the contract can't express   |
 | `build-logic/` | The Gradle task that turns `ui/messages` into string resources                       |
 | `parity/`      | What the iPhone app does and how far Android is, one file per area                   |
@@ -47,6 +47,25 @@ adb reverse tcp:<port> tcp:<port>
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n run.shepherd.android/.MainActivity         # then enter http://localhost:<port>
 ```
+
+To pair without a camera, open the link behind the QR code (Settings → Access). The inner quotes keep
+the device's shell from splitting it at the `&`:
+
+```bash
+adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<encoded address>&code=<code>'"
+```
+
+## Sign-in and what is stored
+
+- **One way in, three doors:** the in-app scanner, a `shepherd://pair` link from the system camera, and
+  address with password all end in one access token. A link is refused while the app is signed in.
+- **Storage:** tokens are encrypted with a key that can't leave the Android Keystore. They and the
+  server list live in `noBackupFilesDir`, and the rules in `res/xml` keep all app data out of backups
+  and phone-to-phone transfers.
+- **Logs:** never log a token, password, pairing code, response body or JSON error. JSON errors quote
+  the text they failed on.
+- **State belongs to a server:** `ServerConnection` owns everything known about one server and ends
+  with it. `Servers` holds the list, although signing in accepts one server for now.
 
 ## The client
 

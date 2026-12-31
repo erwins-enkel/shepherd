@@ -64,6 +64,10 @@ dependencies {
     implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.commonmark)
+    implementation(libs.commonmark.autolink)
+    implementation(libs.commonmark.strikethrough)
+    implementation(libs.commonmark.tables)
     implementation(libs.coroutines.android)
     implementation(libs.zxing.core)
 

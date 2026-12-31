@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -17,7 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
 import run.shepherd.android.server.Servers
 
-/** Signed out: the form or the scanner. Signed in: the sessions, with the settings behind them. */
+/** Signed out: the form or the scanner. Signed in: the session list, and over it a session or the settings. */
 @Composable
 fun RootScreen(servers: Servers, connect: ConnectViewModel, herd: HerdViewModel, settings: SettingsViewModel) {
     val known by servers.state.collectAsStateWithLifecycle()
@@ -28,10 +29,33 @@ fun RootScreen(servers: Servers, connect: ConnectViewModel, herd: HerdViewModel,
         !known.restored -> Surface(Modifier.fillMaxSize()) {}
         connection != null -> {
             var inSettings by rememberSaveable(connection.profile.id.toString()) { mutableStateOf(false) }
-            if (inSettings) {
-                BackHandler { inSettings = false }
-                SettingsScreen(connection, settingsState, { inSettings = false }) { settings.signOut(connection) }
-            } else HerdScreen(connection, herd) { inSettings = true }
+            // The open session last, below it those it was reached from.
+            var sessions by rememberSaveable(connection.profile.id.toString()) { mutableStateOf(listOf<String>()) }
+            val session = sessions.lastOrNull()
+            // Keeps where a screen was scrolled to while another one covers it.
+            val screens = rememberSaveableStateHolder()
+            when {
+                inSettings -> {
+                    BackHandler { inSettings = false }
+                    SettingsScreen(connection, settingsState, { inSettings = false }) { settings.signOut(connection) }
+                }
+                session != null -> {
+                    val back = {
+                        sessions = sessions.dropLast(1)
+                        screens.removeState(session)
+                    }
+                    BackHandler(onBack = back)
+                    screens.SaveableStateProvider(session) {
+                        SessionScreen(connection, session, back) { next ->
+                            sessions = sessions.takeWhile { it != next } + next
+                        }
+                    }
+                }
+                else ->
+                    screens.SaveableStateProvider("list") {
+                        HerdScreen(connection, herd, onOpen = { sessions = listOf(it) }) { inSettings = true }
+                    }
+            }
             // A link was opened although the app is signed in.
             form.problem?.let { problem ->
                 AlertDialog(

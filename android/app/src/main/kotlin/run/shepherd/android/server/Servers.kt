@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
+import run.shepherd.android.chat.ChatStore
 
 /** Something the operator must hear although they are signed out. */
 sealed interface ServersNotice {
@@ -47,6 +48,7 @@ data class ServersState(
 class Servers(
     private val profiles: ProfileStore,
     private val credentials: CredentialStore,
+    private val chats: ChatStore,
     private val signIn: SignIn,
     private val http: OkHttpClient,
     private val scope: CoroutineScope,
@@ -121,6 +123,7 @@ class Servers(
             throw e
         }
         for (old in replaced) {
+            chats.forget(old.id)
             try {
                 credentials.delete(old.id)
             } catch (_: StorageException) {
@@ -141,11 +144,12 @@ class Servers(
         if (!deleted && problem != null) return@change SignInProblem.NotStored
         // A revoked token that couldn't be deleted is refused at the next start and dropped then.
         disconnect(connection, problem?.let { ServersNotice.NotRevoked(it) })
+        chats.forget(connection.profile.id)
         null
     }
 
     private fun connect(profile: ServerProfile, credential: StoredCredential): ServerConnection {
-        val connection = ServerConnection(profile, credential, http)
+        val connection = ServerConnection(profile, credential, http, chats)
         connection.check()
         connection.follow(phase)
         connection.scope.launch {

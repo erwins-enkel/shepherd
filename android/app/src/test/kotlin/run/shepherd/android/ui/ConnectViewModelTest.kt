@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
+import run.shepherd.android.chat.MemoryChats
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import run.shepherd.android.R
@@ -40,7 +41,15 @@ class ConnectViewModelTest {
     private val servers by lazy {
         val http = OkHttpClient()
         val profiles = ProfileStore(File(folder.root, "profiles.json"))
-        Servers(profiles, EncryptedCredentialStore(folder.root) { testKey() }, SignIn(http, "Pixel 9"), http, scope, Dispatchers.IO)
+        Servers(
+            profiles,
+            EncryptedCredentialStore(folder.root) { testKey() },
+            MemoryChats(),
+            SignIn(http, "Pixel 9"),
+            http,
+            scope,
+            Dispatchers.IO,
+        )
     }
     private val model by lazy { ConnectViewModel(servers) }
 

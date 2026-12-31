@@ -19005,9 +19005,12 @@ export const slowRequestTimeoutSec = (req: Request, url: URL): number | null => 
   // running. Bun's maximum: a longer hand-off loses only the answer, never the dispatch.
   // A restore waits for a base fetch, a checkout and the boot too. An owed-steps hand-off waits for
   // the agent's input box twice (SessionService.composerWaitMs), with a resume in between; cut, it
-  // would read as undelivered and the operator would send the steps again.
+  // would read as undelivered and the operator would send the steps again. A reply that resumes a
+  // stopped session waits for the boot and the input box as well.
   if (
-    /^\/api\/(?:sessions(?:\/[^/]+\/restore)?|manual-steps\/[^/]+\/handoff)\/?$/.test(url.pathname)
+    /^\/api\/(?:sessions(?:\/[^/]+\/(?:restore|reply))?|manual-steps\/[^/]+\/handoff)\/?$/.test(
+      url.pathname,
+    )
   )
     return 255;
   if (url.pathname === "/api/uploads") return 120;

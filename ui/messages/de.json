@@ -10757,5 +10757,9 @@
   "android_signin_unreadable": "Die auf diesem Telefon gespeicherte Anmeldung ist nicht lesbar. Melde dich erneut an.",
   "android_signout_failed": "Auf diesem Telefon abgemeldet, aber der Server hat den Widerruf des Tokens nicht bestätigt. Es kann gültig bleiben, bis du es in der Web-Oberfläche unter Einstellungen → Zugriff widerrufst. {reason}",
   "android_unknown": "Unbekannt",
-  "android_details_missing": "Einige Details konnten nicht geladen werden. Gruppen und Badges sind möglicherweise unvollständig."
+  "android_details_missing": "Einige Details konnten nicht geladen werden. Gruppen und Badges sind möglicherweise unvollständig.",
+  "android_chat_not_reached": "Nicht gesendet. Der Agent läuft nicht oder war nicht bereit für eine Eingabe. Dein Entwurf bleibt erhalten. Sieh dir den Prompt des Agenten an, bevor du es erneut versuchst.",
+  "android_chat_not_submitted": "Deine Nachricht steht im Prompt des Agenten, wurde aber nicht abgeschickt. Schick sie dort im Browser ab. Wenn du sie hier noch einmal sendest, bekommt der Agent sie doppelt.",
+  "android_chat_unconfirmed": "Der Server hat deine Nachricht nicht bestätigt. Sie kann angekommen sein: Sieh in der Unterhaltung nach, bevor du sie noch einmal sendest.",
+  "android_chat_unavailable": "Für diese Session gibt es kein lesbares Transkript."
 }

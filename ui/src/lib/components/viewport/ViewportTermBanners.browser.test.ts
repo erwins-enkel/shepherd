@@ -423,6 +423,15 @@ describe("ViewportTermBanners gh permission request (#4119)", () => {
 describe("ViewportTermBanners shared-repo request", () => {
   const REQ = { id: "sr1", repo: "erwins/lib", reason: "read the API", createdAt: 1 };
 
+  it("a request to create issues says so and offers no Always", async () => {
+    const issues = { ...REQ, access: "create_issues" as const };
+    render(ViewportTermBanners, { ...baseProps, sharedRepoRequest: issues });
+    await expect.element(page.getByText(/asks to create issues/)).toBeVisible();
+    await expect.element(page.getByText(/^Covers this whole session/)).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "This session" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: /^Always/ })).not.toBeInTheDocument();
+  });
+
   it("names the repo and its read-only scope, and answers exactly this request", async () => {
     render(ViewportTermBanners, { ...baseProps, sharedRepoRequest: REQ });
     await expect.element(page.getByText("erwins/lib")).toBeVisible();
@@ -432,6 +441,7 @@ describe("ViewportTermBanners shared-repo request", () => {
     expect(resolveSharedRepoRequest).toHaveBeenLastCalledWith("s1", {
       requestId: "sr1",
       outcome: "granted",
+      access: "read",
       remember: true,
     });
   });

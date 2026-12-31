@@ -13,6 +13,7 @@ import { verdictStale } from "./verdict-freshness";
 import { isDefiniteConflict } from "./pr-conflict";
 import { addressStallStatus } from "./review-status";
 import type { MergeWaitCode } from "./automerge-core";
+import type { RepoAccess } from "./shared-repo-grant";
 
 // DRIFT: keep in sync with ui/src/lib/components/merge-train.ts (MERGE_MARK_BACKSTOP_MS).
 // Re-implemented server-side so classification never imports UI code; a parity test in
@@ -109,7 +110,7 @@ export interface ClassifyCaches {
   /** The session's open gh permission request (#4119), supplied by the live HoldReasonService. */
   ghPermissionRequest?: { permission: string } | null;
   /** The session's open request to read another GitHub repo, or null. */
-  sharedRepoRequest?: { repo: string } | null;
+  sharedRepoRequest?: { repo: string; access?: RepoAccess } | null;
   /** #2735: this auto epic child's PR passes the drain's retire gate, but the repo drain is not
    *  acting (a paused epic leads, or none leads and label-drain is off), so nothing integrates it.
    *  Precomputed by HoldReasonService (it reads the epic run + repo config). `leadEpic` is the
@@ -372,10 +373,12 @@ const SIGNAL_TO_HOLD: Record<
       : { code: "gh-permission-request" };
   },
   "shared-repo-request": (_session, caches) => {
-    const repo = caches.sharedRepoRequest?.repo;
-    return repo
-      ? { code: "shared-repo-request", params: { repo } }
-      : { code: "shared-repo-request" };
+    const request = caches.sharedRepoRequest;
+    if (!request?.repo) return { code: "shared-repo-request" };
+    const { repo, access } = request;
+    // Only the non-default access is named, so a hold without it always means `read`.
+    const params = access === "create_issues" ? { repo, access } : { repo };
+    return { code: "shared-repo-request", params };
   },
   "critic-rework": (_session, caches) => {
     const count = caches.review?.findings?.length;

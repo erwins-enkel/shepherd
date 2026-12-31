@@ -114,6 +114,7 @@ import {
 } from "./question-answer";
 import { RepoConfigService } from "./repo-config-service";
 import { GithubAppConfigError, githubOriginRepo } from "./agent-gh-app";
+import { isRepoAccess, type RepoAccess } from "./shared-repo-grant";
 import { normalizeSharedRepo, sameRepo, sharedRepoSlug } from "./shared-repos";
 import {
   isLeitrechner,
@@ -1101,6 +1102,8 @@ export interface AppDeps {
   >;
   /** Shared-repo grants; absent → the answer/revoke routes answer 503. */
   sharedRepoGrants?: Pick<import("./shared-repo-grant").SharedRepoGrantService, "grant" | "revoke">;
+  /** Creates issues in another repo; absent → `gh_create_issue` answers "unavailable". */
+  createCrossRepoIssue?: import("./shared-repo-grant").SharedRepoGrantService["createIssue"];
   /** What a session may read beyond its own repo, and whether each token is in place. */
   sharedRepoStatus?: import("./shared-repos").SharedRepoSync["status"];
   /** Throws when the GitHub App can't reach `owner/name`; absent ⇒ unchecked. */
@@ -11842,19 +11845,28 @@ function handleSharedRepoRequestsSnapshot({ req, parts, deps, token }: Ctx): Res
   return json(tokenMap(token, deps, deps.sharedRepoRequests?.snapshot() ?? {}));
 }
 
-/** A validated `{requestId, outcome, remember?}`, or what is wrong with it. */
-function sharedRepoAnswer(
-  body: unknown,
-): { requestId: string; outcome: "granted" | "denied"; remember: boolean } | string {
-  const { requestId, outcome, remember = false } = (body ?? {}) as Record<string, unknown>;
+interface SharedRepoAnswer {
+  requestId: string;
+  outcome: "granted" | "denied";
+  remember: boolean;
+  access: RepoAccess;
+}
+
+/** A validated answer, or what is wrong with it. A client that sends no `access` showed a `read`
+ *  request. */
+function sharedRepoAnswer(raw: unknown): SharedRepoAnswer | string {
+  const body = (raw ?? {}) as Record<string, unknown>;
+  const { requestId, outcome, remember = false, access = "read" } = body;
   if (typeof requestId !== "string" || !requestId) return "requestId is required";
   if (outcome !== "granted" && outcome !== "denied") return "outcome must be granted or denied";
   if (typeof remember !== "boolean") return "remember must be a boolean";
-  return { requestId, outcome, remember };
+  if (!isRepoAccess(access)) return "access must be read or create_issues";
+  if (remember && access !== "read") return "remember applies to read access only";
+  return { requestId, outcome, remember, access };
 }
 
-// POST /api/sessions/:id/shared-repo-request {requestId, outcome, remember?} — the operator answers
-// exactly the request it was shown; any other id grants nothing. Operator app only: deliberately NOT
+// POST /api/sessions/:id/shared-repo-request {requestId, outcome, access?, remember?} — the operator
+// answers exactly the request it was shown; any other id or access grants nothing. Operator app only: deliberately NOT
 // an AGENT_LEAF_ROUTES leaf, and never for a token bound to some repos.
 async function handleSessionSharedRepoRequest({
   req,
@@ -11869,7 +11881,7 @@ async function handleSessionSharedRepoRequest({
   if (token && token.repoPaths !== null) return json({ error: "insufficient_scope" }, 403);
   const answer = sharedRepoAnswer(await readJsonBody(req));
   if (typeof answer === "string") return json({ error: answer }, 400);
-  const { requestId, outcome, remember } = answer;
+  const { requestId, outcome, remember, access } = answer;
   if (!deps.sharedRepoRequests || !deps.sharedRepoGrants)
     return json({ error: "shared repositories unavailable" }, 503);
   if (outcome === "denied") {
@@ -11877,12 +11889,13 @@ async function handleSessionSharedRepoRequest({
       ? json({ ok: true })
       : json({ error: "this request is no longer open", code: "stale-request" }, 409);
   }
-  const r = await deps.sharedRepoGrants.grant(id, requestId, remember, grantActor(deps, token));
+  const actor = grantActor(deps, token);
+  const r = await deps.sharedRepoGrants.grant(id, requestId, remember, actor, access);
   return r.ok ? json({ ok: true }) : json({ error: r.error, code: r.code }, r.status);
 }
 
-// DELETE /api/sessions/:id/shared-repo-grants?repo=owner/name — take back a repo shared with this
-// session. The project's own list is edited through the repo config.
+// DELETE /api/sessions/:id/shared-repo-grants?repo=owner/name&access=read|create_issues — take back
+// this access (default `read`) from the session. The project's own list is edited through the repo config.
 async function handleSessionSharedRepoRevoke({
   req,
   parts,
@@ -11896,8 +11909,10 @@ async function handleSessionSharedRepoRevoke({
   if (!id || parts[4] || req.method !== "DELETE") return null;
   const repo = normalizeSharedRepo(url.searchParams.get("repo") ?? "");
   if (!repo) return json({ error: "repo must be owner/name" }, 400);
+  const access = url.searchParams.get("access") ?? "read";
+  if (!isRepoAccess(access)) return json({ error: "access must be read or create_issues" }, 400);
   if (!deps.sharedRepoGrants) return json({ error: "shared repositories unavailable" }, 503);
-  const r = await deps.sharedRepoGrants.revoke(id, repo, grantActor(deps, token));
+  const r = await deps.sharedRepoGrants.revoke(id, repo, grantActor(deps, token), access);
   return r.ok ? json({ ok: true }) : json({ error: r.error, code: r.code }, r.status);
 }
 

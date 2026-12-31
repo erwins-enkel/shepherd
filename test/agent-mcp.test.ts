@@ -2,7 +2,11 @@
  * The agent control plane as an MCP tool surface (issue #2003): protocol handling, the
  * session-gated tool catalog, and the appliers the REST routes now share.
  */
-import { SharedRepoRequestService } from "../src/shared-repo-grant";
+import {
+  SharedRepoRequestService,
+  type CrossRepoIssueResult,
+  type SharedRepoGrant,
+} from "../src/shared-repo-grant";
 import type { SharedRepoStatus } from "../src/shared-repos";
 import { describe, test, expect } from "bun:test";
 import {
@@ -1538,6 +1542,65 @@ describe("gh_request_repo_access", () => {
     const { payload } = await waiting;
     expect(payload.status).toBe("granted");
     expect(payload.next).toContain("https://github.com/Erwins/Lib.git");
+  });
+
+  test("create_issues is asked for separately, even when the repo is readable", async () => {
+    const { h, sharedRepoRequests, ask } = shared([
+      { repo: "Erwins/Lib", source: "repo", status: "ready" },
+    ]);
+    const args = { ...ARGS, access: "create_issues" };
+    expect((await ask({ ...ARGS, access: "admin" })).isError).toBe(true);
+    expect((await ask(args)).payload).toMatchObject({ status: "pending", access: "create_issues" });
+    const { id, access } = sharedRepoRequests.get(h.sessionId)!;
+    expect(access).toBe("create_issues");
+    sharedRepoRequests.resolve(h.sessionId, id, "granted");
+    const { payload } = await ask(args);
+    expect(payload.status).toBe("granted");
+    expect(payload.next).toContain("gh_create_issue");
+    // From here on the stored grant answers.
+    const grant = { repo: "erwins/lib", access: "create_issues", grantedAt: 1, grantedBy: "o" };
+    h.store.setSharedRepoGrants(h.sessionId, [grant as SharedRepoGrant]);
+    expect((await ask(args)).payload.status).toBe("granted");
+    expect(sharedRepoRequests.get(h.sessionId)).toBeNull();
+  });
+
+  test("gh_create_issue validates, names the missing request, and never invites a blind retry", async () => {
+    const { h, deps } = shared();
+    const created: unknown[] = [];
+    let result: CrossRepoIssueResult = {
+      ok: true,
+      number: 7,
+      url: "https://github.com/o/r/issues/7",
+    };
+    const create = async (args: Record<string, unknown>) =>
+      toolPayload(
+        await call(
+          {
+            ...deps,
+            createCrossRepoIssue: async (...a: unknown[]) => (created.push(a), result),
+          },
+          h.sessionId,
+          "gh_create_issue",
+          args,
+        ),
+      );
+    const args = { repo: "o/r", title: "Bug", body: "It breaks" };
+    for (const bad of [{ repo: "x" }, { title: " " }, { title: "t".repeat(257) }, { body: "" }])
+      expect((await create({ ...args, ...bad })).isError).toBe(true);
+    expect((await create({ ...args, repo: "O/Own" })).isError).toBe(true);
+    expect(created).toEqual([]);
+    expect((await create(args)).payload).toMatchObject({ number: 7, url: result.url });
+    expect(created).toEqual([[h.sessionId, "o/r", { title: "Bug", body: "It breaks" }]]);
+
+    result = { ok: false, status: 404, code: "not-granted", error: "not granted" };
+    const missing = await create(args);
+    expect(missing.isError).toBe(true);
+    expect(JSON.stringify(missing.payload)).toContain("gh_request_repo_access");
+    expect(JSON.stringify(missing.payload)).toContain("create_issues");
+    result = { ok: false, status: 502, code: "issue-outcome-unknown", error: "timed out" };
+    const unknown = await create(args);
+    expect(unknown.isError).toBe(true);
+    expect(JSON.stringify(unknown.payload)).toContain("Do not retry");
   });
 
   test("a second repo waits for the open request", async () => {

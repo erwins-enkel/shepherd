@@ -10,6 +10,7 @@ import {
   AGENT_GH_APP_PERMISSIONS,
   GithubAppConfigError,
   GithubAppTokenMinter,
+  IssueOutcomeUnknownError,
   githubAppJwt,
   githubOriginRepo,
   loadGithubAppKey,
@@ -596,6 +597,59 @@ describe("GithubAppTokenMinter — shared repos", () => {
     expect(await m.token(own, { extra: ["workflows"], sessionId: "s1" })).toEqual(wide2);
     await m.sharedToken(lib, "s1");
     expect(await m.releaseSession("s1")).toEqual({ ok: true, revoked: 2 });
+  });
+
+  describe("createIssue", () => {
+    const ISSUE = { title: "Bug", body: "It breaks" };
+    const withIssues = (respond: () => Response | Promise<Response>) => {
+      const gh = fakeGithub({
+        "GET /repos/other/Lib/installation": () => json(200, { id: 9 }),
+        "POST /app/installations/9/access_tokens": minted("ghs_i", NOW + 60 * MIN),
+        "POST /repos/other/Lib/issues": respond,
+        "DELETE /installation/token": () => new Response(null, { status: 204 }),
+      });
+      const m = new GithubAppTokenMinter({
+        appId: "1",
+        loadKey: async () => privateKey,
+        fetch: gh.fetchFn,
+        now: () => NOW,
+      });
+      return { gh, m };
+    };
+    const url = "https://github.com/other/Lib/issues/3";
+
+    test("an issue-only token for that repo; nothing but title and body is sent", async () => {
+      const { gh, m } = withIssues(() => json(201, { number: 3, html_url: url }));
+      const extra = { ...ISSUE, labels: ["shepherd:auto"] };
+      expect(await m.createIssue(lib, "s1", extra)).toEqual({ number: 3, url });
+      const [mint, post] = gh.calls.filter((c) => c.method === "POST");
+      expect(mint!.body).toEqual({
+        repositories: ["Lib"],
+        permissions: { issues: "write", metadata: "read" },
+      });
+      expect(post!.body).toEqual(ISSUE);
+      expect(post!.headers.Authorization).toBe("Bearer ghs_i");
+      expect(await m.releaseSession("s1", { shared: lib })).toEqual({ ok: true, revoked: 0 });
+      expect(await m.releaseSession("s1", { issues: lib })).toEqual({ ok: true, revoked: 1 });
+    });
+
+    test.each([403, 404, 410, 422])("HTTP %d: refused, definitely not created", async (status) => {
+      const { m } = withIssues(() => json(status, { message: "no" }));
+      const err = await m.createIssue(lib, "s1", ISSUE).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(Error);
+      expect(err).not.toBeInstanceOf(IssueOutcomeUnknownError);
+      expect(String(err)).toContain(`HTTP ${status}`);
+    });
+
+    test.each([
+      ["5xx", () => json(502, {})],
+      ["malformed success", () => json(201, { number: "3" })],
+      ["network error", () => Promise.reject(new Error("ECONNRESET"))],
+    ])("%s: outcome unknown", async (_name, respond) => {
+      const { m } = withIssues(respond);
+      const err = await m.createIssue(lib, "s1", ISSUE).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(IssueOutcomeUnknownError);
+    });
   });
 
   test("checkRepo: reachable resolves, not installed is a config error", async () => {

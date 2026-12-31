@@ -3437,6 +3437,7 @@ describe("shared repository requests and grants", () => {
       result = { ok: true };
       expect(await send("DELETE", revokePath, undefined, repo)).toBe(200);
       expect(await send("DELETE", revokePath, undefined, "?repo=nope")).toBe(400);
+      expect(await send("DELETE", revokePath, undefined, `${repo}&access=create_issues`)).toBe(200);
       const inRepo = s.deps.store.create({
         name: "shared",
         prompt: "p",
@@ -3471,7 +3472,10 @@ describe("shared repository requests and grants", () => {
       validateEvent("session:shared-repo-request", { id: "shared-contract", request });
       validateEvent("session:shared-repo-grants", {
         id: "shared-contract",
-        sharedRepoGrants: [{ repo: "o/lib", grantedAt: 1, grantedBy: "operator" }],
+        sharedRepoGrants: [
+          { repo: "o/lib", grantedAt: 1, grantedBy: "operator" },
+          { repo: "o/lib", access: "create_issues", grantedAt: 1, grantedBy: "operator" },
+        ],
       });
     } finally {
       s.deps.sharedRepoRequests = oldRequests;

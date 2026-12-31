@@ -110,9 +110,11 @@ const EN: CopyMap = {
   "gh-permission-request": (p) =>
     `Asks for the GitHub \`${p.permission ?? "workflows"}\` permission to push — grant or deny.`,
   "shared-repo-request": (p) =>
-    p.repo
-      ? `Asks to read the GitHub repository ${p.repo} — grant or deny.`
-      : "Asks to read another GitHub repository — grant or deny.",
+    p.access === "create_issues"
+      ? `Asks to create issues in the GitHub repository ${p.repo ?? "?"} — grant or deny.`
+      : p.repo
+        ? `Asks to read the GitHub repository ${p.repo} — grant or deny.`
+        : "Asks to read another GitHub repository — grant or deny.",
   "critic-rework": (p) =>
     p.findings !== undefined
       ? `Critic requested changes (${p.findings} open) — steered back to the agent.`
@@ -168,9 +170,11 @@ const DE: CopyMap = {
   "gh-permission-request": (p) =>
     `Bittet um die GitHub-Berechtigung \`${p.permission ?? "workflows"}\` zum Pushen — erteilen oder ablehnen.`,
   "shared-repo-request": (p) =>
-    p.repo
-      ? `Bittet um Lesezugriff auf das GitHub-Repository ${p.repo} — erteilen oder ablehnen.`
-      : "Bittet um Lesezugriff auf ein weiteres GitHub-Repository — erteilen oder ablehnen.",
+    p.access === "create_issues"
+      ? `Möchte Issues im GitHub-Repository ${p.repo ?? "?"} anlegen — erteilen oder ablehnen.`
+      : p.repo
+        ? `Bittet um Lesezugriff auf das GitHub-Repository ${p.repo} — erteilen oder ablehnen.`
+        : "Bittet um Lesezugriff auf ein weiteres GitHub-Repository — erteilen oder ablehnen.",
   "critic-rework": (p) =>
     p.findings !== undefined
       ? `Kritiker fordert Änderungen (${p.findings} offen) — zurück zum Agenten gesteuert.`

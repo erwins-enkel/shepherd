@@ -2989,7 +2989,8 @@ const SHARED_REPOS_NOTICE =
   "have no access, not that it is missing: call the `gh_request_repo_access` tool and wait for " +
   "the operator, never look for another token. For a shared repository pass it explicitly " +
   "(`gh -R owner/name …`), spell it exactly as `self_status` does, and clone it into your " +
-  "scratchpad, not into this worktree.";
+  "scratchpad, not into this worktree. To create an issue in another repository, ask with access " +
+  "`create_issues`, then use the `gh_create_issue` tool.";
 
 /** Options accepted by {@link composeSystemPromptBlocks} / {@link composeSystemPrompt}. Named so the
  *  blocks form and the joined form can never drift in signature. */

@@ -1490,6 +1490,7 @@ export const KEYS_HERD: readonly string[] = [
   "hold_revising_round",
   "hold_shared_repo_request",
   "hold_shared_repo_request_generic",
+  "hold_shared_repo_request_issues",
   "hold_stalled",
   "hold_train_error",
   "issuebadge_label",

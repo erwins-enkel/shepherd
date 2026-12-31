@@ -1162,7 +1162,10 @@ const sharedRepoSync = new SharedRepoSync({
   onRemoved: (sessionId, repos) => sharedRepoRequests.dropGranted(sessionId, repos),
   entries: ({ sessionId, repoPath }, own) => {
     const configured = store.getRepoConfig(repoPath).sharedRepos ?? [];
-    const granted = (store.get(sessionId)?.sharedRepoGrants ?? []).map((g) => g.repo);
+    // `create_issues` grants give no read access: Shepherd creates those issues itself.
+    const granted = (store.get(sessionId)?.sharedRepoGrants ?? [])
+      .filter((g) => g.access === "read")
+      .map((g) => g.repo);
     return effectiveSharedRepos(own, configured, granted);
   },
 });
@@ -1209,6 +1212,7 @@ const sharedRepoGrants = new SharedRepoGrantService({
   sync: sharedRepoSync,
   refresher: ghHostsRefresher,
   appModeConfigured: () => agentGhAppConfigured(),
+  isClosing: (id): boolean => service.isClosing(id),
   addToProject: async (repoPath, repo) => {
     const current = store.getLocalRepoConfig(repoPath).sharedRepos ?? [];
     if (current.some((r) => sameRepo(r, repo))) return null;
@@ -5051,6 +5055,7 @@ const appDeps: AppDeps = {
   ghGrants,
   sharedRepoRequests,
   sharedRepoGrants,
+  createCrossRepoIssue: (id, repo, issue) => sharedRepoGrants.createIssue(id, repo, issue),
   sharedRepoStatus: (t) => sharedRepoSync.status(t),
   checkSharedRepo: async (repo) => {
     const parsed = parseGithubSlug(repo);

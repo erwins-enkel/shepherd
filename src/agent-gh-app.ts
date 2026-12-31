@@ -11,7 +11,8 @@
  * session — never shared with another session or a default caller — and revoked at GitHub by
  * {@link GithubAppTokenMinter.releaseSession} once the grant ends. A repo shared with the session
  * (src/shared-repos.ts) gets its own read-only token ({@link SHARED_REPO_PERMISSIONS}), also cached
- * and revoked per session: one installation token can't span accounts. Every failure throws; the
+ * and revoked per session: one installation token can't span accounts. Issues in another repo are
+ * created here, with a token no session ever sees ({@link CREATE_ISSUE_PERMISSIONS}). Every failure throws; the
  * callers (`prepareMembraneGhHosts`, `GhHostsRefresher`) then give the membrane NO token, never a
  * fallback.
  */
@@ -61,9 +62,14 @@ const SHARED_REPO_PERMISSIONS = {
   metadata: "read",
 } as const;
 
+/** The token {@link GithubAppTokenMinter.createIssue} posts with. GitHub has no create-only
+ *  permission, so this token stays in the server and never reaches a session. */
+const CREATE_ISSUE_PERMISSIONS = { issues: "write", metadata: "read" } as const;
+
 /** Which of a session's own tokens {@link GithubAppTokenMinter.releaseSession} ends: every one, the
- *  widened ones (#4119), or those of one shared repo. */
-export type ReleaseScope = "all" | "widened" | { shared: GithubRepo };
+ *  widened ones (#4119), or those of one repo it may read (`shared`) or create issues in
+ *  (`issues`). */
+export type ReleaseScope = "all" | "widened" | { shared: GithubRepo } | { issues: GithubRepo };
 
 /** A widened mint (#4119): the opt-in permissions to add, and the session the token belongs to. */
 export interface AgentGhAppTokenOptions {
@@ -98,6 +104,12 @@ export class GithubAppConfigError extends Error {
     super(message, options);
     this.status = options?.status;
   }
+}
+
+/** GitHub may or may not have created the issue (timeout, network, 5xx, unreadable success): a
+ *  retry could file it twice. */
+export class IssueOutcomeUnknownError extends Error {
+  override name = "IssueOutcomeUnknownError";
 }
 
 /** HTTP statuses that mean the App/installation itself is refused (see GithubAppConfigError). */
@@ -225,6 +237,22 @@ interface MintScope {
 
 const WIDENED = "widened";
 const sharedPurpose = (repo: GithubRepo) => `shared:${repoKeyOf(repo)}`;
+const issuesPurpose = (repo: GithubRepo) => `issues:${repoKeyOf(repo)}`;
+
+/** The `purpose` tag `which` ends; null = every one. */
+function releasePurpose(which: ReleaseScope): string | null {
+  if (which === "all") return null;
+  if (which === "widened") return WIDENED;
+  return "shared" in which ? sharedPurpose(which.shared) : issuesPurpose(which.issues);
+}
+
+/** A `201` create-issue body as number + URL, or null when malformed. */
+function parseCreatedIssue(json: unknown): { number: number; url: string } | null {
+  const body = json as { number?: unknown; html_url?: unknown } | null;
+  const { number, html_url: url } = body ?? {};
+  if (typeof number !== "number" || !Number.isSafeInteger(number) || number <= 0) return null;
+  return typeof url === "string" && url.startsWith("https://github.com/") ? { number, url } : null;
+}
 
 /**
  * Mints repo-scoped installation tokens for one App, caching installation IDs per owner/repo and
@@ -322,6 +350,44 @@ export class GithubAppTokenMinter {
     });
   }
 
+  /** The server-held token `sessionId`'s issues in `repo` are created with. Throws when the App
+   *  can't create issues there. */
+  issueToken(repo: GithubRepo, sessionId: string): Promise<AgentGhAppToken> {
+    return this.scoped(repo, {
+      prefix: `is:${sessionId}|`,
+      permissions: CREATE_ISSUE_PERMISSIONS,
+      owner: { sessionId, purpose: issuesPurpose(repo) },
+    });
+  }
+
+  /** Create an issue in `repo` as the App's bot, with nothing but a title and a body. Throws
+   *  {@link IssueOutcomeUnknownError} when it may exist anyway; any other error means it doesn't. */
+  async createIssue(
+    repo: GithubRepo,
+    sessionId: string,
+    issue: { title: string; body: string },
+  ): Promise<{ number: number; url: string }> {
+    const { token } = await this.issueToken(repo, sessionId);
+    const slug = `${repo.owner}/${repo.name}`;
+    const signal = AbortSignal.timeout(this.deps.timeoutMs ?? API_TIMEOUT_MS);
+    const { title, body } = issue;
+    let r: ApiResult;
+    try {
+      r = await this.api(`/repos/${slug}/issues`, token, signal, "issue creation", {
+        body: { title, body },
+      });
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      throw new IssueOutcomeUnknownError(why, { cause: err });
+    }
+    const what = `GitHub issue creation in ${slug}`;
+    if (r.status >= 500) throw new IssueOutcomeUnknownError(httpError(what, r).message);
+    if (r.status !== 201) throw httpError(what, r);
+    const created = parseCreatedIssue(r.json);
+    if (!created) throw new IssueOutcomeUnknownError(`${what}: malformed response`);
+    return created;
+  }
+
   /** Can the App reach `repo` at all? Resolves when it can; throws like {@link token}. */
   async checkRepo(repo: GithubRepo): Promise<void> {
     const jwt = githubAppJwt(this.deps.appId, await this.key(), (this.deps.now ?? Date.now)());
@@ -364,8 +430,7 @@ export class GithubAppTokenMinter {
 
   /** Forget `sessionId`'s own tokens (`which`), here and in the cache; returns them. */
   private dropSessionTokens(sessionId: string, which: ReleaseScope) {
-    const purpose =
-      which === "all" ? null : which === "widened" ? WIDENED : sharedPurpose(which.shared);
+    const purpose = releasePurpose(which);
     const all = this.sessionTokens.get(sessionId) ?? [];
     const ended = all.filter((t) => purpose === null || t.purpose === purpose);
     const kept = all.filter((t) => !ended.includes(t));
@@ -525,6 +590,14 @@ export type AgentGhAppTokenSource = ((
   releaseSession: (sessionId: string, which?: ReleaseScope) => Promise<ReleaseSessionResult>;
   /** `sessionId`'s read-only token for a repo shared with it; null when App mode is off. */
   sharedToken: (repo: GithubRepo, sessionId: string) => Promise<AgentGhAppToken | null>;
+  /** Can the App create issues in `repo`? false when App mode is off; throws like a mint when not. */
+  checkIssueAccess: (repo: GithubRepo, sessionId: string) => Promise<boolean>;
+  /** {@link GithubAppTokenMinter.createIssue}; null when App mode is off. */
+  createIssue: (
+    repo: GithubRepo,
+    sessionId: string,
+    issue: { title: string; body: string },
+  ) => Promise<{ number: number; url: string } | null>;
   /** Throws (a {@link GithubAppConfigError} when definite) if the App can't reach `repo`; a no-op
    *  when App mode is off. */
   checkRepo: (repo: GithubRepo) => Promise<void>;
@@ -591,6 +664,17 @@ export function makeAgentGhAppToken(deps: AgentGhAppDeps = {}): AgentGhAppTokenS
   return Object.assign(source, {
     sharedToken: async (repo: GithubRepo, sessionId: string) =>
       (await minterFor(deps.env ?? process.env)?.sharedToken(repo, sessionId)) ?? null,
+    checkIssueAccess: async (repo: GithubRepo, sessionId: string) => {
+      const minter = minterFor(deps.env ?? process.env);
+      if (!minter) return false;
+      await minter.issueToken(repo, sessionId);
+      return true;
+    },
+    createIssue: async (
+      repo: GithubRepo,
+      sessionId: string,
+      issue: { title: string; body: string },
+    ) => (await minterFor(deps.env ?? process.env)?.createIssue(repo, sessionId, issue)) ?? null,
     checkRepo: async (repo: GithubRepo) => {
       await minterFor(deps.env ?? process.env)?.checkRepo(repo);
     },

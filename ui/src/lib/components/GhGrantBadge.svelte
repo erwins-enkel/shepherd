@@ -1,6 +1,6 @@
 <script lang="ts">
   import { fromAction } from "svelte/attachments";
-  import type { Session } from "#lib/types.js";
+  import type { RepoAccess, Session } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
   import type { TooltipExplanation } from "#lib/tooltips/content.js";
@@ -9,7 +9,7 @@
   import { revokeGhGrant, revokeSharedRepo, type GhGrantResult } from "#lib/gh-grant.js";
 
   // Extra GitHub access the operator granted this sandboxed session, one chip each beside the
-  // plan-gate chip: an opt-in gh permission (#4119) or another repo it may read. Hover/focus explains it (statusTip); a click opens a small non-modal
+  // plan-gate chip: an opt-in gh permission (#4119) or another repo it may read or create issues in. Hover/focus explains it (statusTip); a click opens a small non-modal
   // popover with Revoke, so revoking is one deliberate step and never a hover accident.
   let {
     session,
@@ -69,27 +69,51 @@
       revoke: () => revokeGhGrant(session.id, permission),
     })),
   );
+  /** Everything a repo chip says, per kind of access. */
+  const repoGrantText = (repo: string, access: RepoAccess) =>
+    access === "create_issues"
+      ? {
+          label: m.shared_repo_issues_badge_label({ repo }),
+          aria: m.shared_repo_issues_badge_aria({ repo }),
+          menuLabel: m.shared_repo_issues_menu_label({ repo }),
+          revokeLabel: m.shared_repo_issues_revoke_action({ repo }),
+          title: m.shared_repo_issues_tip_title({ repo }),
+          allows: m.shared_repo_issues_tip_allows_body(),
+          revokeBody: m.shared_repo_issues_tip_revoke_body(),
+        }
+      : {
+          label: repo,
+          aria: m.shared_repo_badge_aria({ repo }),
+          menuLabel: m.shared_repo_menu_label({ repo }),
+          revokeLabel: m.shared_repo_revoke_action({ repo }),
+          title: m.shared_repo_tip_title({ repo }),
+          allows: m.shared_repo_tip_allows_body(),
+          revokeBody: m.shared_repo_tip_revoke_body(),
+        };
+
   const repoGrants = $derived(
-    (session.sharedRepoGrants ?? []).map(({ repo, grantedAt, grantedBy }): Grant => ({
-      key: `repo:${repo}`,
-      label: repo,
-      aria: m.shared_repo_badge_aria({ repo }),
-      menuLabel: m.shared_repo_menu_label({ repo }),
-      revokeLabel: m.shared_repo_revoke_action({ repo }),
-      tip: {
-        title: m.shared_repo_tip_title({ repo }),
-        summary: m.shared_repo_tip_summary({
-          time: when(grantedAt),
-          who: grantedByLabel(grantedBy),
-        }),
-        sections: [
-          { label: m.gh_grant_tip_allows(), text: m.shared_repo_tip_allows_body() },
-          { label: m.gh_grant_tip_revoke(), text: m.shared_repo_tip_revoke_body() },
-        ],
-        footer: [m.gh_grant_tip_click()],
+    (session.sharedRepoGrants ?? []).map(
+      ({ repo, access = "read", grantedAt, grantedBy }): Grant => {
+        const { title, allows, revokeBody, ...text } = repoGrantText(repo, access);
+        return {
+          key: `${access}:${repo}`,
+          ...text,
+          tip: {
+            title,
+            summary: m.shared_repo_tip_summary({
+              time: when(grantedAt),
+              who: grantedByLabel(grantedBy),
+            }),
+            sections: [
+              { label: m.gh_grant_tip_allows(), text: allows },
+              { label: m.gh_grant_tip_revoke(), text: revokeBody },
+            ],
+            footer: [m.gh_grant_tip_click()],
+          },
+          revoke: () => revokeSharedRepo(session.id, repo, access),
+        };
       },
-      revoke: () => revokeSharedRepo(session.id, repo),
-    })),
+    ),
   );
   const grants = $derived([...permissionGrants, ...repoGrants]);
   const open = $derived(grants.find((g) => g.key === openFor));

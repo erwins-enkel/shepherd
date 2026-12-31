@@ -70,7 +70,11 @@ const HOLD_LINE: Record<HoldCode, (hold: HoldReason) => string> = {
   "gh-permission-request": ({ params: p = {} }) =>
     m.hold_gh_permission_request({ permission: p.permission ?? "workflows" }),
   "shared-repo-request": ({ params: p = {} }) =>
-    p.repo ? m.hold_shared_repo_request({ repo: p.repo }) : m.hold_shared_repo_request_generic(),
+    p.access === "create_issues"
+      ? m.hold_shared_repo_request_issues({ repo: p.repo ?? "?" })
+      : p.repo
+        ? m.hold_shared_repo_request({ repo: p.repo })
+        : m.hold_shared_repo_request_generic(),
 };
 
 /** Return a localized one-line description for a hold reason. Used by Task-7 components. */

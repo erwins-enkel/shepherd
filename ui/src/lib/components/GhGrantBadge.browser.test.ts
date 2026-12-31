@@ -85,6 +85,17 @@ describe("GhGrantBadge (#4119)", () => {
 });
 
 describe("GhGrantBadge shared repos", () => {
+  it("tells creating issues from reading the same repo, and revokes only that", async () => {
+    const at = { repo: "erwins/lib", grantedAt: Date.now(), grantedBy: "operator" };
+    const sharedRepoGrants = [at, { ...at, access: "create_issues" as const }];
+    render(GhGrantBadge, { session: { id: "s1", ghGrants: [], sharedRepoGrants } });
+    const chip = page.getByRole("button", { name: /Creating issues in erwins\/lib allowed/ });
+    await expect.element(chip).toHaveTextContent("issues: erwins/lib");
+    await chip.click();
+    await page.getByRole("button", { name: "Stop creating issues in erwins/lib" }).click();
+    expect(revokeSharedRepo).toHaveBeenCalledWith("s1", "erwins/lib", "create_issues");
+  });
+
   it("shows the repo and Revoke takes back that repo", async () => {
     const sharedRepoGrants = [{ repo: "erwins/lib", grantedAt: Date.now(), grantedBy: "operator" }];
     render(GhGrantBadge, { session: { id: "s1", ghGrants: [GRANT], sharedRepoGrants } });
@@ -92,7 +103,7 @@ describe("GhGrantBadge shared repos", () => {
     await expect.element(chip).toHaveTextContent("erwins/lib");
     await chip.click();
     await page.getByRole("button", { name: "Revoke access to erwins/lib" }).click();
-    expect(revokeSharedRepo).toHaveBeenCalledWith("s1", "erwins/lib");
+    expect(revokeSharedRepo).toHaveBeenCalledWith("s1", "erwins/lib", "read");
     expect(revokeGhGrant).not.toHaveBeenCalled();
     await expect.poll(() => document.querySelector(".ggb-pop")).toBeNull();
   });

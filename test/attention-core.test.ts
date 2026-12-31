@@ -797,6 +797,14 @@ test("an open login request is a Tier-1 signal with a login-request hold naming 
   });
 });
 
+test("a request to create issues says so in the hold", () => {
+  const request = { repo: "o/lib", access: "create_issues" as const };
+  expect(explainHold(session(), { sharedRepoRequest: request }, 0)).toEqual({
+    code: "shared-repo-request",
+    params: request,
+  });
+});
+
 test("an open shared-repo request is a Tier-1 shared-repo-request hold naming the repo", () => {
   const s = session({ status: "running" });
   const caches: ClassifyCaches = { sharedRepoRequest: { repo: "o/lib" } };

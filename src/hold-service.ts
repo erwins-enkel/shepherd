@@ -6,6 +6,7 @@ import type { EventHub } from "./events";
 import { explainHold } from "./attention-core";
 import { isOperatorAssistant } from "./operator-assistant-core";
 import { isShelved } from "./shelve";
+import type { SharedRepoRequest } from "./shared-repo-grant";
 import type { RepoConfig } from "./store";
 import type { EpicRun } from "./epic-core";
 import { sessionEpicParent } from "./epic-branch";
@@ -123,7 +124,7 @@ export class HoldReasonService {
   private blockCache = new Map<string, BlockReason | null>();
   private loginCache = new Map<string, { url: string }>();
   private ghPermissionCache = new Map<string, { permission: string }>();
-  private sharedRepoCache = new Map<string, { repo: string }>();
+  private sharedRepoCache = new Map<string, Pick<SharedRepoRequest, "repo" | "access">>();
   private mergeErrorSessions = new Set<string>();
   /** #3832: operator-owned train wait code per session, from the latest `automerge:status.waiting`. */
   private trainWait = new Map<string, MergeWaitCode>();
@@ -194,8 +195,9 @@ export class HoldReasonService {
       }
 
       case "session:shared-repo-request": {
-        const request = d.request as { repo: string } | null;
-        this.cacheRequest(this.sharedRepoCache, d.id as string, request && { repo: request.repo });
+        const request = d.request as SharedRepoRequest | null;
+        const held = request && { repo: request.repo, access: request.access };
+        this.cacheRequest(this.sharedRepoCache, d.id as string, held);
         break;
       }
 

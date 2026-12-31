@@ -1002,6 +1002,14 @@ components:
         What the session was launched with, recorded when it was created; null on sessions older
         than the record. Only `placement` is described for clients; the other members are this
         server's own launch record and may change.
+      # Read by the Android app: the relaunch form starts from the sandbox chosen for this task.
+      x-shepherd-kotlin-properties:
+        submittedChoices:
+          type: object
+          properties:
+            sandboxProfile:
+              description: The sandbox chosen for this task; null when it took the repo's default.
+              $ref: "#/components/schemas/SandboxProfile"
       properties:
         placement:
           $ref: "#/components/schemas/Placement"

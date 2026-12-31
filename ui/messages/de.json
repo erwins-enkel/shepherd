@@ -10803,5 +10803,20 @@
   "android_push_open_settings": "Android-Einstellungen öffnen",
   "android_push_no_address": "Die Google-Dienste haben dieses Telefon nicht registriert. Prüfe die Internetverbindung und versuche es erneut.",
   "android_push_not_saved": "Deine Auswahl wurde nicht gespeichert.",
-  "android_app_version": "App-Version"
+  "android_app_version": "App-Version",
+  "android_automerge_failed": "Auto-Merge konnte für diese Session nicht geändert werden. Versuch es noch einmal.",
+  "android_automerge_needs_autopilot": "Wirkt nur, solange der Autopilot an ist.",
+  "android_clearmerged_failed": "Gemergte Sessions konnten nicht stillgelegt werden: {reason}",
+  "android_clearmerged_left": "Nicht stillgelegt: {count}. Diese Sessions stehen noch in der Liste.",
+  "android_end_hold_hint": "Zum Stilllegen gedrückt halten. Tippen zeigt vorher, was passiert.",
+  "android_end_working": "Der Agent arbeitet noch.",
+  "android_end_waiting": "Der Agent wartet auf deine Antwort.",
+  "android_end_uncommitted": "Es gibt Änderungen, die nicht committet sind. Sie gehen verloren.",
+  "android_end_unmerged": "Es gibt Commits, von denen nicht bekannt ist, dass sie in einem gemergten Pull Request sind.",
+  "android_end_pr_unchecked": "Der Pull Request konnte nicht geprüft werden. Er bleibt, wie er ist.",
+  "android_end_worktree_unchecked": "Der Worktree konnte nicht geprüft werden. Änderungen darin, die nicht committet sind, gingen verloren.",
+  "android_end_still_merging": "Der Merge läuft noch. Die Session wurde nicht stillgelegt.",
+  "android_end_pr_settled": "Der Pull Request ist schon gemergt oder geschlossen. Nur die Session ist noch stillzulegen.",
+  "android_repos_load_failed": "Die Repos konnten nicht geladen werden.",
+  "android_end_not_held": "Nicht stillgelegt: Etwas ist unfertig oder konnte nicht geprüft werden."
 }

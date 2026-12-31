@@ -40,14 +40,14 @@ class PlanApiTest {
             server.on(go, code, body)
             return go()
         }
-        assertEquals(Written.Refused("plan_changed"), answer(409, """{"error":"x","code":"plan_changed"}"""))
-        assertEquals(Written.Refused(null), answer(409, refusal("plan not approved")))
+        assertEquals(Written.Refused("plan_changed", "x"), answer(409, """{"error":"x","code":"plan_changed"}"""))
+        assertEquals(Written.Refused(null, "plan not approved"), answer(409, refusal("plan not approved")))
         assertEquals(Written.Lost, answer(409, "<html>proxy</html>"))
         assertEquals(Written.Lost, answer(500, refusal("boom")))
         assertEquals(Written.Lost, answer(200, "<html>hotel wifi</html>"))
         assertEquals(Written.Lost, answer(200, """{"ok":false}"""))
         assertEquals(0, expired)
-        assertEquals(Written.Refused(null), answer(401, refusal("unauthorized")))
+        assertEquals(Written.Refused(null, "unauthorized"), answer(401, refusal("unauthorized")))
         assertEquals(1, expired)
     }
 

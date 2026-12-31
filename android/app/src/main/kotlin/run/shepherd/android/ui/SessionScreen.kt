@@ -16,6 +16,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
+import run.shepherd.android.actions.ActionSituation
+import run.shepherd.android.actions.Departure
 import run.shepherd.android.api.models.PlanGate
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.herd.HerdData
@@ -64,9 +67,15 @@ enum class SessionTab(@StringRes val title: Int) {
     }
 }
 
-/** One session. [onOpen] opens another one that this one mentions. */
+/** One session. [onOpen] opens another one that this one mentions, [onReplaced] the one that took its place. */
 @Composable
-fun SessionScreen(connection: ServerConnection, id: String, onBack: () -> Unit, onOpen: (String) -> Unit) {
+fun SessionScreen(
+    connection: ServerConnection,
+    id: String,
+    onBack: () -> Unit,
+    onOpen: (String) -> Unit,
+    onReplaced: (String) -> Unit,
+) {
     val feed by connection.feed.state.collectAsStateWithLifecycle()
     val session = feed.herd.sessions.firstOrNull { it.id == id }
     val problem = feed.problem
@@ -74,11 +83,30 @@ fun SessionScreen(connection: ServerConnection, id: String, onBack: () -> Unit, 
         connection.push.opened(id)
         onPauseOrDispose { connection.push.closed(id) }
     }
+    val actions = remember(connection, id) { connection.actions.of(id) }
+    LaunchedEffect(actions) { actions.enter() }
+    OnLeave(actions, actions::leave)
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
+    // Only what is still on the screen takes the operator elsewhere.
+    LaunchedEffect(actions.departure) {
+        val departure = actions.departure ?: return@LaunchedEffect
+        actions.departure = null
+        when (departure) {
+            Departure.Ended -> onBack()
+            is Departure.Replaced -> onReplaced(departure.id)
+        }
+    }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {
-            Header(session, feed.herd, onBack)
+            Header(session, feed.herd, onBack) {
+                val situation = ActionSituation.of(feed, id, System.currentTimeMillis())
+                if (situation != null) ActionMenu(actions, situation, menuOpen) { menuOpen = it }
+            }
             // The error below says the same with more detail.
             if (feed.loaded || problem == null) ConnectionLine(connection.profile.name, freshness(feed))
+            // An open menu or sheet shows it itself.
+            if (!menuOpen && actions.sheet == null)
+                ActionOutcome(actions, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             when {
                 session != null -> {
                     QueueBar(connection, id)
@@ -94,11 +122,12 @@ fun SessionScreen(connection: ServerConnection, id: String, onBack: () -> Unit, 
             }
         }
     }
+    if (session != null) ActionSheets(actions, session)
 }
 
 @Composable
-private fun Header(session: Session?, herd: HerdData, onBack: () -> Unit) =
-    Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Header(session: Session?, herd: HerdData, onBack: () -> Unit, menu: @Composable () -> Unit) =
+    Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val back = stringResource(R.string.issuedetail_back)
         TextButton(onBack) {
             Text("‹", Modifier.semantics { contentDescription = back }, style = MaterialTheme.typography.headlineMedium)
@@ -124,6 +153,7 @@ private fun Header(session: Session?, herd: HerdData, onBack: () -> Unit) =
                     )
                 }
             }
+        menu()
     }
 
 @Composable

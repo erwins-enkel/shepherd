@@ -1,0 +1,37 @@
+{
+  "rules": [
+    {
+      "rule": "every value is a text",
+      "accepted": { "en": { "a": "One" }, "de": { "a": "Eins" } },
+      "rejected": { "en": { "a": "One" }, "de": { "a": 1 } }
+    },
+    {
+      "rule": "both languages have the same keys",
+      "accepted": { "en": { "$schema": "x", "a": "One" }, "de": { "a": "Eins" } },
+      "rejected": { "en": { "a": "One", "b": "Two" }, "de": { "a": "Eins" } }
+    },
+    {
+      "rule": "both languages have the same keys, other way round",
+      "accepted": { "en": { "a": "One" }, "de": { "a": "Eins" } },
+      "rejected": { "en": { "a": "One" }, "de": { "a": "Eins", "b": "Zwei" } }
+    },
+    {
+      "rule": "a key is an identifier",
+      "accepted": { "en": { "a_noCredit2": "One" }, "de": { "a_noCredit2": "Eins" } },
+      "rejected": { "en": { "a-b": "One" }, "de": { "a-b": "Eins" } }
+    },
+    {
+      "rule": "a key is no Java keyword",
+      "accepted": { "en": { "class_name": "One" }, "de": { "class_name": "Eins" } },
+      "rejected": { "en": { "class": "One" }, "de": { "class": "Eins" } }
+    },
+    {
+      "rule": "both languages use the same placeholders",
+      "accepted": {
+        "en": { "a": "{count} of {total}" },
+        "de": { "a": "Von {total} sind {count} da, {count}!" }
+      },
+      "rejected": { "en": { "a": "{count} of {total}" }, "de": { "a": "{count} von {summe}" } }
+    }
+  ]
+}

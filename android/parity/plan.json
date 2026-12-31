@@ -1,0 +1,45 @@
+{
+  "area": "Plan decisions",
+  "features": [
+    {
+      "id": "plan",
+      "feature": "Read, approve or send back a plan",
+      "ios": [
+        "Plan/IOSPlanController.swift",
+        "Plan/IOSPlanPresentation.swift",
+        "Plan/IOSPlanView.swift",
+        "Plan/IOSPlanApprovalStrip.swift",
+        "Plan/IOSPlanStyle.swift"
+      ],
+      "status": "missing"
+    },
+    {
+      "id": "plan-steer",
+      "feature": "Comment on and steer a plan",
+      "ios": ["Plan/IOSPlanSteer.swift", "Plan/IOSPlanSteerView.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "visual-blocks",
+      "feature": "Visual plan blocks",
+      "ios": ["Plan/IOSVisualBlocksView.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "goal",
+      "feature": "Goal chip",
+      "ios": ["Plan/IOSGoalChip.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "build-queue",
+      "feature": "Build queue with step editor",
+      "ios": [
+        "Plan/IOSBuildQueueBar.swift",
+        "Plan/IOSBuildQueuePhoneState.swift",
+        "Plan/IOSBuildQueueStepEditor.swift"
+      ],
+      "status": "missing"
+    }
+  ]
+}

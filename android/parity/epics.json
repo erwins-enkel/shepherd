@@ -1,0 +1,50 @@
+{
+  "area": "Epics",
+  "features": [
+    {
+      "id": "epic-groups",
+      "feature": "Epics as groups in the session list",
+      "ios": [
+        "Sessions/IOSEpicViews.swift",
+        "Sessions/IOSEpicGroupHeader.swift",
+        "Sessions/IOSEpicGroupSignals.swift",
+        "Sessions/IOSEpicFoldRow.swift",
+        "Sessions/IOSEpicChainStrip.swift",
+        "Sessions/IOSEpicArchivedReviewRow.swift",
+        "Sessions/IOSEpicDirectory.swift",
+        "Sessions/IOSEpicPolicy.swift",
+        "Sessions/IOSEpicCopy.swift"
+      ],
+      "status": "missing"
+    },
+    {
+      "id": "epic-sheet",
+      "feature": "Epic and child details",
+      "ios": ["Sessions/IOSEpicSheet.swift", "Sessions/IOSEpicChildSheet.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "epic-control",
+      "feature": "Start, pause, stop and approve an epic; its settings and holds",
+      "ios": [
+        "Sessions/IOSEpicControl.swift",
+        "Sessions/IOSEpicControls.swift",
+        "Sessions/IOSEpicSettingsSheet.swift",
+        "Sessions/IOSEpicAutoFix.swift",
+        "Sessions/IOSEpicHold.swift",
+        "Sessions/IOSEpicRowHalt.swift"
+      ],
+      "status": "missing"
+    },
+    {
+      "id": "epic-outcomes",
+      "feature": "Epics to land and finished epics",
+      "ios": [
+        "Sessions/IOSCompletedEpicViews.swift",
+        "Sessions/IOSEpicOutcomeSections.swift",
+        "Sessions/IOSEpicOutcomeViews.swift"
+      ],
+      "status": "missing"
+    }
+  ]
+}

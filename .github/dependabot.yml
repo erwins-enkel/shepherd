@@ -86,3 +86,27 @@ updates:
       cargo-minor-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+
+  # The Android app (android/). Same cooldown rationale as the bun block above.
+  - package-ecosystem: "gradle"
+    directories:
+      - "/android"
+      - "/android/build-logic"
+    schedule:
+      interval: "daily"
+    cooldown:
+      default-days: 3
+      semver-major-days: 7
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(deps-dev)"
+    groups:
+      # The compiler, its plugins and kotlin-test are released in lockstep, so they move as a set,
+      # majors included (same lesson as the vitest group, #2260). Listed first so it wins the match.
+      kotlin:
+        patterns: ["org.jetbrains.kotlin*"]
+        update-types: ["major", "minor", "patch"]
+      gradle-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]

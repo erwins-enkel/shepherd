@@ -1,0 +1,23 @@
+{
+  "area": "Merge and review",
+  "features": [
+    {
+      "id": "merge",
+      "feature": "Merge a pull request with checks and confirmation",
+      "ios": ["Merge/IOSMergeCard.swift", "Merge/IOSMergeConfirmationSheet.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "artifacts",
+      "feature": "Artifact card",
+      "ios": ["Merge/IOSArtifactCard.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "review-feedback",
+      "feature": "Read review feedback and send it to the agent",
+      "ios": ["Sessions/IOSReviewFeedback.swift", "Sessions/IOSReviewFeedbackSheet.swift"],
+      "status": "missing"
+    }
+  ]
+}

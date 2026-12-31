@@ -1,0 +1,25 @@
+{
+  "area": "Several servers and machines",
+  "features": [
+    {
+      "id": "several-servers",
+      "feature": "Several connected servers in one list",
+      "ios": [
+        "MultiServer/IOSServerHub.swift",
+        "MultiServer/IOSServerControls.swift",
+        "MultiServer/IOSServerRuntimeView.swift",
+        "MultiServer/IOSInstanceIdentity.swift",
+        "MultiServer/IOSMergedSessionPresentation.swift",
+        "MultiServer/IOSHerdStatus.swift"
+      ],
+      "status": "partial",
+      "reason": "State belongs to a server from the start, but the app shows one server."
+    },
+    {
+      "id": "machines",
+      "feature": "Sessions and epics of connected machines",
+      "ios": ["Sessions/IOSRemoteSessionDetailView.swift", "MultiServer/IOSRemoteEpics.swift"],
+      "status": "missing"
+    }
+  ]
+}

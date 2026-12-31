@@ -1,0 +1,92 @@
+name: android
+
+# The Android app: contract validation, unit tests, lint and a debug build.
+#
+# `ui/messages/*.json` is deliberately NOT in the filter: nearly every UI change touches it. The
+# app's string resources are generated from it, so ci.yml's `static` job checks on every PR that the
+# catalogs still convert and that every key the app uses exists (`bun run check:android-strings`).
+# `android/parity/**` is checked there too (`bun run check:android-parity`).
+#
+# Path-filtered, so it must never become a required check: one that doesn't report blocks the PR.
+on:
+  pull_request:
+    branches: [main, "epic/**"]
+    paths:
+      - "android/**"
+      - "contracts/openapi.yaml"
+      - "contracts/openapi.kotlin.yaml"
+      - "scripts/gen-contract-kotlin.ts"
+      - "scripts/gen-contract-rust.ts"
+      - ".github/workflows/android.yml"
+      - "!android/**/*.md"
+      - "!android/parity/**"
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "contracts/openapi.yaml"
+      - "contracts/openapi.kotlin.yaml"
+      - "scripts/gen-contract-kotlin.ts"
+      - "scripts/gen-contract-rust.ts"
+      - ".github/workflows/android.yml"
+      - "!android/**/*.md"
+      - "!android/parity/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Also verifies the checksum of the committed Gradle wrapper jar.
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          # The default provider is closed source with its own terms of use.
+          cache-provider: basic
+
+      # Before any Bun setup: the app must build without it.
+      - name: Validate the contract, test, lint and build
+        working-directory: android
+        run: >-
+          ./gradlew --continue
+          :client:validateContract
+          :build-logic:test :client:test :app:testDebugUnitTest
+          :app:lintDebug :app:assembleDebug
+
+      - name: Keep test and lint reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-reports
+          path: |
+            android/**/build/reports/**
+            android/**/build/test-results/**
+          retention-days: 7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+
+      - name: Install (root)
+        uses: ./.github/actions/bun-install-retry
+
+      - name: Kotlin contract freshness (openapi.yaml ⇒ derived OpenAPI Generator spec)
+        run: bun run check:contract-kotlin

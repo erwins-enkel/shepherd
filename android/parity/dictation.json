@@ -1,0 +1,25 @@
+{
+  "area": "Dictation",
+  "features": [
+    {
+      "id": "dictation",
+      "feature": "Hold to talk in chat and new task",
+      "ios": [
+        "Dictation/IOSDictationHold.swift",
+        "Dictation/IOSDictationSession.swift",
+        "Dictation/IOSRecordingLease.swift",
+        "Dictation/MicDock.swift",
+        "Compose/IOSDictationEngine.swift",
+        "Compose/IOSDictationServices.swift",
+        "Compose/AudioCapture.swift"
+      ],
+      "status": "missing"
+    },
+    {
+      "id": "speech-engine",
+      "feature": "Choose between on-device and server speech recognition",
+      "ios": ["Compose/AppleLiveSpeech.swift", "Compose/SpeechEngineChoice.swift"],
+      "status": "missing"
+    }
+  ]
+}

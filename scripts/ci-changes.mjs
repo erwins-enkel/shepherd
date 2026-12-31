@@ -42,6 +42,7 @@ const AREA_PREFIXES = [
   "docs-site/",
   "site/",
   "cli/",
+  "android/",
 ];
 // docs-site/scripts/sync-docs.mjs renders docs/ and the root CLAUDE.md; TypeDoc reads src/.
 const DOCS_SITE_PREFIXES = ["docs-site/", "docs/", "src/"];

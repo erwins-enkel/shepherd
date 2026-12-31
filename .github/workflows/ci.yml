@@ -166,6 +166,14 @@ jobs:
       - name: Mac string catalog freshness (ui/messages ⇒ xcstrings)
         run: bun run check:strings
 
+      # Here, not in android.yml: a ui/messages-only PR doesn't start the Android build, and an
+      # iPhone-only PR doesn't either.
+      - name: Android strings (ui/messages ⇒ Android resources, used keys exist)
+        run: bun run check:android-strings
+
+      - name: Android parity (every iPhone source file belongs to a feature)
+        run: bun run check:android-parity
+
       - name: Docs manifest freshness (command bar Docs group)
         run: cd ui && bun run check:docs-manifest
 

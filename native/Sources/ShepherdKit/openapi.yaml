@@ -1969,8 +1969,7 @@ components:
       properties:
         path:
           type: string
-          description: A repo-relative file path
-          valid as a protectedPaths entry.: null
+          description: A repo-relative file path, valid as a protectedPaths entry.
         tier:
           type: string
           enum:
@@ -2854,8 +2853,7 @@ components:
           description: Positive.
         url:
           type: string
-          description: An http(s) URL
-          at most 2048 characters.: null
+          description: An http(s) URL, at most 2048 characters.
         title:
           type: string
           maxLength: 500
@@ -3773,9 +3771,7 @@ components:
           type: string
         type:
           type: string
-          description: Short kebab-case prompt type (feature
-          bugfix: null
-          …).: null
+          description: Short kebab-case prompt type (feature, bugfix, …).
         style:
           $ref: "#/components/schemas/SteeringPromptStyle"
     SteeringSteerLabel:
@@ -8061,8 +8057,7 @@ components:
       properties:
         id:
           type: string
-          description: Chosen by the client
-          unique within the request.: null
+          description: Chosen by the client, unique within the request.
         kind:
           $ref: "#/components/schemas/PlanEditKind"
         section:
@@ -8134,8 +8129,7 @@ components:
           type: string
         reason:
           type: string
-          description: Why. For a comment
-          the note itself.: null
+          description: Why. For a comment, the note itself.
         revision:
           type: integer
           description: The revision that made this edit.
@@ -10587,20 +10581,17 @@ components:
           type: array
           items:
             type: string
-          description: Distinct non-viewer authors of those in-flight child PRs
-          sorted.: null
+          description: Distinct non-viewer authors of those in-flight child PRs, sorted.
         assignedOthers:
           type: array
           items:
             type: string
-          description: Parent assignees other than the viewer
-          sorted.: null
+          description: Parent assignees other than the viewer, sorted.
         authoredByOther:
           type:
             - string
             - "null"
-          description: Parent author when it is not the viewer
-          else null.: null
+          description: Parent author when it is not the viewer, else null.
     EpicListing:
       type: object
       additionalProperties: true

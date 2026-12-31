@@ -1,0 +1,48 @@
+{
+  "area": "Servers and connection",
+  "features": [
+    {
+      "id": "server-address",
+      "feature": "Enter a server address, see whether it is reachable and its version",
+      "ios": ["Welcome/RemoteServerFormView.swift", "Connection/ConnectionStatusView.swift"],
+      "status": "partial",
+      "reason": "Checks the address only: no server name, sign-in or saved server yet."
+    },
+    {
+      "id": "sign-in",
+      "feature": "Sign in with the operator password",
+      "ios": ["Welcome/LoginSheet.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "pairing",
+      "feature": "Connect by scanning the pairing QR code",
+      "ios": ["Welcome/PairingSheet.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "saved-servers",
+      "feature": "List, reconnect and remove saved servers",
+      "ios": ["Welcome/ServerListView.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "reconnect",
+      "feature": "Reconnect with a countdown after a lost connection",
+      "ios": ["Connection/IOSReconnectState.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "latency",
+      "feature": "Latency display",
+      "ios": ["Connection/IOSLatencyIndicator.swift", "Connection/IOSLatencyMonitor.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "server-update",
+      "feature": "Update the server when it and the app disagree on versions",
+      "ios": ["Connection/IOSServerUpdateSheet.swift"],
+      "status": "missing"
+    }
+  ]
+}

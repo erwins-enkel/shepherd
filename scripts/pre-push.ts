@@ -381,7 +381,7 @@ function allCodeLanes(on: boolean): CodeLanes {
 /** Paths root `tsc --noEmit` checks (root tsconfig excludes only ui/extension/site/docs-site). */
 const ROOT_TSC_PREFIXES = ["src/", "test/", "deploy/", "ci/", "examples/", "native/"];
 /** Areas with no lane here: no root-tsc TypeScript, and their own CI checks. */
-const NO_LANE_PREFIXES = ["cli/", "site/", "docs-site/"];
+const NO_LANE_PREFIXES = ["cli/", "site/", "docs-site/", "android/"];
 
 const underAny = (f: string, prefixes: string[]) => prefixes.some((p) => f.startsWith(p));
 

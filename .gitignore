@@ -48,3 +48,8 @@ ci/self-hosted-runner/.env
 
 # SDD subagent scratch (briefs); the plan sidecar is covered by .shepherd-* above
 briefs/
+
+# Android app (android/): Gradle and Kotlin state, machine-local SDK path. `build/` is covered above.
+android/**/.gradle/
+android/**/.kotlin/
+android/local.properties

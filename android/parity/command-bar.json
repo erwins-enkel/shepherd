@@ -1,0 +1,23 @@
+{
+  "area": "Command bar",
+  "features": [
+    {
+      "id": "command-bar",
+      "feature": "Search and run commands, pull down to open",
+      "ios": [
+        "CommandBar/IOSCommandBarContext.swift",
+        "CommandBar/IOSCommandBarPresentation.swift",
+        "CommandBar/IOSCommandBarSheet.swift",
+        "CommandBar/IOSFuzzy.swift",
+        "CommandBar/IOSPullStage.swift"
+      ],
+      "status": "missing"
+    },
+    {
+      "id": "command-bar-pins",
+      "feature": "Pinned commands",
+      "ios": ["CommandBar/IOSCommandBarPins.swift"],
+      "status": "missing"
+    }
+  ]
+}

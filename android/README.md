@@ -18,12 +18,13 @@ Bun is not needed to build the app.
 
 ## Layout
 
-| Path           | Contents                                                                                                                                                                                                                                                                                                              |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app/`         | The Compose app: `server/` holds sign-in, storage and connections, `herd/` the rules for groups, badges and progress, `chat/` the conversation, its Markdown and drafts, `prompts/` questions and terminal prompts, `task/` the new task with its draft and attachments, `push/` the notifications, `ui/` the screens |
-| `client/`      | The generated API client, its JSON settings and helpers the contract can't express                                                                                                                                                                                                                                    |
-| `build-logic/` | The Gradle task that turns `ui/messages` into string resources                                                                                                                                                                                                                                                        |
-| `parity/`      | What the iPhone app does and how far Android is, one file per area                                                                                                                                                                                                                                                    |
+| Path             | Contents                                                                                                                                                                                                                                                                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/`           | The Compose app: `server/` holds sign-in, storage and connections, `herd/` the rules for groups, badges and progress, `chat/` the conversation, its Markdown and drafts, `prompts/` questions and terminal prompts, `task/` the new task with its draft and attachments, `push/` the notifications, `ui/` the screens |
+| `client/`        | The generated API client, its JSON settings and helpers the contract can't express                                                                                                                                                                                                                                    |
+| `build-logic/`   | The Gradle task that turns `ui/messages` into string resources                                                                                                                                                                                                                                                        |
+| `parity/`        | What the iPhone app does and how far Android is, one file per area                                                                                                                                                                                                                                                    |
+| `release-notes/` | What testers read in Google Play, one file per change                                                                                                                                                                                                                                                                 |
 
 ## Build and test
 
@@ -37,7 +38,30 @@ From `android/`:
 ./gradlew :client:validateContract                               # OpenAPI Generator's validation
 ```
 
-`.github/workflows/android.yml` runs all of it on pull requests that touch the app or the contract.
+`.github/workflows/android.yml` runs all of it on pull requests that touch the app or the contract, and
+builds the release bundle too.
+
+**The debug build is "Shepherd Dev"** (`run.shepherd.android.dev`). It installs next to the version from
+Google Play. With both installed, Android asks which one opens a pairing link.
+
+**The release build is minified.** Without an upload key it is unsigned:
+
+```bash
+./gradlew :app:bundleRelease                                     # app/build/outputs/bundle/release/
+```
+
+What only breaks there won't show up in a debug build, so try a change to libraries, serialization or push
+in a release build as well. To install one, sign it with a throwaway key through
+`PLAY_UPLOAD_KEYSTORE_FILE` and `PLAY_UPLOAD_KEYSTORE_PASSWORD` (alias `upload`) and run
+`:app:assembleRelease`.
+
+## Builds for testers
+
+`.github/workflows/android-play.yml` uploads builds to the internal test on Google Play.
+[PLAYSTORE.md](PLAYSTORE.md) has the setup, the keys and what to do when an upload fails.
+
+**A `feat`, `fix` or `perf` pull request that changes the app adds a release note** for testers:
+`release-notes/<topic>.json` with one sentence in English and German.
 
 ## Try it against a server of your own
 
@@ -48,14 +72,14 @@ the emulator. The app accepts plain http only for the device itself and for Tail
 ```bash
 adb reverse tcp:<port> tcp:<port>
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n run.shepherd.android/.MainActivity         # then enter http://localhost:<port>
+adb shell am start -n run.shepherd.android.dev/run.shepherd.android.MainActivity  # then enter http://localhost:<port>
 ```
 
 To pair without a camera, open the link behind the QR code (Settings → Access). The inner quotes keep
 the device's shell from splitting it at the `&`:
 
 ```bash
-adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<encoded address>&code=<code>'"
+adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<encoded address>&code=<code>' run.shepherd.android.dev"
 ```
 
 ## Sign-in and what is stored

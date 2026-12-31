@@ -1,6 +1,7 @@
 name: android
 
-# The Android app: contract validation, unit tests, lint and a debug build.
+# The Android app: contract validation, unit tests, lint, a debug build and the minified release bundle
+# (unsigned; android-play.yml makes the signed ones).
 #
 # `ui/messages/*.json` is deliberately NOT in the filter: nearly every UI change touches it. The
 # app's string resources are generated from it, so ci.yml's `static` job checks on every PR that the
@@ -47,6 +48,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the base too, for the release note check
 
       - name: Setup Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -68,7 +71,7 @@ jobs:
           ./gradlew --continue
           :client:validateContract
           :build-logic:test :client:test :app:testDebugUnitTest
-          :app:lintDebug :app:assembleDebug
+          :app:lintDebug :app:assembleDebug :app:bundleRelease
 
       - name: Keep test and lint reports
         if: failure()
@@ -90,3 +93,10 @@ jobs:
 
       - name: Kotlin contract freshness (openapi.yaml ⇒ derived OpenAPI Generator spec)
         run: bun run check:contract-kotlin
+
+      # Testers read these in Google Play. HEAD is the merge of the pull request into its base.
+      - name: Release note for testers
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: bun run check:android-notes HEAD^1

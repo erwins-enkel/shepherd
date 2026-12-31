@@ -7,7 +7,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -37,6 +39,7 @@ fun SettingsScreen(connection: ServerConnection, state: SettingsUiState, onBack:
         (server as? ServerState.Reachable)?.let {
             Detail(stringResource(R.string.settings_about_version), it.version)
         }
+        appVersion()?.let { Detail(stringResource(R.string.android_app_version), it) }
         NotificationsSection(connection.push)
         WideButton(
             stringResource(R.string.settings_logout_button),
@@ -46,6 +49,13 @@ fun SettingsScreen(connection: ServerConnection, state: SettingsUiState, onBack:
         )
         state.problem?.let { StatusLine(messageText(message(it)), Palette.Red) }
     }
+}
+
+/** With the commit it was built from, when the Play workflow built it. */
+@Composable
+private fun appVersion(): String? {
+    val context = LocalContext.current
+    return remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
 }
 
 @Composable

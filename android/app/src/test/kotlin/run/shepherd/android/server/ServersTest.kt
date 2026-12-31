@@ -20,6 +20,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import okhttp3.OkHttpClient
+import run.shepherd.android.chat.MemoryChats
+import run.shepherd.android.chat.SavedChat
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
@@ -49,9 +51,11 @@ class ServersTest {
     }
 
     /** What a start of the app builds. */
+    private val chats = MemoryChats()
+
     private fun start(): Servers {
         val http = OkHttpClient()
-        val servers = Servers(profiles, credentials, SignIn(http, "Pixel 9"), http, scope, Dispatchers.IO)
+        val servers = Servers(profiles, credentials, chats, SignIn(http, "Pixel 9"), http, scope, Dispatchers.IO)
         servers.await { it.restored }
         return servers
     }
@@ -176,6 +180,26 @@ class ServersTest {
         assertTrue(state.connections.isEmpty())
         assertEquals(1, state.profiles.size)
         assertNull(servers.state.value.notice)
+    }
+
+    @Test
+    fun `only the operator's own sign-out deletes drafts`() {
+        val servers = signedIn()
+        val draft = SavedChat("not sent yet")
+        val profile = servers.connection().profile.id
+        chats.save(profile, "s1", draft)
+        server.on("GET /api/me", 401, refusal("unauthorized"))
+        servers.connection().check()
+        servers.await { it.connections.isEmpty() }
+        assertEquals(draft, chats.load(profile, "s1"))
+
+        server.on("GET /api/me", 200, """{"authenticated":true}""")
+        runBlocking {
+            assertNull(servers.signIn(server.url, "hunter2"))
+            assertEquals(profile, servers.connection().profile.id)
+            servers.signOut(servers.connection())
+        }
+        assertEquals(SavedChat(), chats.load(profile, "s1"))
     }
 
     @Test

@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import run.shepherd.android.chat.ChatStore
+import run.shepherd.android.chat.SessionChats
 import run.shepherd.android.client.shepherdApi
 
 /** What the app knows about a server it is signed in to. */
@@ -34,6 +36,7 @@ class ServerConnection(
     val profile: ServerProfile,
     internal val credential: StoredCredential,
     http: OkHttpClient,
+    chatStore: ChatStore,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     internal val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -45,6 +48,17 @@ class ServerConnection(
 
     /** Its session list. Stays empty until [follow]. */
     val feed = SessionFeed(api, EventStream(profile.baseUrl, signedIn), scope) { signInExpired() }
+
+    val sessions = SessionApi(api, shepherdApi(profile.baseUrl, signedIn.forReplies())) { signInExpired() }
+
+    /** Used from the main thread only. */
+    val chats by lazy {
+        SessionChats(profile.id, sessions, chatStore, CoroutineScope(scope.coroutineContext + Dispatchers.Main.immediate))
+    }
+
+    /** Where the web app shows a session. */
+    fun webAddress(session: String): String =
+        profile.baseUrl.newBuilder().addQueryParameter("session", session).build().toString()
 
     /** Keeps the session list current while the app is visible. */
     fun follow(phase: StateFlow<AppPhase>) = feed.follow(phase)

@@ -71,6 +71,12 @@ class TaskApiTest {
     }
 
     @Test
+    fun `a start that was cut off may be running`() {
+        for (code in listOf("dispatch_interrupted", "remote_dispatch_cancel_pending"))
+            assertEquals(StartProblem.Interrupted, failure(409, """{"error":"cut off","code":"$code"}"""), code)
+    }
+
+    @Test
     fun `only Shepherd's own refusal means that nothing runs`() {
         assertEquals(StartProblem.MayHaveStarted, failure(504, """{"error":"no answer","code":"remote_dispatch_unknown"}"""))
         assertEquals(StartProblem.MayHaveStarted, failure(502, "<html>bad gateway</html>"))

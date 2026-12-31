@@ -101,7 +101,8 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   Without a clear answer, an unchanged draft repeats exactly that request, so the server can't start it
   twice. Any edit makes a new request. Servers that don't know the key yet can't promise this, so the
   text asks to check the list first.
-- **`StartProblem`** separates "refused", "not reached" and "may have started". All of them keep the
+- **`StartProblem`** separates "refused", "not reached", "may have started" and "interrupted" (it may
+  be running, but its key is used up). All of them keep the
   prompt and the attachments. A held task isn't a failure and isn't a session.
 - **Attachments are copied at once** into `noBackupFilesDir`, because access to a picked file ends with
   the process. Start stays blocked until every upload is done.

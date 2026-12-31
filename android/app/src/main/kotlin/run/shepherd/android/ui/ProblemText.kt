@@ -78,6 +78,7 @@ fun problemText(problem: StartProblem): String =
         is StartProblem.NotReached ->
             "${messageText(message(problem.problem))} ${stringResource(R.string.android_newtask_not_started)}"
         StartProblem.MayHaveStarted -> stringResource(R.string.android_newtask_may_have_started)
+        StartProblem.Interrupted -> stringResource(R.string.android_newtask_interrupted)
         StartProblem.SignInExpired -> stringResource(R.string.android_signin_expired)
     }
 

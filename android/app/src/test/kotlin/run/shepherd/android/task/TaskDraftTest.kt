@@ -110,7 +110,7 @@ class TaskDraftTest {
         val preferences = FakePreferences()
         val server = UUID.randomUUID()
         val draft =
-            TaskDraft("text", "/repos/a", "dev", issue, AgentProvider.codex, "gpt-5.5", "low", true, false,
+            TaskDraft("text", "/repos/a", true, "dev", issue, AgentProvider.codex, "gpt-5.5", "low", true, false,
                 listOf(Attachment("1", "a.png", "image/png", 5, true, "/s/1", 9)))
         val sent = draft.copy(attempt = Attempt("key", "spawn", request(draft)))
         SavedDrafts(preferences, folder.root).save(server, sent, durable = true)

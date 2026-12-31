@@ -52,13 +52,11 @@ fun RootScreen(servers: Servers, connect: ConnectViewModel, herd: HerdViewModel,
                         }
                     }
                 }
-                composing -> {
-                    BackHandler { composing = false }
+                composing ->
                     NewTaskScreen(connection, { composing = false }) {
                         composing = false
                         sessions = listOf(it)
                     }
-                }
                 else ->
                     screens.SaveableStateProvider("list") {
                         HerdScreen(connection, herd, { sessions = listOf(it) }, onNew = { composing = true }) {

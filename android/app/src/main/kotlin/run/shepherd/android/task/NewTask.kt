@@ -197,10 +197,14 @@ class NewTask(
         load()
     }
 
+    /** Also when the screen is only rebuilt, for instance on rotation. What it tells the operator stays. */
     fun leave() {
         showing = false
+    }
+
+    /** The operator closed the screen and has seen what it said. A failure stays with its draft. */
+    fun close() {
         leftOut = 0
-        // Seen. A failure stays with its draft.
         if (outcome !is Outcome.Failed) outcome = null
     }
 
@@ -238,12 +242,12 @@ class NewTask(
         // An untouched draft starts out in the repo used last; a repo that is gone can't be kept.
         val keep = current != null && all.any { it.path == current } && draft != TaskDraft(repo = current)
         val repo = if (keep) current else Repositories.preselected(all, sessions())?.path
-        if (repo != current) moveTo(repo) else repo?.let(::loadRepo)
+        if (repo != current) moveTo(repo, picked = false) else repo?.let(::loadRepo)
     }
 
-    private fun moveTo(repo: String?) {
+    private fun moveTo(repo: String?, picked: Boolean) {
         val written = draft.prompt.takeIf { it != draft.issue?.prompt }.orEmpty()
-        change { copy(repo = repo, baseBranch = null, issue = null, prompt = written) }
+        change { copy(repo = repo, repoPicked = picked, baseBranch = null, issue = null, prompt = written) }
         issuesLoading?.cancel()
         issues = Read()
         issuesFailed = false
@@ -314,7 +318,13 @@ class NewTask(
     fun write(prompt: String) = change { copy(prompt = prompt) }
 
     fun pickRepo(path: String) {
-        if (path != draft.repo && starting == null) moveTo(path)
+        if (starting != null) return
+        if (path != draft.repo) {
+            moveTo(path, picked = true)
+        } else {
+            draft = draft.copy(repoPicked = true)
+            save(draft)
+        }
     }
 
     fun pickBaseBranch(name: String) = change { copy(baseBranch = name) }
@@ -425,12 +435,10 @@ class NewTask(
                 clear()
             }
             is StartResult.Failed -> {
-                // Only a refusal is final for its key. Any other attempt may still be answered.
-                if (result.problem is StartProblem.Refused) {
-                    change { this }
-                    // The server may have lost the files.
-                    if (result.problem.invalid) attachments.renewAll()
-                }
+                // These are final for their key. Any other attempt may still be answered.
+                if (result.problem is StartProblem.Refused || result.problem == StartProblem.Interrupted) change { this }
+                // The server may have lost the files.
+                if (result.problem is StartProblem.Refused && result.problem.invalid) attachments.renewAll()
                 outcome = Outcome.Failed(result.problem)
             }
         }

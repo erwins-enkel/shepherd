@@ -28,6 +28,8 @@ data class LinkedIssue(val ref: IssueRef, val prompt: String) {
 data class TaskDraft(
     val prompt: String = "",
     val repo: String? = null,
+    /** By the operator, so it isn't replaced by the repo used last. */
+    val repoPicked: Boolean = false,
     val baseBranch: String? = null,
     val issue: LinkedIssue? = null,
     val provider: AgentProvider? = null,

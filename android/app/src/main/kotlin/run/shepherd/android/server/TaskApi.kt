@@ -50,6 +50,9 @@ sealed interface StartProblem {
     /** The request left, and there is no clear answer to it. */
     data object MayHaveStarted : StartProblem
 
+    /** The start was cut off and its key is used up. The task may be running, and another start is a second one. */
+    data object Interrupted : StartProblem
+
     /** The server doesn't accept the token any more. */
     data object SignInExpired : StartProblem
 }
@@ -162,6 +165,8 @@ internal constructor(
             refusal == null && e.code() >= 500 -> StartProblem.MayHaveStarted
             refusal == null -> StartProblem.NotReached(ServerProblem.NotShepherd)
             refusal.code == "remote_dispatch_unknown" -> StartProblem.MayHaveStarted
+            refusal.code == "dispatch_interrupted" || refusal.code == "remote_dispatch_cancel_pending" ->
+                StartProblem.Interrupted
             e.code() == 401 -> {
                 onSignInExpired()
                 StartProblem.SignInExpired

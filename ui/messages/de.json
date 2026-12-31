@@ -5978,6 +5978,7 @@
   "android_chat_unconfirmed": "Der Server hat deine Nachricht nicht bestätigt. Sie kann angekommen sein: Sieh in der Unterhaltung nach, bevor du sie noch einmal sendest.",
   "android_chat_unavailable": "Für diese Session gibt es kein lesbares Transkript.",
   "android_newtask_may_have_started": "Der Server hat den Start nicht bestätigt. Die Aufgabe läuft vielleicht schon: Sieh in der Session-Liste nach. Wenn du sie unverändert erneut startest, läuft sie nicht doppelt.",
+  "android_newtask_interrupted": "Der Start wurde unterbrochen, aber die Aufgabe läuft vielleicht schon: Sieh zuerst in der Session-Liste nach. Ein erneuter Start kann eine zweite Aufgabe anlegen.",
   "android_newtask_not_started": "Die Aufgabe wurde nicht gestartet. Dein Entwurf und deine Anhänge bleiben erhalten.",
   "android_newtask_elsewhere": "Die Aufgabe ist auf {machine} gestartet. Sessions auf anderen Rechnern kann diese App noch nicht zeigen.",
   "android_newtask_held": "Die Aufgabe ist eingereiht und noch nicht gestartet.",

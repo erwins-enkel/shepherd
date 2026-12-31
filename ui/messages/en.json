@@ -5978,6 +5978,7 @@
   "android_chat_unconfirmed": "The server didn't confirm your message. It may have arrived: check the conversation before you send it again.",
   "android_chat_unavailable": "This session has no readable transcript.",
   "android_newtask_may_have_started": "The server didn't confirm the start. The task may be running: check the session list. If you start it again unchanged, it won't run twice.",
+  "android_newtask_interrupted": "The start was cut off, but the task may be running: check the session list first. Starting it again can create a second task.",
   "android_newtask_not_started": "The task wasn't started. Your draft and attachments are kept.",
   "android_newtask_elsewhere": "The task started on {machine}. This app can't show sessions on other machines yet.",
   "android_newtask_held": "The task is queued and hasn't started yet.",

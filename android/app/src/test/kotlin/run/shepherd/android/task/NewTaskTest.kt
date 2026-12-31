@@ -194,6 +194,9 @@ class NewTaskTest {
         assertEquals(emptyList(), listed)
         assertFalse(disk.hasContent)
         task.leave()
+        task.enter()
+        assertEquals(Outcome.Held(held), task.outcome, "a rotation doesn't take the notice away")
+        task.close()
         assertNull(task.outcome)
     }
 
@@ -212,6 +215,19 @@ class NewTaskTest {
         val (first, second) = server.creates
         assertNotEquals(first.key, second.key)
         assertEquals(first.request, second.request)
+    }
+
+    @Test
+    fun `a start that was cut off gets a new key and keeps its warning`() = runTest {
+        server.answer = failed(StartProblem.Interrupted)
+        val task = task()
+        task.write("do it")
+        start(task)
+        assertNull(disk.attempt)
+        task.write("do that")
+        assertEquals(StartProblem.Interrupted, task.problem())
+        start(task)
+        assertNotEquals(server.creates[0].key, server.creates[1].key)
     }
 
     @Test
@@ -494,6 +510,19 @@ class NewTaskTest {
         runCurrent()
         assertNull(task.repos.problem)
         assertEquals("/repos/a" to "do it", task.draft.repo to task.draft.prompt)
+    }
+
+    @Test
+    fun `a picked repo stays although nothing is written yet`() = runTest {
+        for (picked in listOf("/repos/a", "/repos/b")) {
+            val task = task()
+            task.pickRepo(picked)
+            listed.clear()
+            listed += session("s").copy(repoPath = if (picked == "/repos/a") "/repos/b" else "/repos/a")
+            task.load()
+            runCurrent()
+            assertEquals(picked, task.draft.repo)
+        }
     }
 
     @Test

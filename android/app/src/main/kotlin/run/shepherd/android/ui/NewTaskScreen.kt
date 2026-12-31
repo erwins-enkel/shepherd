@@ -1,5 +1,6 @@
 package run.shepherd.android.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
@@ -74,14 +75,24 @@ fun NewTaskScreen(connection: ServerConnection, onBack: () -> Unit, onStarted: (
         task.enter()
         onDispose { task.leave() }
     }
+    val close = {
+        task.close()
+        onBack()
+    }
+    BackHandler(onBack = close)
     val outcome = task.outcome
-    LaunchedEffect(outcome) { if (outcome is Outcome.Started) onStarted(outcome.session) }
+    LaunchedEffect(outcome) { 
+        if (outcome is Outcome.Started) {
+            task.close()
+            onStarted(outcome.session)
+        }
+    }
     var sheet by rememberSaveable { mutableStateOf<NewTaskSheet?>(null) }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 val back = stringResource(R.string.issuedetail_back)
-                TextButton(onBack) {
+                TextButton(close) {
                     Text("‹", Modifier.semantics { contentDescription = back }, style = MaterialTheme.typography.headlineMedium)
                 }
                 Text(
@@ -93,8 +104,8 @@ fun NewTaskScreen(connection: ServerConnection, onBack: () -> Unit, onStarted: (
             }
             when (outcome) {
                 is Outcome.Started -> Loading()
-                is Outcome.Held -> Ended(heldText(outcome.task), onBack)
-                is Outcome.Elsewhere -> Ended(stringResource(R.string.android_newtask_elsewhere, outcome.machine), onBack)
+                is Outcome.Held -> Ended(heldText(outcome.task), close)
+                is Outcome.Elsewhere -> Ended(stringResource(R.string.android_newtask_elsewhere, outcome.machine), close)
                 is Outcome.Failed,
                 null -> {
                     Column(
@@ -114,10 +125,10 @@ fun NewTaskScreen(connection: ServerConnection, onBack: () -> Unit, onStarted: (
 
 /** The task is on its way, but there is no session to open. */
 @Composable
-private fun Ended(text: String, onBack: () -> Unit) =
+private fun Ended(text: String, onClose: () -> Unit) =
     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         StatusLine(text, Palette.Amber)
-        WideButton(stringResource(R.string.common_close), onClick = onBack)
+        WideButton(stringResource(R.string.common_close), onClick = onClose)
     }
 
 @Composable

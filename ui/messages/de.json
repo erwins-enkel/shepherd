@@ -5971,6 +5971,8 @@
   "android_signin_expired": "Der Server akzeptiert die Anmeldung dieses Telefons nicht mehr. Melde dich erneut an.",
   "android_signin_unreadable": "Die auf diesem Telefon gespeicherte Anmeldung ist nicht lesbar. Melde dich erneut an.",
   "android_signout_failed": "Auf diesem Telefon abgemeldet, aber der Server hat den Widerruf des Tokens nicht bestätigt. Es kann gültig bleiben, bis du es in der Web-Oberfläche unter Einstellungen → Zugriff widerrufst. {reason}",
+  "android_unknown": "Unbekannt",
+  "android_details_missing": "Einige Details konnten nicht geladen werden. Gruppen und Badges sind möglicherweise unvollständig.",
   "native_ios_steers_icon_only": "Leiste: nur Icons bei Steers mit Icon",
   "settings_tab_machines": "Rechner",
   "settings_machines_intro": "Verbinde eine andere Shepherd-Instanz als [[machine|Rechner]], etwa die auf deinem MacBook, um hier ihre Identität, Version, Plattform und Projekte zu sehen. Jede Seite verbindet die andere für sich: Nur Rechner, die du hier verbindest, erscheinen mit ihren Sessions in deiner Herde, und nur Shepherds, die diesen hier verbinden, sehen deine. Solange kein Rechner verbunden ist, ändert sich nichts.",

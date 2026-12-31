@@ -51,6 +51,7 @@ class Servers(
     private val http: OkHttpClient,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
+    private val phase: StateFlow<AppPhase> = MutableStateFlow(AppPhase.Background),
 ) {
     private val mutableState = MutableStateFlow(ServersState())
     private val changes = Mutex()
@@ -146,6 +147,7 @@ class Servers(
     private fun connect(profile: ServerProfile, credential: StoredCredential): ServerConnection {
         val connection = ServerConnection(profile, credential, http)
         connection.check()
+        connection.follow(phase)
         connection.scope.launch {
             connection.state.first { it == ServerState.SignInExpired }
             // In the outer scope: disconnecting ends this one.

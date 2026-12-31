@@ -1297,6 +1297,12 @@ components:
           allOf:
             - $ref: "#/components/schemas/SessionLaunchMetadata"
           nullable: true
+        egressDegraded:
+          type: boolean
+          description: The session runs in the autonomous sandbox without its egress allowlist.
+        codexLaunchId:
+          type: string
+          description: Id Shepherd gave the Codex launch; empty or absent when it launched without one.
     SessionLaunchMetadata:
       type: object
       description: What the session was launched with, recorded when it was created; null on sessions older than the record. Only `placement` is described for clients; the other members are this server's own launch record and may change.

@@ -294,6 +294,7 @@ import { GitignoreAdopter } from "./gitignore-adopt";
 import { attachSignalCapture, HOST_SIGNAL_REPO } from "./signals";
 import { HookIngest, toolUseSince, type HookEvent } from "./hooks-ingest";
 import { AskAnswerService } from "./ask-answer-service";
+import { PromptAnswerService } from "./prompt-answer-service";
 import { CodexQuestionTracker } from "./codex-questions";
 import { codexQuestionHint, readCodexQuestionScreen } from "./codex-question-screen";
 import { CodexQuestionAnswerService } from "./codex-question-answer";
@@ -2147,6 +2148,14 @@ const askAnswers = new AskAnswerService({
   currentAsk: (id) => poller.currentAsk(id),
   askStillOpen: (id, toolUseId) => poller.askStillOpen(id, toolUseId),
   holdAsk: (id, toolUseId) => poller.holdAsk(id, toolUseId),
+  typeKeys: (id, writes, gapMs, stillValid) => service.typeKeys(id, writes, gapMs, stillValid),
+});
+
+const promptAnswers = new PromptAnswerService({
+  currentPrompt: (id) => poller.currentPrompt(id),
+  promptOpen: (id, promptId) => poller.promptOpen(id, promptId),
+  promptAsked: (id, text) => poller.promptAsked(id, text),
+  settlePrompt: (id, promptId, gone) => poller.settlePrompt(id, promptId, gone),
   typeKeys: (id, writes, gapMs, stillValid) => service.typeKeys(id, writes, gapMs, stillValid),
 });
 
@@ -5197,6 +5206,7 @@ const appDeps: AppDeps = {
   egress: egressWatcher,
   assistantView,
   askAnswers,
+  promptAnswers,
   reviewCache: {
     snapshot: () => reviewService.snapshot(),
     reviewing: () => reviewService.reviewingInflight(),

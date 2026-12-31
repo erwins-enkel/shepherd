@@ -31,9 +31,14 @@ import {
   matchesClaudeAskReview,
   matchesClaudePlanMenu,
   promoteDemotedMenu,
+  promptAnswerable,
+  promptFingerprint,
+  promptText,
   quotaBlockReason,
   tailLines,
+  type BlockPrompt,
   type BlockReason,
+  type UnidentifiedBlock,
 } from "./blocked";
 import { BACKSTOP_GATED_SHAPES, type BlockBackstop } from "./block-backstop";
 import { DEFAULT_STALL } from "./stall";
@@ -51,6 +56,7 @@ import type { CodexQuestionTracker } from "./codex-questions";
 import type { PendingPlan } from "./plan-approval";
 import { detectAuthUrl, detectPendingAuthUrl, detectLoginAuthUrl } from "./auth-url";
 import { MAIN_SESSION_CACHE_TTL } from "./pricing";
+import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { classifyHalt, assistantSideText } from "./usage-halt";
 import type { UsageLimits } from "./usage-limits";
@@ -419,6 +425,8 @@ export class StatusPoller {
    *  bootstrap via `blockSnapshot()`. Maintained by `emitBlock`; blocks are otherwise
    *  edge-emitted and would be absent on a fresh page load / push-then-open. */
   private lastBlockReason = new Map<string, BlockReason>();
+  /** #4782: the prompt each announced block asks. Its id lasts while the fingerprint does. */
+  private prompts = new Map<string, { id: string; fingerprint: string }>();
   /** #3165: the AskUserQuestion dialog each session's agent is waiting on, from the PreToolUse
    *  hook. `emitBlock` attaches it to an announced `menu` block as `ask` until a PostToolUse with
    *  the same tool_use_id, the clear of the block that carried it, a Stop/SessionEnd or the next ask
@@ -1717,7 +1725,7 @@ export class StatusPoller {
 
   /** #2779: an `awaiting-input` read while a hooked dialog opened moments ago and no menu is
    *  announced yet — the dialog is still painting, so the reading is not announced. */
-  private withheldWhilePainting(id: string, reason: BlockReason): boolean {
+  private withheldWhilePainting(id: string, reason: UnidentifiedBlock): boolean {
     if (reason.shape !== "awaiting-input") return false;
     const at = this.hookDialogAt.get(id)?.at;
     if (at === undefined || this.now() - at >= DIALOG_PAINT_GRACE_MS) return false;
@@ -1739,7 +1747,7 @@ export class StatusPoller {
     const t = this.now();
     if (t - (this.lastReadAt.get(id) ?? 0) < this.reclassifyMs) return true;
     this.lastReadAt.set(id, t);
-    let reason: BlockReason;
+    let reason: UnidentifiedBlock;
     try {
       ({ reason } = await this.readClassifiedPane(id, s.herdrAgentId));
     } catch (err) {
@@ -1796,9 +1804,14 @@ export class StatusPoller {
       await this.observeClaudePlan(id, terminal, plan?.toolUseId, visible, raw);
     if (this.pendingAsk.get(id) === ask)
       await this.observeClaudeAsk(id, terminal, ask, visible, raw);
+    return { visible, reason: this.withPromptText(id, visible, raw) };
+  }
+
+  private withPromptText(id: string, visible: string, raw: BlockReason): UnidentifiedBlock {
     const reason =
       this.pendingAsk.has(id) || this.pendingPlan.has(id) ? promoteDemotedMenu(raw) : raw;
-    return { visible, reason };
+    const prompt = promptText(visible, reason);
+    return prompt ? { ...reason, prompt } : reason;
   }
 
   private async observeClaudePlan(
@@ -1988,6 +2001,7 @@ export class StatusPoller {
         this.lastAuthPtyAt.delete(id);
         this.lastAuthUrlEmitted.delete(id);
         this.lastBlockReason.delete(id);
+        this.prompts.delete(id);
         this.confirmedClaudeAsks.delete(id);
         this.lastClaudeAsk.delete(id);
         this.lastClaudePlan.delete(id);
@@ -2326,35 +2340,60 @@ export class StatusPoller {
   /** Single sink for block emissions: keep the `lastBlockReason` snapshot map in step
    *  (set on a reason, delete on clear) and forward to the injected `onBlock`. All block
    *  fire/clear paths route through here so a fresh client can bootstrap current blocks. */
-  private emitBlock(id: string, block: BlockReason | null): void {
+  private emitBlock(id: string, unidentified: UnidentifiedBlock | null): void {
     const ask = this.pendingAsk.get(id);
     const plan = this.pendingPlan.get(id);
     // Only a rendered dialog can be the AskUserQuestion / plan approval — never a stall, quota or a
     // bare prompt.
-    if (block?.shape === "menu" && ask) block = { ...block, ask };
-    if (block?.shape === "menu" && plan?.payload) block = { ...block, plan: plan.payload };
-    // The block that carried the ask/plan cleared: the session left the dialog (answered,
-    // Esc-cancelled, rejected, interrupted). Drop it so it can never ride a LATER unrelated menu (a
-    // permission prompt) — a cancel or a plan rejection sends no PostToolUse and an interrupt no
-    // Stop. One not yet announced survives an older block's clear: its dialog is still on its way.
-    if (!block && this.lastBlockReason.get(id)?.ask) {
-      this.confirmedClaudeAsks.delete(id);
-      if (ask && this.askHolds.get(id) === ask.toolUseId) {
-        console.warn(
-          `[ask] block cleared mid-answer session=${id} tool_use=${ask.toolUseId} (kept)`,
-        );
-      } else if (!ask || !this.awaitingClaudeSuccessor(id, ask.toolUseId))
-        this.pendingAsk.delete(id);
-    }
+    if (unidentified?.shape === "menu" && ask) unidentified = { ...unidentified, ask };
+    if (unidentified?.shape === "menu" && plan?.payload)
+      unidentified = { ...unidentified, plan: plan.payload };
+    const block = unidentified && this.withPrompt(id, unidentified);
+    if (!block) this.dropClearedAsk(id, ask);
     if (!block && plan) this.clearPlanBlock(id, plan.toolUseId);
     if (block) this.lastBlockReason.set(id, block);
-    else this.lastBlockReason.delete(id);
+    else {
+      this.lastBlockReason.delete(id);
+      this.prompts.delete(id);
+    }
     this.onBlock(id, block);
     this.publishNativeAttention(id);
     // #1891: mirror the block/unblock EDGE to herdr on the same tick. Driven from this sink (not a
     // post-routing call in reconcileAgent) so a hook-driven awaiting-input block that early-returns at
     // `tryHookAwaitingBlock` still pushes `blocked` immediately, not a tick late.
     this.maybePushAgentState(id);
+  }
+
+  // The block that carried the ask/plan cleared: the session left the dialog (answered,
+  // Esc-cancelled, rejected, interrupted). Drop it so it can never ride a LATER unrelated menu (a
+  // permission prompt) — a cancel or a plan rejection sends no PostToolUse and an interrupt no
+  // Stop. One not yet announced survives an older block's clear: its dialog is still on its way.
+  private dropClearedAsk(id: string, ask: PendingAsk | undefined): void {
+    if (!this.lastBlockReason.get(id)?.ask) return;
+    this.confirmedClaudeAsks.delete(id);
+    if (ask && this.askHolds.get(id) === ask.toolUseId) {
+      console.warn(`[ask] block cleared mid-answer session=${id} tool_use=${ask.toolUseId} (kept)`);
+    } else if (!ask || !this.awaitingClaudeSuccessor(id, ask.toolUseId)) this.pendingAsk.delete(id);
+  }
+
+  /** `block` with its prompt's id: the known one while the prompt is unchanged, else a new one. */
+  private withPrompt(id: string, block: UnidentifiedBlock): BlockReason {
+    const { prompt, ...rest } = block;
+    if (!prompt) {
+      this.prompts.delete(id);
+      return rest;
+    }
+    const fingerprint = promptFingerprint(block);
+    let known = this.prompts.get(id);
+    if (known?.fingerprint !== fingerprint) {
+      known = { id: randomUUID(), fingerprint };
+      this.prompts.set(id, known);
+    }
+    const { text, partial } = prompt;
+    return {
+      ...rest,
+      prompt: { id: known.id, text, partial, answerable: promptAnswerable(block) },
+    };
   }
 
   private clearPlanBlock(id: string, toolUseId: string): void {
@@ -2567,6 +2606,56 @@ export class StatusPoller {
    *  but only while the answer holds the ask ({@link holdAsk}); an unheld clear drops it. */
   askStillOpen(id: string, toolUseId: string): boolean {
     return this.pendingAsk.get(id)?.toolUseId === toolUseId;
+  }
+
+  /** #4782: the prompt an announced block asks, with its options. */
+  currentPrompt(id: string): (BlockPrompt & Pick<BlockReason, "shape" | "options">) | null {
+    const block = this.lastBlockReason.get(id);
+    return block?.prompt ? { ...block.prompt, shape: block.shape, options: block.options } : null;
+  }
+
+  /** A fresh look at the pane, outside the classify cadence and without announcing anything.
+   *  Rejects when the pane can't be read. */
+  private async readPrompt(id: string): Promise<UnidentifiedBlock | null> {
+    const s = this.store.get(id);
+    if (!s) return null;
+    const visible = await this.herdr.readAsync(s.herdrAgentId, "visible");
+    const plan = this.pendingPlan.get(id)?.payload;
+    const reason = this.withPromptText(id, visible, this.classify(visible));
+    return reason.shape === "menu" && plan ? { ...reason, plan } : reason;
+  }
+
+  /** Whether the pane shows the announced prompt `promptId` right now, waiting for its answer. */
+  async promptOpen(id: string, promptId: string): Promise<boolean> {
+    const known = this.prompts.get(id);
+    if (known?.id !== promptId) return false;
+    const seen = await this.readPrompt(id);
+    return (
+      !!seen &&
+      this.prompts.get(id) === known &&
+      promptAnswerable(seen) &&
+      promptFingerprint(seen) === known.fingerprint
+    );
+  }
+
+  /** Whether the pane still asks `text`, even with other options (one of them may have opened a
+   *  text field, or toggled). */
+  async promptAsked(id: string, text: string[]): Promise<boolean> {
+    const seen = await this.readPrompt(id);
+    return JSON.stringify(seen?.prompt?.text) === JSON.stringify(text);
+  }
+
+  /**
+   * An answer was typed into `promptId`, so that id is used up. When the prompt is gone its block
+   * clears at once, and an identical next prompt is announced anew. Otherwise the block is announced
+   * again under a new id. No-op when another prompt took its place meanwhile.
+   */
+  settlePrompt(id: string, promptId: string, gone: boolean): void {
+    if (this.prompts.get(id)?.id !== promptId) return;
+    if (gone) return this.clearBlock(id);
+    this.prompts.delete(id);
+    const announced = this.lastBlockReason.get(id);
+    if (announced) this.emitBlock(id, announced);
   }
 
   /** Last-emitted block reason per session, for client bootstrap. */
@@ -2802,7 +2891,7 @@ export class StatusPoller {
     if (t - (this.lastReadAt.get(id) ?? 0) < this.reclassifyMs) return false;
     this.lastReadAt.set(id, t);
     let visible: string;
-    let reason: BlockReason;
+    let reason: UnidentifiedBlock;
     try {
       ({ visible, reason } = await this.readClassifiedPane(id, term));
     } catch (err) {
@@ -2869,7 +2958,7 @@ export class StatusPoller {
    * raised, nothing emitted); false to fall through to the normal emit. Mutates `reason`
    * only by setting `authUrl`. Never runs for a menu/y-n dialog — those always surface.
    */
-  private suppressAwaitingInput(s: Session, visible: string, reason: BlockReason): boolean {
+  private suppressAwaitingInput(s: Session, visible: string, reason: UnidentifiedBlock): boolean {
     const id = s.id;
     // #2272: the pane carries QUEUED operator input — the agent has input it has not
     // consumed, so it cannot be waiting for more. Computed first (pure, no I/O) because it

@@ -1013,7 +1013,7 @@ components:
         sessions. Mirrored session updates carry the same `host` and `connection`. Its actions
         and reads under `/api/sessions/{id}` are forwarded to the machine
         when they are on the forwarded list (reply, interrupt, archive and its leftovers, go,
-        answer-plan-questions, plan-delivery/confirm and plan-delivery/retry, the plan and its edits, answer-ask, keyed question answers and their receipts, rename, amendments, autopilot, automerge, ready, artifact hiding, diff and its
+        answer-plan-questions, plan-delivery/confirm and plan-delivery/retry, the plan and its edits, answer-ask, answer-prompt, keyed question answers and their receipts, rename, amendments, autopilot, automerge, ready, artifact hiding, diff and its
         annotations, messages, activity, usage, worktree and scratchpad listings, downloads and
         upload, and the preview: its start, stop and where it opens, a URL on the machine's own
         host); any other route answers 409 `remote_unsupported`, an id more than one machine
@@ -1733,6 +1733,53 @@ components:
           description: Previously confirmed async assistant questions awaiting fresh terminal evidence.
           items: { $ref: "#/components/schemas/PendingAsk" }
         plan: { $ref: "#/components/schemas/PendingPlan" }
+        prompt: { $ref: "#/components/schemas/BlockPrompt" }
+    BlockPrompt:
+      type: object
+      additionalProperties: true
+      description: >-
+        What an open menu or (y/n) prompt asks. Answer it with POST /api/sessions/{id}/answer-prompt.
+        A server that sends no `prompt` with such a block has no such route.
+      required: [id, text, partial, answerable]
+      properties:
+        id:
+          type: string
+          description: One occurrence. A changed prompt, or the same one asked again, has a new id.
+        text:
+          type: array
+          description: The visible terminal lines of the prompt, without its options. Untrusted.
+          items: { type: string }
+        partial:
+          type: boolean
+          description: The start of the prompt may be out of view.
+        answerable:
+          type: boolean
+          description: >-
+            Whether answer-prompt accepts the options of this block. False for questions, for menus
+            it can't answer with one key, and for a (y/n) line that no longer waits for its answer.
+    AnswerPromptRequest:
+      type: object
+      additionalProperties: false
+      required: [promptId, optionIndex]
+      properties:
+        promptId:
+          type: string
+          description: The `prompt.id` of the block.
+        optionIndex:
+          type: integer
+          description: Zero-based index into the `options` of the block.
+    AnswerPromptResult:
+      type: object
+      additionalProperties: true
+      required: [result]
+      properties:
+        result:
+          type: string
+          enum: [answered, unverified]
+          x-shepherd-open-enum: true
+          description: >-
+            `answered`: the prompt went away. `unverified`: the option was typed, but the terminal
+            still shows the prompt 3 s later. Its block then carries a new prompt id.
     PendingPlan:
       type: object
       additionalProperties: true
@@ -15292,6 +15339,45 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
           description: '"ask_not_open" — no open dialog with that toolUseId (answered in the terminal first, or not a supported provider), nothing was typed; "ask_in_flight" — an answer is already being typed; "ask_interrupted" — typing stopped after some keys reached the terminal, so what landed is unknown. `code` repeats `error`.'
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/sessions/{id}/answer-prompt:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: answerPrompt
+      description: >-
+        Type one offered option into the open menu or (y/n) prompt (#4782). The terminal is read
+        again right before typing, and nothing is typed unless it still shows the named prompt.
+        A prompt id is good for one answer. Needs a `full` token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnswerPromptRequest" }
+      responses:
+        "200":
+          description: The option was typed; `result` says whether the prompt went away.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnswerPromptResult" }
+        "400":
+          description: 'Malformed body, or "option_not_offered" — the prompt does not offer that option. Nothing was typed.'
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: Unknown id.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: '"prompt_not_open" — the prompt changed or was already answered, nothing was typed; "prompt_in_flight" — an answer is already being typed; "terminal_unreachable" — the terminal could not be read or written. `code` repeats `error`.'
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }

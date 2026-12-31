@@ -61,6 +61,7 @@ const MATRIX: readonly {
   { method: "GET", path: "/api/sessions/s1/question-answers/k1/x", allowed: ["full"] },
   { method: "POST", path: "/api/sessions/s1/question-answers/k1", allowed: ["full"] },
   { method: "POST", path: "/api/sessions/s1/answer-ask", allowed: ["full"] },
+  { method: "POST", path: "/api/sessions/s1/answer-prompt", allowed: ["full"] },
   { method: "POST", path: "/api/sessions/s1/go", allowed: ["full"] },
   { method: "POST", path: "/api/sessions/s1/answer-plan-questions", allowed: ["full"] },
   // full-only: the terminal, and a sample of the reach a v1 token had

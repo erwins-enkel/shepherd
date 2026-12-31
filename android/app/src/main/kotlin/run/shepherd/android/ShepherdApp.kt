@@ -21,6 +21,7 @@ import run.shepherd.android.server.KeystoreKey
 import run.shepherd.android.server.ProfileStore
 import run.shepherd.android.server.Servers
 import run.shepherd.android.server.SignIn
+import run.shepherd.android.task.SavedDrafts
 
 class ShepherdApp : Application() {
     lateinit var servers: Servers
@@ -36,6 +37,7 @@ class ShepherdApp : Application() {
                 profiles = ProfileStore(File(dir, "profiles.json")),
                 credentials = EncryptedCredentialStore(dir, KeystoreKey::get),
                 chats = SavedChats(getSharedPreferences("chats", MODE_PRIVATE)),
+                drafts = SavedDrafts(getSharedPreferences("drafts", MODE_PRIVATE), File(noBackupFilesDir, "attachments")),
                 signIn = SignIn(http, deviceName()),
                 http = http,
                 scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),

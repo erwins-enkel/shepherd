@@ -5,7 +5,8 @@
       "id": "new-task",
       "feature": "Start a task with prompt, repository and options",
       "ios": ["Compose/IOSComposeSheet.swift", "Compose/ComposeOptionsSheets.swift"],
-      "status": "missing"
+      "status": "partial",
+      "reason": "No task modes, sandbox choice, execution effort, slash commands, suggested CLI, saved issue filter, pasted images, dictation, cancelling a start or list of held tasks yet."
     },
     {
       "id": "shape",

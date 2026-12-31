@@ -27,6 +27,8 @@
  *      Retrofit hands them back raw.
  *   j. `x-shepherd-kotlin-properties` joins the object's `properties`: fields the server sends that
  *      the truth file can't type, because the Swift apps read them from `additionalProperties`.
+ *   k. An inline string enum as the values of a map becomes a plain string: the generator would
+ *      type the whole map as one enum value, which fails on every answer.
  *
  * The output is safe for YAML 1.1 readers (`on`, `off`, `n`, … are quoted), because that is what
  * the generator's parser is.
@@ -143,8 +145,13 @@ function transformEntry(key: string, value: unknown, schemas: Obj, here: string)
       };
     case "items":
     case "not":
-    case "additionalProperties":
       return { [key]: sub(value, here) };
+    case "additionalProperties": {
+      // Rule (k).
+      const values = sub(value, here);
+      if (isObj(values)) delete values.enum;
+      return { [key]: values };
+    }
     case "allOf":
       return { allOf: (value as unknown[]).map((v, i) => sub(v, `${here}/${i}`)) };
     default:

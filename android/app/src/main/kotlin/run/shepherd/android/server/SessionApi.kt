@@ -1,7 +1,9 @@
 package run.shepherd.android.server
 
 import java.io.IOException
-import java.util.concurrent.TimeUnit
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaDuration
 import kotlinx.serialization.SerializationException
 import okhttp3.OkHttpClient
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -44,7 +46,7 @@ sealed interface SendProblem {
 class SessionApi
 internal constructor(
     private val api: DefaultApi,
-    /** Built on [forReplies]. */
+    /** Built on [sendingOnce]. */
     private val replies: DefaultApi,
     private val onSignInExpired: () -> Unit,
 ) {
@@ -72,8 +74,7 @@ internal constructor(
             } catch (_: SerializationException) {
                 return SendProblem.Server(ServerProblem.NotShepherd)
             } catch (e: IOException) {
-                val sent = generateSequence<Throwable>(e) { it.cause }.any { it is AnswerLostException }
-                return if (sent) SendProblem.Unconfirmed else SendProblem.Server(ServerProblem.Unreachable)
+                return if (e.answerLost()) SendProblem.Unconfirmed else SendProblem.Server(ServerProblem.Unreachable)
             }
         return problem(response)
     }
@@ -94,16 +95,21 @@ internal constructor(
 /** The connection stood, so the server may have acted on the request. */
 private class AnswerLostException(cause: IOException) : IOException(cause)
 
+/** Whether a request through [sendingOnce] failed only after it had left. */
+internal fun IOException.answerLost(): Boolean =
+    generateSequence<Throwable>(this) { it.cause }.any { it is AnswerLostException }
+
+/** Resuming a session takes a while. Shorter than the server's own limit (slowRequestTimeoutSec). */
+internal val REPLY_LIMIT = 120.seconds
+
 /**
- * For requests that type into an agent's prompt: resuming a session takes a while, and sending twice
- * would type twice. A network interceptor only runs once the connection stands, which tells a request
+ * For requests that must not be repeated blindly, such as those that type into an agent's prompt. A network interceptor only runs once the connection stands, which tells a request
  * that never left from one whose answer was lost. It reads the whole answer for the same reason.
  */
-internal fun OkHttpClient.forReplies(): OkHttpClient =
+internal fun OkHttpClient.sendingOnce(limit: Duration): OkHttpClient =
     newBuilder()
-        // Shorter than the server's own limit for this route (slowRequestTimeoutSec).
-        .callTimeout(120, TimeUnit.SECONDS)
-        .readTimeout(120, TimeUnit.SECONDS)
+        .callTimeout(limit.toJavaDuration())
+        .readTimeout(limit.toJavaDuration())
         .retryOnConnectionFailure(false)
         .addNetworkInterceptor { chain ->
             try {

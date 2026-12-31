@@ -4,11 +4,15 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import run.shepherd.android.R
+import run.shepherd.android.api.models.HeldReason
+import run.shepherd.android.api.models.HeldTask
 import run.shepherd.android.server.AddressError
 import run.shepherd.android.server.SendProblem
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServersNotice
 import run.shepherd.android.server.SignInProblem
+import run.shepherd.android.server.StartProblem
+import run.shepherd.android.server.UploadProblem
 
 @StringRes
 fun addressErrorText(error: AddressError): Int =
@@ -62,6 +66,48 @@ fun problemText(problem: SendProblem): String {
                     if (problem.mayHaveArrived) R.string.android_chat_unconfirmed
                     else R.string.native_ios_chat_send_failed
                 ),
+            )
+    }
+}
+
+/** Says that nothing started, or that it isn't known, and why. */
+@Composable
+fun problemText(problem: StartProblem): String =
+    when (problem) {
+        is StartProblem.Refused -> stringResource(R.string.newtask_create_failed, problem.reason)
+        is StartProblem.NotReached ->
+            "${messageText(message(problem.problem))} ${stringResource(R.string.android_newtask_not_started)}"
+        StartProblem.MayHaveStarted -> stringResource(R.string.android_newtask_may_have_started)
+        StartProblem.Interrupted -> stringResource(R.string.android_newtask_interrupted)
+        StartProblem.SignInExpired -> stringResource(R.string.android_signin_expired)
+    }
+
+@Composable
+fun problemText(problem: UploadProblem, file: String): String {
+    val failed = stringResource(R.string.files_upload_failed, file)
+    return when (problem) {
+        UploadProblem.TooLarge -> stringResource(R.string.files_upload_too_large, file)
+        UploadProblem.Unreadable -> stringResource(R.string.android_newtask_file_unreadable)
+        is UploadProblem.Refused -> "$failed: ${problem.reason}"
+        is UploadProblem.Server -> "$failed. ${messageText(message(problem.problem))}"
+    }
+}
+
+/** Why the server didn't start a task right away. */
+@Composable
+fun heldText(task: HeldTask): String {
+    val machine = task.host?.name
+    return when {
+        machine != null && task.waiting == true -> stringResource(R.string.toast_task_waiting_for, machine)
+        machine != null -> stringResource(R.string.toast_task_held_on, machine)
+        else ->
+            stringResource(
+                when (task.reason) {
+                    HeldReason.usage -> R.string.native_newsession_held
+                    HeldReason.memory -> R.string.toast_task_held_memory
+                    HeldReason.capacity -> R.string.native_held_reason_capacity
+                    else -> R.string.android_newtask_held
+                }
             )
     }
 }

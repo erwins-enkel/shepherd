@@ -2,7 +2,7 @@
 // readiness code that will later judge the new project.
 import { afterAll, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CI_TEMPLATE_DIR, ciTemplateCommands, withSuite } from "../src/ci-template";
@@ -28,6 +28,19 @@ type Job = Record<string, unknown> & { steps: Step[] };
 const parse = (text: string) =>
   Bun.YAML.parse(text) as { jobs: Record<string, Job> } & Record<string, any>;
 
+/** The suite block switched on twice, the second one renamed the way the template's comment says. */
+function withSecondSuite(ci: string): string {
+  const on = withSuite(ci);
+  const rename = (t: string) => t.replaceAll("suite", "browser");
+  const copy = (text: string, block: RegExp) => {
+    const found = block.exec(text)![0];
+    return text.replace(found, () => found + rename(found));
+  };
+  const outputs = copy(on, /^ {6}suite: [^]*?(?=^ {4}\w)/m);
+  const step = copy(outputs, /^ {6}- name: Decide whether the suite[^]*?(?=^ {6}#)/m);
+  return copy(step, /^ {2}suite-tests:\n[^]*$/m);
+}
+
 const VARIANTS = [
   ["no database", { db: false }],
   ["database", { db: true }],
@@ -40,6 +53,9 @@ test.each(VARIANTS)("%s: passes pr_supersede and requires exactly the gates", (_
   const suite = withSuite(ci);
   expect(cancelsOlderPrRun(suite)).toBe(true);
   expect(deriveRequiredChecks([suite], "main")).toEqual(["quality", "suite"]);
+  const two = withSecondSuite(ci);
+  expect(cancelsOlderPrRun(two)).toBe(true);
+  expect(deriveRequiredChecks([two], "main")).toEqual(["browser", "quality", "suite"]);
 });
 
 test.each(VARIANTS)(
@@ -93,14 +109,12 @@ test("the workflow and the script agree on names and ages", () => {
   // Pull request code never sees the token.
   expect(plan).toHaveProperty(
     "env.GH_TOKEN",
-    "${{ github.event_name == 'push' && github.token || '' }}",
+    "${{ github.event_name != 'pull_request' && github.token || '' }}",
   );
   const record = steps.at(-1)!;
   expect(record.with.name).toBe("tested-tree-${{ steps.plan.outputs.tree }}");
   // Only a positive "run" records: a crashed plan or a docs-only pull request leaves nothing.
-  expect(record.if).toBe(
-    "github.event_name == 'pull_request' && steps.plan.outputs.tests == 'run'",
-  );
+  expect(record.if).toBe("steps.plan.outputs.tests == 'run'");
   const days = /^MAX_AGE_DAYS=(\d+)$/m.exec(read("scripts/ci-plan.sh"))![1];
   expect(record.with["retention-days"]).toBe(Number(days));
 });
@@ -114,20 +128,74 @@ test("every step after the plan can only be skipped by the plan, and placeholder
   for (const s of todo) expect(s.run).toBe("exit 1");
 });
 
-test("the suite gate accepts a skip only when quality succeeded and said so", () => {
-  const gate = parse(withSuite(render({ db: false }).ci)).jobs.suite!;
+test("the nightly run comes with the suite block", () => {
+  const { ci } = render({ db: false });
+  expect(parse(ci).on).not.toHaveProperty("schedule");
+  expect(parse(withSuite(ci)).on.schedule).toEqual([{ cron: expect.any(String) }]);
+});
+
+test.each(["suite", "browser"])("the parts of suite %s name each other correctly", (name) => {
+  const { ci, read } = render({ db: false });
+  const { jobs } = parse(withSecondSuite(ci));
+  const quality = jobs.quality!;
+  const step = quality.steps.find((s) => s.id === name)!;
+  expect(step.run).toStartWith(`bash scripts/ci-plan.sh --gate ${name} '`);
+  // Not on `tests`: a docs-only pull request skips those, but a suite may have docs as inputs.
+  expect(step.if).toBe("steps.plan.outputs.static != 'skip'");
+  expect(step).toHaveProperty("continue-on-error", true);
+  // A fork's pull request never sees the token.
+  expect(step).toHaveProperty(
+    "env.GH_TOKEN",
+    "${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.token || '' }}",
+  );
+  expect(quality.outputs).toMatchObject({
+    [name]: `\${{ steps.plan.outputs.static == 'skip' && 'skip' || steps.${name}.outputs.decision }}`,
+    [`${name}-record`]: `\${{ steps.${name}.outputs.record }}`,
+  });
+  expect(jobs[`${name}-tests`]).toMatchObject({
+    needs: "quality",
+    if: `needs.quality.outputs.${name} != 'skip'`,
+  });
+  const gate = jobs[name]!;
+  expect(gate.needs).toEqual(["quality", `${name}-tests`]);
   expect(gate.if).toBe("always()");
-  const passes = (RESULT: string, QUALITY: string, TESTS: string) =>
-    Bun.spawnSync(["bash", "-e", "-c", gate.steps[0]!.run!], { env: { RESULT, QUALITY, TESTS } })
-      .exitCode === 0;
+  expect(gate.steps[0]).toHaveProperty("env", {
+    QUALITY: "${{ needs.quality.result }}",
+    SUITE: `\${{ needs.quality.outputs.${name} }}`,
+    RESULT: `\${{ needs.${name}-tests.result }}`,
+  });
+  // Only a suite that really passed is recorded, so a skip never renews an old record.
+  const record = gate.steps[1]!;
+  expect(record.if).toBe(
+    `needs.${name}-tests.result == 'success' && needs.quality.outputs.${name}-record != ''`,
+  );
+  expect(record.with.name).toBe(`\${{ needs.quality.outputs.${name}-record }}`);
+  const days = /^MAX_AGE_DAYS=(\d+)$/m.exec(read("scripts/ci-plan.sh"))![1];
+  expect(record.with["retention-days"]).toBe(Number(days));
+});
+
+test("the suite gate accepts a skip only when quality succeeded and said so", () => {
+  const { dir, ci } = render({ db: false });
+  const gate = parse(withSuite(ci)).jobs.suite!;
+  const passes = (RESULT: string, QUALITY: string, SUITE: string) => {
+    const env = { RESULT, QUALITY, SUITE };
+    const { exitCode } = Bun.spawnSync(["bash", "-e", "-c", gate.steps[0]!.run!], {
+      cwd: dir,
+      env,
+    });
+    return exitCode === 0;
+  };
   const green: string[] = [];
   for (const result of ["success", "failure", "cancelled", "skipped", ""])
     for (const quality of ["success", "failure", "cancelled", "skipped"])
-      for (const tests of ["run", "skip", ""])
-        if (result !== "success" && passes(result, quality, tests))
-          green.push(`${result} ${quality} ${tests}`);
+      for (const suite of ["run", "skip", ""])
+        if (result !== "success" && passes(result, quality, suite))
+          green.push(`${result} ${quality} ${suite}`);
   expect(green).toEqual(["skipped success skip"]);
+  expect(existsSync(join(dir, "passed.txt"))).toBe(false);
   expect(passes("success", "success", "run")).toBe(true);
+  // What the record step uploads.
+  expect(existsSync(join(dir, gate.steps[1]!.with.path))).toBe(true);
 });
 
 test("a project with the template passes the ci and vulnerability-scan checks", async () => {

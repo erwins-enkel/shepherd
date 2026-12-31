@@ -22,6 +22,7 @@ import {
 import { thresholdsFromEnv } from "./maintain-core";
 import { type SandboxProfile, isSandboxProfile } from "./sandbox";
 import { applyHerdrSocket } from "./herdr-session";
+import { MIN_BUN_VERSION } from "./runtime-guard";
 
 const dbPath = process.env.SHEPHERD_DB ?? `${process.env.HOME}/.shepherd/shepherd.db`;
 // forge map sits next to the db by default; SHEPHERD_FORGES overrides the path.
@@ -123,10 +124,10 @@ export const PLAN_REVIEW_CYCLES_MAX = 12;
 // Single source of truth for the readiness-probe version floors (issue #623).
 // Floors are ADVISORY: a below-floor toolchain is a `warning`, never an `error`
 // — presence is the only hard gate. Seeded conservatively below the versions
-// installed today (node 24.x, bun 1.3.x, herdr 0.7.x) so a typical install isn't
-// warned on day one while a genuinely stale toolchain still flags.
+// installed today (node 24.x, herdr 0.7.x) so a typical install isn't
+// warned on day one while a genuinely stale toolchain still flags. Bun's is the runtime floor.
 export const NODE_MIN_VERSION = "20.0.0";
-export const BUN_MIN_VERSION = "1.1.0";
+export const BUN_MIN_VERSION = MIN_BUN_VERSION;
 export const HERDR_MIN_VERSION = "0.7.0";
 // herdr's native Unix-socket JSON-RPC protocol is versioned and still preview-unstable
 // (issue #1529) — admit only protocol numbers we've actually validated against a live

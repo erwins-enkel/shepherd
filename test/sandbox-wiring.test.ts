@@ -1868,6 +1868,39 @@ describe("reapplyEgressAllowlist (live allowlist edits)", () => {
     }
   });
 
+  test("a session spawned before the 443 proxy keeps live adds and removals on its old ruleset", async () => {
+    const { store, service, s, dir } = await setup();
+    // Spawn inputs as an earlier version wrote them: no sniProxy.
+    const { sniProxy, ...legacy } = spawnInputs(dir) as { allowlist: string[]; sniProxy?: boolean };
+    expect(sniProxy).toBe(true);
+    writeFileSync(join(dir, "egress-spawn.json"), JSON.stringify(legacy));
+    const loop = fakeReloadLoop(dir, "ok");
+    const reload = () => readFileSync(join(dir, "egress.reload.nft"), "utf8");
+    try {
+      await waitForReader(join(dir, "reload.fifo"));
+      store.setRepoConfig("/repo", {
+        ...store.getRepoConfig("/repo"),
+        egressExtraHosts: ["registry.npmjs.org"],
+      });
+      await service.reapplyEgressAllowlist("/repo");
+      expect(reload()).toContain("flush chain inet egress out");
+      expect(reload()).toContain("ip daddr @allowed tcp dport 443 accept");
+      expect(reload()).not.toContain("egressnat");
+      expect(readFileSync(join(dir, "dnsmasq.argv"), "utf8")).toContain("registry.npmjs.org");
+      expect(spawnInputs(dir).allowlist).toContain("registry.npmjs.org");
+
+      store.setRepoConfig("/repo", { ...store.getRepoConfig("/repo"), egressExtraHosts: [] });
+      await service.reapplyEgressAllowlist("/repo");
+      expect(reload()).toStartWith("delete table inet egress");
+      expect(reload()).not.toContain("egressnat");
+      expect(readFileSync(join(dir, "dnsmasq.argv"), "utf8")).not.toContain("registry.npmjs.org");
+      expect(spawnInputs(dir).allowlist).not.toContain("registry.npmjs.org");
+    } finally {
+      loop.kill();
+      rmSync(egressTmpDir(s.id), { recursive: true, force: true });
+    }
+  });
+
   test("standard hosts join the allowlist per the repo toggle and the global default", async () => {
     const { store, service, s, dir } = await setup();
     const loop = fakeReloadLoop(dir, "ok");

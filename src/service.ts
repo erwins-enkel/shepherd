@@ -5423,7 +5423,7 @@ export class SessionService {
     }
     // Egress path: write the per-session config artefacts, build the bwrap argv WITH the
     // egress override binds (as `extraMounts`), then wrap that in the egress-runner
-    // (netns + nft + dnsmasq). egressOn implies autonomous + a backend (willEgressConfine), so
+    // (netns + nft + dnsmasq + 443 proxy). egressOn implies autonomous + a backend (willEgressConfine), so
     // wrapArgv never passes through unwrapped here.
     const tmp = egressTmpDir(args.sessionId);
     const allowlist = this.egressAllowlistFor(args.repoPath, args.connectorHosts);
@@ -5444,6 +5444,7 @@ export class SessionService {
       hostGateways,
       connectorHosts: args.connectorHosts,
       allowlist,
+      sniProxy: true,
     });
     const bwrapArgv = wrapArgv(innerArgv, {
       profile,
@@ -5516,7 +5517,11 @@ export class SessionService {
     const old = inputs.allowlist;
     const same = allowlist.length === old.length && allowlist.every((e, i) => e === old[i]);
     if (same && !inputs.uncertain) return;
-    const cfg = buildEgressConfig(allowlist, { tmpDir: tmp, hostGateways: inputs.hostGateways });
+    const cfg = buildEgressConfig(allowlist, {
+      tmpDir: tmp,
+      hostGateways: inputs.hostGateways,
+      sniProxy: inputs.sniProxy === true,
+    });
     // A removed entry revokes the IPs already pinned for it; a pure addition keeps them. After an
     // uncertain reload the session may run a list with entries the wanted one lacks: drop them all.
     const flushPinned = inputs.uncertain === true || old.some((e) => !allowlist.includes(e));

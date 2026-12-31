@@ -512,7 +512,7 @@ describe("buildEgressConfig", () => {
 
   test("allowed IPs are open on tcp 443 only — no bare @allowed accept", () => {
     const { nftRuleset } = config();
-    expect(nftRuleset).toContain("ip daddr @allowed tcp dport 443 accept");
+    expect(nftRuleset).toContain("ip daddr @allowed tcp sport 1-1023 tcp dport 443 accept");
     expect(nftRuleset).not.toMatch(/ip daddr @allowed accept/);
     expect(nftRuleset).not.toContain("allowed_p");
   });
@@ -524,7 +524,7 @@ describe("buildEgressConfig", () => {
     expect(nftRuleset).toContain("ip daddr @allowed_p22 tcp dport 22 accept");
     expect(nftRuleset).toContain("ip daddr @allowed_p8443 tcp dport 8443 accept");
     // the 443 set always exists, so the ruleset shape stays fixed
-    expect(nftRuleset).toContain("ip daddr @allowed tcp dport 443 accept");
+    expect(nftRuleset).toContain("ip daddr @allowed tcp sport 1-1023 tcp dport 443 accept");
   });
 
   test("one --nftset per domain (443 → the allowed set)", () => {
@@ -595,6 +595,35 @@ describe("buildEgressConfig", () => {
     expect(nftRuleset).toContain("set allowed");
     expect(nftRuleset).toContain("type ipv4_addr");
     expect(nftRuleset).toContain("flags timeout");
+  });
+
+  test("443 goes to the session's proxy, except from the proxy's own source ports", () => {
+    const { nftRuleset } = config();
+    const nat = nftRuleset.slice(nftRuleset.indexOf("table ip egressnat"));
+    expect(nat).toContain("type nat hook output priority -100;");
+    expect(nat.indexOf("tcp sport 1-1023 return")).toBeGreaterThan(0);
+    expect(nat.indexOf("tcp dport 443 redirect to :443")).toBeGreaterThan(
+      nat.indexOf("tcp sport 1-1023 return"),
+    );
+    expect(nftRuleset).toContain("ip daddr 127.0.0.1 tcp dport 443 accept");
+    // No rule opens 443 to an outside address without the source-port condition.
+    expect(nftRuleset).not.toContain("@allowed tcp dport 443");
+  });
+
+  test("sniProxy: false yields the ruleset from before the proxy", () => {
+    const { nftRuleset } = buildEgressConfig(["y.com", "y.com:22"], { tmpDir, sniProxy: false });
+    expect(nftRuleset).not.toContain("egressnat");
+    expect(nftRuleset).not.toContain("sport 1-1023");
+    expect(nftRuleset).not.toContain("127.0.0.1 tcp dport 443");
+    expect(nftRuleset).toContain("ip daddr @allowed tcp dport 443 accept");
+  });
+
+  test("proxyHosts holds only the patterns open on 443", () => {
+    const { proxyHosts } = buildEgressConfig(
+      ["a.com", "*.b.com", "c.com:22", "d.com:8443", "e.com:22", "e.com"],
+      { tmpDir },
+    );
+    expect(proxyHosts).toEqual(["a.com", "*.b.com", "e.com"]);
   });
 
   test("nftRuleset default-drop via policy drop", () => {
@@ -703,7 +732,9 @@ describe("buildEgressConfig", () => {
         { ip: SLIRP_HOST_GATEWAY, port: 54318 },
       ],
     });
-    const idxAllowed = nftRuleset.indexOf("ip daddr @allowed tcp dport 443 accept");
+    const idxAllowed = nftRuleset.indexOf(
+      "ip daddr @allowed tcp sport 1-1023 tcp dport 443 accept",
+    );
     const idxIpv6 = nftRuleset.indexOf("meta nfproto ipv6 reject");
     expect(idxAllowed).toBeGreaterThan(-1);
     for (const port of [7330, 54318]) {

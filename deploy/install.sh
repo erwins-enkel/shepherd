@@ -165,8 +165,8 @@ ensure_toolchain() {
 }
 
 # ── Bun ───────────────────────────────────────────────────────────────────────
-# Bun 1.3.1 breaks keep-alive connections and crashes; sync with src/runtime-guard.ts + native LocalServerEnvironment.
-MIN_BUN_VERSION=1.3.2
+# Bun before 1.4.0 can't run the autonomous egress proxy (no net.connect localPort); sync with src/runtime-guard.ts + native LocalServerEnvironment.
+MIN_BUN_VERSION=1.4.0
 
 # POSIX numeric comparison; prerelease suffixes do not change the runtime floor.
 bun_version_at_least() {

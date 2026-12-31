@@ -53,7 +53,7 @@ public struct LocalServerSystemFileManager: LocalServerFileManaging {
 /// and `/bin/bash` do not exist on iOS and the kit compiles for `.iOS(.v18)` (D1).
 public struct LocalServerEnvironment: Sendable {
   // Keep in sync with deploy/install.sh + src/runtime-guard.ts.
-  public static let minimumBunVersion = "1.3.2"
+  public static let minimumBunVersion = "1.4.0"
 
   static func bunVersionComponents(_ version: String) -> [Int]? {
     let core = version.trimmingCharacters(in: .whitespacesAndNewlines)

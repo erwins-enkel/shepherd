@@ -180,9 +180,9 @@ describe("install_deps", () => {
 describe("install_bun minimum version", () => {
   it("compares numeric components and ignores suffixes", () => {
     for (const [version, status] of [
-      ["1.3.1", 1],
-      ["1.3.2", 0],
-      ["1.3.2-canary", 0],
+      ["1.3.14", 1],
+      ["1.4.0", 0],
+      ["1.4.0-canary", 0],
       ["1.4.2", 0],
       ["1.10.0", 0],
       ["2.0.0", 0],
@@ -194,8 +194,8 @@ describe("install_bun minimum version", () => {
 
   it("upgrades old Bun and rechecks, leaving current Bun alone", () => {
     for (const [initial, upgraded, status, calls] of [
-      ["1.3.1", "1.3.2", 0, "upgrade"],
-      ["1.3.1", "1.3.1", 1, "upgrade"],
+      ["1.3.14", "1.4.0", 0, "upgrade"],
+      ["1.3.14", "1.3.14", 1, "upgrade"],
       ["1.4.2", "1.4.2", 0, ""],
     ] as const) {
       const home = tmp();

@@ -16,7 +16,7 @@ written without a profile, or holding an unparseable one, also reads `inherit` (
 Where the bwrap self-test passes, Settings › Session lists the repos explicitly on
 `trusted` (drain/auto-merge first) with a one-click move to `standard` for future spawns
 and a persistent per-repo dismiss (`GET /api/sandbox/trusted-repos`).
-The egress firewall (slirp4netns + nftables + dnsmasq, shipped in **PR #601**,
+The egress firewall (slirp4netns + nftables + dnsmasq + a 443 proxy, shipped in **PR #601**,
 closed **#551** — `src/egress.ts`) confines outbound traffic to
 `api.anthropic.com` + `statsig.anthropic.com` + `*.claudeusercontent.com`
 (Claude artifacts) + the GitHub hosts (and the hosts of every `forges.json` entry; for
@@ -34,6 +34,21 @@ dnsmasq sends its upstream queries from the privileged source ports 512–1023, 
 only those to the slirp resolver; the cap-dropped agent can't bind them, so it can't query the
 upstream directly. It is a range because Tailscale's MagicDNS serves the queries of one source
 port one at a time: on a single port, one slow lookup stalled the whole session's DNS (#4655).
+TCP 443 goes through a per-session proxy in the network namespace, outside the membrane
+(`scripts/egress-sni-proxy.ts`): nft redirects it there, and only the proxy's source ports
+(1–1023, which the agent can't bind either) get out on 443. The proxy reads the TLS server name,
+checks it against the entries open on 443 and connects to the address the session's dnsmasq returns
+for it. It doesn't decrypt TLS. It refuses, with a TLS `access denied` alert: a name off the list, a
+missing name or an IP literal, non-TLS traffic (so SSH over 443), a ClientHello split over several
+TLS records and Encrypted Client Hello. A refused name is reported like any blocked host; other
+refusals are in `egress-proxy.log` in the session's egress temp dir. It needs Bun 1.4.0 or newer; on an older
+one the self-test fails and autonomous sessions are refused. If the proxy stops, 443 is
+closed until the runner has restarted it. Entries with another port (`host:22`) may not be TLS and
+stay address-based. Sessions spawned before the proxy existed get it on their next spawn; live
+allowlist changes reach them as before.
+Chromium sends the Encrypted Client Hello extension on every connection, so Playwright's default
+headless shell can't open external HTTPS sites from an autonomous session (localhost works). Full
+Chromium can: `channel: "chromium"` with `args: ["--ssl-version-max=tls1.2"]`.
 No `/run/dbus` path is bound in any membrane.
 When a host is blocked, the agent is told (#3921, `src/egress-watch.ts`
 `egressBlockedNote`): Claude sessions get the note as `additionalContext` on
@@ -63,7 +78,8 @@ Any change to a repo's Extra allowed hosts (`egressExtraHosts`) reaches its
 running autonomous sessions live, no restart (#3958, `src/egress.ts`
 `requestEgressReload`): `scripts/egress-runner.sh` listens on a
 `reload.fifo` in the spawn's tmp dir and re-applies the nft script atomically
-(on failure the old rules stand) plus dnsmasq's allowlist. When the new list
+(on failure the old rules stand) plus dnsmasq's allowlist; the 443 proxy re-reads its list on
+every connection. When the new list
 drops entries, previously pinned addresses are flushed. A session that had hit
 a host the new list now covers is steered to retry. A timed-out, failed or
 unanswered reload marks the session's config uncertain and is retried on the

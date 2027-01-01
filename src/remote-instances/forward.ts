@@ -116,6 +116,10 @@ const FORWARDED: ReadonlySet<string> = new Set([
   // Review feedback (#4139): the machine steers or dismisses its own session's pending items.
   "POST review-feedback/send",
   "POST review-feedback/dismiss",
+  // The notices about CI (#4839): who steered the agent and when (never the text), and the restart
+  // of an overdue job. Whether that one failed comes later as `session:ci-restart-failed`.
+  "GET steer-log",
+  "POST ci/restart",
 ]);
 
 /** The native session surfaces need these snapshots from the owning machine. This is not a
@@ -154,6 +158,9 @@ const SESSION_ANSWERS = new Set([
   "POST rename",
 ]);
 
+/** Those that answer `{ session, … }` instead of the session itself. */
+const NESTED_SESSION_ANSWERS = new Set(["relaunch", "rename", "replace", "variant"]);
+
 export async function forwardMachineRead(url: URL, route: MachineRoute): Promise<Response> {
   if (!MACHINE_READS.has(url.pathname))
     return Response.json({ error: "not found" }, { status: 404 });
@@ -185,7 +192,8 @@ export interface ForwardOptions {
   ) => Record<string, unknown> | undefined;
 }
 
-/** Why a machine gave no usable answer: the client's failure vocabulary, or a link that was down. */
+/** Why a machine gave no usable answer: the client's failure vocabulary, or a link that was down —
+ *  then, and only then, nothing was sent. */
 type MachineFailure = ProbeFailure["reason"] | "disconnected";
 
 /** The allowlisted leaf of `parts` (`["api","sessions",id,...leaf]`), or null when not forwarded. */
@@ -266,12 +274,7 @@ export async function forwardSessionRequest(
   );
   if (!res.ok) return machineFailure(machine, res.failure.reason);
   if (res.response.ok && SESSION_ANSWERS.has(`${req.method} ${leaf}`)) {
-    return annotatedSessionAnswer(
-      res.response,
-      route,
-      opts,
-      leaf === "relaunch" || leaf === "rename",
-    );
+    return annotatedSessionAnswer(res.response, route, opts, NESTED_SESSION_ANSWERS.has(leaf));
   }
   return machineAnswer(machine, leaf, res.response);
 }
@@ -321,7 +324,8 @@ async function annotatedSessionAnswer(
         host: route.host,
         connection: route.connection ?? { state: "connected", since: Date.now() },
       };
-  if (!annotated) return machineFailure(machine, "disconnected");
+  // The machine was removed meanwhile. It did act, and "disconnected" says that nothing was sent.
+  if (!annotated) return machineFailure(machine, "bad_response");
   return Response.json(nested ? { ...body, session: annotated } : annotated, {
     status: response.status,
     headers: { "x-content-type-options": "nosniff" },

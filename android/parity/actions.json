@@ -27,8 +27,7 @@
       "id": "pulse",
       "feature": "Suggested next actions",
       "ios": ["Actions/IOSPulseActions.swift", "Actions/IOSPulseActionStrip.swift"],
-      "status": "partial",
-      "reason": "Not for sessions of connected machines: the iPhone app shows them what it found, without the actions (#4839)."
+      "status": "done"
     },
     {
       "id": "progress",

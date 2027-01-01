@@ -178,6 +178,9 @@ class SessionQueueTest {
         val desk = desk(ready.copy(prompting = true))
         desk.queue.start("Go on")
         runCurrent()
+        desk.now = ready.copy(promptKnown = false)
+        desk.queue.start("Go on")
+        runCurrent()
         assertEquals(emptyList(), desk.server.calls, "its Enter would answer the prompt")
         desk.now = ready
         desk.server.steer = SendProblem.NotReached

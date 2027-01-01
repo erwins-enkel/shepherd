@@ -25,9 +25,8 @@ class PullRequestPanel(
     private val id: String,
     private val server: ActionServer,
     private val lane: ActionLane,
-    /** Null for a session of a connected machine: it can only be looked at. */
+    /** Null when the session isn't listed. */
     private val current: () -> PrSituation?,
-    /** Also for those of connected machines. */
     private val readGit: suspend () -> GitState?,
 ) {
     /** What the tab last read by itself; null until there was an answer. */

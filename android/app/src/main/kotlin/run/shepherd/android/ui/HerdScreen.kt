@@ -324,14 +324,15 @@ fun HerdScreen(
                     }, onToggle = { section ->
                         when (section) {
                             is HerdSection.Stage -> model.toggle(section.stage)
-                            is HerdSection.Epic -> model.toggle(ServerEpic(section.server, section.group.key))
+                            is HerdSection.Epic -> model.toggle(section.epic)
                             is HerdSection.Repo -> model.toggleRepo(section.name)
                         }
                     }, onCount = model::count, onExplain = { explanation = it }) { row ->
                         val at = row.key
                         // It was disconnected a moment ago, and the list doesn't know yet.
                         val connection = connections.firstOrNull { it.profile.id == at.server } ?: return@content
-                        val actions = remember(connection, at) { connection.actions.of(at.session) }
+                        val session = feeds.getValue(connection).session(at.session)
+                        val actions = connection.actions.of(at.session, session?.host?.instanceId)
                         SessionRow(
                             row,
                             actions,
@@ -348,8 +349,8 @@ fun HerdScreen(
                             },
                             // A mirrored session's path is on another machine.
                             onRepo =
-                                feeds.getValue(connection).herd.sessions
-                                    .firstOrNull { it.id == at.session }
+                                session
+                                    ?.takeIf { it.host == null }
                                     ?.let { session -> { onRepo(RepoPlace.Settings(at.server, session.repoPath)) } },
                             onOpen = { onOpen(at) },
                         )
@@ -405,9 +406,10 @@ fun HerdScreen(
         // The session beside the list shows its sheets itself.
         if (at == opened) return@let
         val connection = connections.firstOrNull { it.profile.id == at.server } ?: return@let
-        val actions = remember(connection, at) { connection.actions.of(at.session) }
+        val session = feeds.getValue(connection).session(at.session) ?: return@let
+        val actions = connection.actions.of(at.session, session.host?.instanceId)
         OnLeave(actions, actions::leave)
-        feeds.getValue(connection).herd.sessions.firstOrNull { it.id == at.session }?.let { ActionSheets(actions, it) }
+        ActionSheets(actions, session)
     }
 }
 

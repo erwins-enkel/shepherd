@@ -116,22 +116,30 @@ class ServerConnection(
 
     val sessions = SessionApi(api, once, uploads) { signInExpired() }
 
-    private val mirrored = ConcurrentHashMap<String, SessionApi>()
+    private val actionApi = ActionApi(api, once, slow) { signInExpired() }
+
+    private val planApi = PlanApi(api, once) { signInExpired() }
+
+    /** What a connected machine is asked through this server. The server refuses if a session isn't there any more. */
+    private inner class Passing(host: String) {
+        private val http = toMachines.expecting(host)
+        private val api = shepherdApi(profile.baseUrl, http)
+        private val once = shepherdApi(profile.baseUrl, http.sendingOnce(REPLY_LIMIT))
+        val sessions = SessionApi(api, once, shepherdApi(profile.baseUrl, http.forUploads())) { signInExpired() }
+        val actions = ActionApi(api, once, shepherdApi(profile.baseUrl, http.sendingOnce(CREATE_LIMIT)), host) { signInExpired() }
+        val plans = PlanApi(api, once, host) { signInExpired() }
+    }
+
+    private val passing = ConcurrentHashMap<String, Passing>()
 
     /** For the sessions of the machine [host]; null is the server itself. */
-    fun sessionsOn(host: String?): SessionApi =
-        if (host == null) sessions
-        else
-            mirrored.getOrPut(host) {
-                val http = toMachines.expecting(host)
-                SessionApi(
-                    shepherdApi(profile.baseUrl, http),
-                    shepherdApi(profile.baseUrl, http.sendingOnce(REPLY_LIMIT)),
-                    shepherdApi(profile.baseUrl, http.forUploads()),
-                ) {
-                    signInExpired()
-                }
-            }
+    fun sessionsOn(host: String?): SessionApi = on(host)?.sessions ?: sessions
+
+    internal fun actionsOn(host: String?): ActionServer = on(host)?.actions ?: actionApi
+
+    internal fun plansOn(host: String?): PlanServer = on(host)?.plans ?: planApi
+
+    private fun on(host: String?): Passing? = host?.let { passing.getOrPut(it) { Passing(it) } }
 
     val identity = ServerIdentity(api, profile.identity, onIdentified)
 
@@ -238,25 +246,23 @@ class ServerConnection(
         }
 
     /** Used from the main thread only. */
-    val plans by lazy { ServerPlans(PlanApi(api, once) { signInExpired() }, sessions, feed, mainScope) }
+    val plans by lazy { ServerPlans(::plansOn, ::sessionsOn, feed, mainScope) }
 
     /** Used from the main thread only. */
     val repos by lazy { ServerRepos(RepoApi(api, once) { signInExpired() }, mainScope, System::currentTimeMillis) }
 
-    private val actionApi = ActionApi(api, once, slow) { signInExpired() }
-
     /** Used from the main thread only. */
     val actions by lazy {
         ServerActions(
-            actionApi,
+            ::actionsOn,
             machineApi,
             feed,
             { this.profile.name },
             mainScope,
             System::currentTimeMillis,
             newId = { UUID.randomUUID().toString() },
-            steer = { id, text -> sessions.reply(id, text, resume = false) },
-            readGit = { id -> sessionsOn(feed.state.value.session(id)?.host?.instanceId).git(id) },
+            steer = { id, host, text -> sessionsOn(host).reply(id, text, resume = false) },
+            readGit = { id, host -> sessionsOn(host).git(id) },
             held = { waiting.feedback = it },
         )
     }

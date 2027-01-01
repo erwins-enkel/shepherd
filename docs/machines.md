@@ -45,8 +45,8 @@ for setup, the three settings layers and the two-machine acceptance checklist.
   own group, labelled with that machine, with the child sessions running there nested under it —
   also while none runs. The group is view-only: run, pause and land the epic on that machine.
 - **Actions go to the machine.** The terminal, the chat (its messages, replies, answers,
-  attachments and slash commands), steering, stopping, archiving, the diff, the files and the
-  preview are sent to the machine and run there. While the machine can't be reached, nothing is
+  attachments and slash commands), steering, stopping, archiving, the diff, the files, the preview
+  and the restart of an overdue CI job are sent to the machine and run there. While the machine can't be reached, nothing is
   sent and nothing runs on your side in its place.
 - **A new task is handed over once.** It goes out with a dispatch ID, so sending it again never
   starts it twice there, even after a lost answer or a restart.

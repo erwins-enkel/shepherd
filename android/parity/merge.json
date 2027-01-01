@@ -18,8 +18,7 @@
       "id": "review-feedback",
       "feature": "Read review feedback and send it to the agent",
       "ios": ["Sessions/IOSReviewFeedback.swift", "Sessions/IOSReviewFeedbackSheet.swift"],
-      "status": "partial",
-      "reason": "Comments of connected machines' sessions are missing (#4839)."
+      "status": "done"
     }
   ]
 }

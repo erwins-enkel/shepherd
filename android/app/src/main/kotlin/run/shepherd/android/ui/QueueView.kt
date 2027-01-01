@@ -42,6 +42,7 @@ import run.shepherd.android.dictation.Dictations
 import run.shepherd.android.plan.PlanSituation
 import run.shepherd.android.plan.QueueRules
 import run.shepherd.android.plan.SessionQueue
+import run.shepherd.android.server.MachinePart
 import run.shepherd.android.server.ServerConnection
 
 /** The build queue in one line, on every tab. Tapping it opens the steps. */
@@ -49,15 +50,15 @@ import run.shepherd.android.server.ServerConnection
 fun QueueBar(connection: ServerConnection, id: String) {
     val feed by connection.feed.state.collectAsStateWithLifecycle()
     val now = remember(feed, id) { PlanSituation.of(feed, id) } ?: return
-    if (feed.herd.queues == null) {
+    if (feed.herdOf(id).queues == null) {
         // Not knowing the queue isn't the same as having none.
-        if (feed.incomplete)
+        if (feed.machineOf(id)?.let { MachinePart.Queues in it.unread } ?: feed.incomplete)
             Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Line(stringResource(R.string.android_queue_load_failed), Palette.Amber, small = true)
             }
         return
     }
-    val queue = remember(connection, id) { connection.plans.of(id) }.queue
+    val queue = connection.plans.of(id, now.session.host?.instanceId).queue
     val rules = queue.rules(now)?.takeIf { it.queue.steps.isNotEmpty() } ?: return
     var open by rememberSaveable { mutableStateOf(false) }
     val show = stringResource(R.string.buildqueue_expand_aria)
@@ -169,11 +170,7 @@ private fun Steps(
             stringResource(if (now.planning) R.string.buildqueue_start_plan_steer else R.string.buildqueue_start_steer)
         Line(
             stringResource(
-                when {
-                    now.prompting -> R.string.android_plan_steer_waiting
-                    now.planning -> R.string.buildqueue_start_plan_hint
-                    else -> R.string.buildqueue_start_hint
-                }
+                now.steerLock ?: if (now.planning) R.string.buildqueue_start_plan_hint else R.string.buildqueue_start_hint
             ),
             Palette.Muted,
         )

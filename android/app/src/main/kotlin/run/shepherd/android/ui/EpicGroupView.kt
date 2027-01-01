@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -40,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
 import run.shepherd.android.api.models.EpicChild
 import run.shepherd.android.api.models.EpicRunStatus
+import run.shepherd.android.api.models.RemoteEpic
 import run.shepherd.android.epics.ArchivedReview
 import run.shepherd.android.epics.EpicAutoFix
 import run.shepherd.android.epics.EpicChain
@@ -49,10 +51,10 @@ import run.shepherd.android.epics.EpicHold
 import run.shepherd.android.epics.EpicRules
 import run.shepherd.android.epics.EpicText
 import run.shepherd.android.epics.MeterTone
+import run.shepherd.android.epics.disconnected
 import run.shepherd.android.epics.isInFlight
 import run.shepherd.android.epics.isMerged
 import run.shepherd.android.epics.isReady
-import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.SessionKey
 import run.shepherd.android.server.ServerConnection
 
@@ -69,9 +71,9 @@ class EpicRows(
 /** An epic's heading, its sessions, and its other steps (`IOSEpicGroupHeader.swift`, `IOSEpicFoldRow.swift`). */
 fun LazyListScope.epicSection(section: HerdSection.Epic, epics: EpicRows, onToggle: () -> Unit, card: @Composable (HerdRow) -> Unit) {
     val group = section.group
-    val epic = ServerEpic(section.server, group.key)
-    val name = "epic ${section.server} ${group.key.repo}#${group.key.parent}"
-    item(name, contentType = "epic") { Header(section, epics, onToggle) }
+    val epic = section.epic
+    val name = "epic ${section.server} ${epic.host.orEmpty()} ${group.key.repo}#${group.key.parent}"
+    item(name, contentType = "epic") { if (group.remote == null) OwnHeader(section, epics, onToggle) else RemoteHeader(section, group.remote, epics, onToggle) }
     if (section.collapsed) return
     items(section.rows, key = { it.key }, contentType = { "card" }) { Box(Modifier.padding(start = 12.dp)) { card(it) } }
     items(group.reviews, key = { "$name review ${it.issue}" }) { ReviewRow(it) }
@@ -80,8 +82,78 @@ fun LazyListScope.epicSection(section: HerdSection.Epic, epics: EpicRows, onTogg
     }
 }
 
+/** What the epic is and how far it got. [place] is said beside its repository. */
 @Composable
-private fun Header(section: HerdSection.Epic, epics: EpicRows, onToggle: () -> Unit) {
+private fun Heading(section: HerdSection.Epic, epics: EpicRows, onToggle: () -> Unit, place: @Composable () -> Unit = {}) {
+    val group = section.group
+    val digest = group.digest
+    val held = group.halt != null || group.hold?.tone == EpicHold.Tone.Halt
+    Row(verticalAlignment = Alignment.Top) {
+        val toggle = stringResource(if (section.collapsed) R.string.native_ios_epic_expand else R.string.native_ios_epic_collapse)
+        TextButton(onToggle, Modifier.semantics { contentDescription = "$toggle #${group.key.parent}" }) {
+            Text(if (section.collapsed) "▸" else "▾", Modifier.clearAndSetSemantics {}, color = Palette.Blue)
+        }
+        val open = stringResource(R.string.native_ios_epic_detail, group.key.parent.toString())
+        Column(
+            Modifier.weight(1f)
+                .clickable(onClickLabel = open) { epics.onOpen(section.epic) }
+                .semantics(mergeDescendants = true) { heading() }
+                .heightIn(min = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Label(group.repo)
+                Label(
+                    digest?.let { stringResource(R.string.epic_badge, it.merged.toString(), it.total.toString()) }
+                        ?: stringResource(R.string.upnext_pill_epic),
+                    Palette.Blue,
+                )
+                place()
+            }
+            digest?.let { Meter(it.meter) }
+            Text(
+                listOfNotNull(digest?.let { EpicText.title(it.epic.parentTitle) }, "#${group.key.parent}").joinToString(" "),
+                color = Palette.Bright,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (digest != null) {
+                    EpicText.run(digest.epic, held)?.let { Label(text(it), if (held) Palette.Red else Palette.Amber) }
+                    section.clock?.let { Label(text(it)) }
+                    EpicText.stage(digest)?.let { Label(text(it)) }
+                }
+                Cues(group.cues)
+            }
+            if (group.sessionless) {
+                val paused = digest?.epic?.run?.status == EpicRunStatus.paused
+                Label(stringResource(if (paused) R.string.epic_sessionless_paused else R.string.epic_sessionless_running))
+            }
+        }
+    }
+}
+
+/** Where the epic runs, and nothing to press but what opens something. */
+@Composable
+private fun RemoteHeader(section: HerdSection.Epic, remote: RemoteEpic, epics: EpicRows, onToggle: () -> Unit) {
+    val group = section.group
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Heading(section, epics, onToggle) { Label(remote.host.name, Palette.Blue) }
+        if (remote.disconnected)
+            StatusLine(stringResource(R.string.remote_disconnected_line, asOf(LocalContext.current, remote.connection.since)), Palette.Red)
+        EpicAutoFix.short(group.halt, null)?.let { why ->
+            Card(Palette.Red) {
+                Line(stringResource(R.string.epic_row_halt_lead), Palette.Red)
+                Line(text(why), small = true)
+            }
+        }
+        group.hold?.let { HoldCard(it, false, false, false, {}) { id -> epics.onOpenSession(SessionKey(section.server, id)) } }
+    }
+}
+
+@Composable
+private fun OwnHeader(section: HerdSection.Epic, epics: EpicRows, onToggle: () -> Unit) {
     val group = section.group
     val digest = group.digest
     val control = remember(epics.connection, group.key) { epics.connection.epics.control(group.key) }
@@ -91,51 +163,8 @@ private fun Header(section: HerdSection.Epic, epics: EpicRows, onToggle: () -> U
     val enabled = feed.live && !control.busy
     // What the drain calls the reason is only one of the causes.
     if (group.halt != null) LaunchedEffect(control, group.halt, feed.live) { if (feed.live) control.readBlockers() }
-    val held = group.halt != null || group.hold?.tone == EpicHold.Tone.Halt
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            val toggle = stringResource(if (section.collapsed) R.string.native_ios_epic_expand else R.string.native_ios_epic_collapse)
-            TextButton(onToggle, Modifier.semantics { contentDescription = "$toggle #${group.key.parent}" }) {
-                Text(if (section.collapsed) "▸" else "▾", Modifier.clearAndSetSemantics {}, color = Palette.Blue)
-            }
-            val open = stringResource(R.string.native_ios_epic_detail, group.key.parent.toString())
-            Column(
-                Modifier.weight(1f)
-                    .clickable(onClickLabel = open) { epics.onOpen(ServerEpic(section.server, group.key)) }
-                    .semantics(mergeDescendants = true) { heading() }
-                    .heightIn(min = 48.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Label(HerdPartition.repoName(group.key.repo))
-                    Label(
-                        digest?.let { stringResource(R.string.epic_badge, it.merged.toString(), it.total.toString()) }
-                            ?: stringResource(R.string.upnext_pill_epic),
-                        Palette.Blue,
-                    )
-                }
-                digest?.let { Meter(it.meter) }
-                Text(
-                    listOfNotNull(digest?.let { EpicText.title(it.epic.parentTitle) }, "#${group.key.parent}").joinToString(" "),
-                    color = Palette.Bright,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (digest != null) {
-                        EpicText.run(digest.epic, held)?.let { Label(text(it), if (held) Palette.Red else Palette.Amber) }
-                        section.clock?.let { Label(text(it)) }
-                        EpicText.stage(digest)?.let { Label(text(it)) }
-                    }
-                    Cues(group.cues)
-                }
-                if (group.sessionless) {
-                    val paused = digest?.epic?.run?.status == EpicRunStatus.paused
-                    Label(stringResource(if (paused) R.string.epic_sessionless_paused else R.string.epic_sessionless_running))
-                }
-            }
-        }
+        Heading(section, epics, onToggle)
         if (entry?.problem != null) Line(stringResource(R.string.native_ios_epic_load_failed), Palette.Red, small = true)
         if (digest != null) {
             // The hold has the same button.
@@ -154,7 +183,7 @@ private fun Header(section: HerdSection.Epic, epics: EpicRows, onToggle: () -> U
                 Line(stringResource(R.string.epic_row_halt_lead), Palette.Red)
                 Line(text(why), small = true)
                 val offered = control.blockers?.let { EpicAutoFix.selected(it, null) } != null
-                TextButton({ epics.onOpen(ServerEpic(section.server, group.key)) }) {
+                TextButton({ epics.onOpen(section.epic) }) {
                     Text(stringResource(if (offered) R.string.epic_row_fix else R.string.native_ios_epic_row_halt_details))
                 }
             }
@@ -163,7 +192,7 @@ private fun Header(section: HerdSection.Epic, epics: EpicRows, onToggle: () -> U
         control.feedback?.let { FeedbackLine(it, control::clearFeedback) }
     }
     // The epic beside the list asks itself.
-    if (epics.opened != ServerEpic(section.server, group.key)) control.takeover?.let { TakeoverQuestion(group.key.parent, it, control) }
+    if (epics.opened != section.epic) control.takeover?.let { TakeoverQuestion(group.key.parent, it, control) }
 }
 
 @Composable

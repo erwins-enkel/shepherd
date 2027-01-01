@@ -75,14 +75,7 @@ fun problemText(problem: SendProblem): String {
 private fun draftText(problem: SendProblem) =
     stringResource(if (problem.mayHaveArrived) R.string.android_chat_unconfirmed else R.string.native_ios_chat_send_failed)
 
-@Composable
-private fun machineText(problem: SendProblem.Machine): String =
-    when (problem.why) {
-        MachineProblem.Disconnected -> stringResource(R.string.remote_action_unreachable, problem.machine)
-        MachineProblem.Timeout -> stringResource(R.string.remote_action_timeout, problem.machine)
-        MachineProblem.Unauthorized -> stringResource(R.string.remote_action_unauthorized, problem.machine)
-        MachineProblem.OwnerChanged -> stringResource(R.string.remote_plan_changed)
-    }
+@Composable private fun machineText(problem: SendProblem.Machine): String = text(problem.why.words(problem.machine))
 
 /** Says whether the steer was sent. The draft has nothing to do with it. */
 @Composable

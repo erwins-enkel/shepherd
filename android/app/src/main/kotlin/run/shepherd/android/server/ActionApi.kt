@@ -165,6 +165,8 @@ internal constructor(
     private val once: DefaultApi,
     /** The same, for what starts or ends an agent or waits for the forge. */
     private val slow: DefaultApi,
+    /** The connected machine the sessions run on, whose clients the three are; null is the server itself. */
+    private val host: String? = null,
     private val onSignInExpired: () -> Unit,
 ) : ActionServer {
     override suspend fun stop(id: String) = writing({ once.interruptSession(id) }) { it.ok }.map {}
@@ -219,7 +221,7 @@ internal constructor(
         written(
             onSignInExpired,
             { slow.mergePullRequest(id, MergePrBody(method, deleteBranch, confirmed)).map { MergeStep.Merged } },
-            { e ->
+            passedOn { e ->
                 Written.Done(
                     if (e.code == "merge_enqueued" || e.code == "merge_pending") MergeStep.InProgress
                     else MergeStep.Unclear(e.error)
@@ -280,7 +282,8 @@ internal constructor(
     override suspend fun reviewers(id: String): ReviewerList = reading {
         val response = answer { api.getPullRequestReviewers(id) }.readingCode()
         val code = if (response.isSuccessful || response.code() == 401) null else response.refusal()?.code
-        if (code != null) ReviewerList.Refused(code) else ReviewerList.Listed(read { response })
+        // Any other code is about the way to a connected machine.
+        if (code?.startsWith("review_request_") == true) ReviewerList.Refused(code) else ReviewerList.Listed(read { response })
     }
 
     override suspend fun requestReview(id: String, number: Long, reviewer: String) =
@@ -300,7 +303,8 @@ internal constructor(
         val known =
             try {
                 val refusal = ShepherdJson.decodeFromString<ReviewCodeError>(body)
-                ShepherdJson.encodeToString(Error(refusal.error ?: refusal.code, refusal.code))
+                // With an `error` it is readable as it is, and may say more about a connected machine.
+                if (refusal.error != null) body else ShepherdJson.encodeToString(Error(refusal.code, refusal.code))
             } catch (_: SerializationException) {
                 body
             }
@@ -325,9 +329,9 @@ internal constructor(
 
     override suspend fun repoConfig(repo: String) = reading { read { api.getRepoConfig(repo) } }
 
-    override suspend fun repos() = reading { read { api.listRepos() } }.repos.filter { !it.hidden }
+    override suspend fun repos() = reading { read { api.listRepos(host) } }.repos.filter { !it.hidden }
 
-    override suspend fun mythosAvailable() = reading { read { api.getSettings() } }.mythosAvailable ?: false
+    override suspend fun mythosAvailable() = reading { read { api.getSettings(host) } }.mythosAvailable ?: false
 
     private suspend fun <T> reading(request: suspend () -> T): T =
         try {
@@ -341,7 +345,7 @@ internal constructor(
         request: suspend () -> Response<T>,
         onServerError: (Refusal) -> Written<T>? = { null },
         valid: (T) -> Boolean = { true },
-    ): Written<T> = written(onSignInExpired, request, onServerError, valid)
+    ): Written<T> = written(onSignInExpired, request, passedOn(onServerError), valid)
 
     private fun <T, R : Any> Response<T>.map(value: (T?) -> R): Response<R> =
         errorBody()?.let { Response.error(it, raw()) } ?: Response.success(value(body()))

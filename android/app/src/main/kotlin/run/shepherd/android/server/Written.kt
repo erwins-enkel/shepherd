@@ -3,14 +3,25 @@ package run.shepherd.android.server
 import java.io.IOException
 import kotlinx.serialization.SerializationException
 import retrofit2.Response
+import run.shepherd.android.R
+import run.shepherd.android.herd.Words
+import run.shepherd.android.herd.words
 import run.shepherd.android.machines.MachineRefusal
 
 /** What became of a write that is sent only once. */
 sealed interface Written<out T> {
     data class Done<T>(val value: T) : Written<T>
 
-    /** Shepherd said no. [code] is null when it gave none, [reason] is what it said, [machine] what a machine lacks. */
-    data class Refused(val code: String?, val reason: String = "", val machine: MachineRefusal? = null) : Written<Nothing>
+    /**
+     * Shepherd said no. [code] is null when it gave none, [reason] is what it said, [machine] what a machine lacks,
+     * [notPassedOn] why the server didn't get it to the connected machine the session runs on.
+     */
+    data class Refused(
+        val code: String?,
+        val reason: String = "",
+        val machine: MachineRefusal? = null,
+        val notPassedOn: Words? = null,
+    ) : Written<Nothing>
 
     /** The request never left. */
     data object Offline : Written<Nothing>
@@ -50,5 +61,26 @@ internal suspend fun <T> written(
     val refusal = response.refusal() ?: return Written.Lost
     if (response.code() >= 500) return onServerError(refusal) ?: Written.Lost
     if (response.code() == 401) onSignInExpired()
-    return Written.Refused(refusal.code, refusal.error, refusal.placement)
+    return refusal.refused()
+}
+
+private fun Refusal.refused() = Written.Refused(code, error, placement, notPassedOn)
+
+private val Refusal.notPassedOn: Words?
+    get() {
+        val machine = machine.orEmpty()
+        return if (code == "remote_unsupported") words(R.string.remote_action_unsupported, machine)
+        else machineProblem?.takeIf { it != MachineProblem.Timeout }?.words(machine)
+    }
+
+/**
+ * What a failure on the way to a connected machine means for a write. Only when its server sent nothing or the
+ * machine turned it away was nothing done; anything else leaves it open. [onServerError] is for all the others.
+ */
+internal fun <T> passedOn(onServerError: (Refusal) -> Written<T>?): (Refusal) -> Written<T>? = { refusal ->
+    when {
+        refusal.code?.startsWith("machine_") != true -> onServerError(refusal)
+        refusal.notPassedOn != null -> refusal.refused()
+        else -> null
+    }
 }

@@ -20,16 +20,17 @@ data class ActionSituation(
     val git: GitState?,
     /** Running also for a blocked session that still works. A command in the background is nothing to stop. */
     val shown: SessionStatus,
-    /** The list is current, so what is decided from it holds. */
+    /** The list is current and the session can be reached, so what is decided from it holds. */
     val live: Boolean,
     val now: Long,
 ) {
     companion object {
         /** Null when the session isn't listed (any more). */
         fun of(feed: FeedState, id: String, now: Long): ActionSituation? {
-            val session = feed.herd.sessions.firstOrNull { it.id == id } ?: return null
-            val shown = HerdPartition.displayStatus(session, feed.herd.workingBlocked)
-            return ActionSituation(session, feed.herd.git[id], shown, feed.live, now)
+            val session = feed.session(id) ?: return null
+            val herd = feed.herdOf(id)
+            val shown = HerdPartition.displayStatus(session, herd.workingBlocked)
+            return ActionSituation(session, herd.git[id], shown, feed.reaches(id), now)
         }
     }
 }
@@ -40,7 +41,12 @@ data class Switch(
     val on: Boolean?,
     /** The session has no setting of its own. */
     val inherited: Boolean,
-)
+    /** The default is on another machine, which doesn't tell. So nobody can say what the switch is at, only set it. */
+    val untold: Boolean = false,
+) {
+    val settable: Boolean
+        get() = on != null || untold
+}
 
 /** Which actions the operator is offered (`ActionRules.swift`, `IOSSessionActions.swift`). */
 object ActionRules {
@@ -97,7 +103,7 @@ object ActionRules {
 
     /** Null when the session has no such switch. [repo] is null while it is unknown. */
     fun autopilot(at: ActionSituation, repo: RepoConfig?): Switch? =
-        if (automatic(at)) switch(at.session.autopilotEnabled, repo?.autopilotEnabled) else null
+        if (automatic(at)) switch(at, at.session.autopilotEnabled, repo?.autopilotEnabled) else null
 
     /** Also null where the server never merges on its own (`sessionFullAuto` in src/full-auto.ts). */
     fun autoMerge(at: ActionSituation, repo: RepoConfig?): Switch? {
@@ -107,10 +113,11 @@ object ActionRules {
                 epicBranch.matches(session.baseBranch) ||
                 (session.agentProvider == AgentProvider.codex && !session.isolated) ||
                 repo?.draftMode == true
-        return if (automatic(at) && !never) switch(session.autoMergeEnabled, repo?.autoMergeEnabled) else null
+        return if (automatic(at) && !never) switch(at, session.autoMergeEnabled, repo?.autoMergeEnabled) else null
     }
 
-    private fun switch(own: Boolean?, repo: Boolean?) = Switch(own ?: repo, inherited = own == null)
+    private fun switch(at: ActionSituation, own: Boolean?, repo: Boolean?) =
+        Switch(own ?: repo, inherited = own == null, untold = own == null && at.session.host != null)
 
     private val epicBranch = Regex("""epic/\d+(-[a-z0-9-]+)?""")
 }

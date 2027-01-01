@@ -10,10 +10,12 @@ import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
+import run.shepherd.android.R
 import run.shepherd.android.api.models.PlanQuotaStatus
 import run.shepherd.android.api.models.PlanReviewTrigger
 import run.shepherd.android.api.models.RawAnswer
 import run.shepherd.android.client.shepherdApi
+import run.shepherd.android.herd.words
 
 class PlanApiTest {
     private val server = FakeShepherd()
@@ -91,5 +93,29 @@ class PlanApiTest {
         server.on(route, 401, refusal("unauthorized"))
         assertFailsWith<ServerProblemException> { plan() }
         assertEquals(1, expired)
+    }
+
+    @Test
+    fun `a plan on a machine isn't started only if the machine surely got nothing`() {
+        fun answer(status: Int, code: String, reason: String): Written<Unit> {
+            server.on(go, status, """{"error":"x","code":"$code","reason":"$reason","machine":"MacBook"}""")
+            return go()
+        }
+        val away = answer(502, "machine_unreachable", "disconnected") as Written.Refused
+        assertEquals(words(R.string.remote_action_unreachable, "MacBook"), away.notPassedOn)
+        val denied = answer(502, "machine_unauthorized", "token_rejected") as Written.Refused
+        assertEquals(words(R.string.remote_action_unauthorized, "MacBook"), denied.notPassedOn)
+        val moved = answer(409, "remote_owner_changed", "") as Written.Refused
+        assertEquals(words(R.string.remote_plan_changed), moved.notPassedOn)
+        assertEquals(Written.Lost, answer(502, "machine_timeout", "timeout"))
+        assertEquals(Written.Lost, answer(502, "machine_unreachable", "network"))
+    }
+
+    @Test
+    fun `a machine's plan gates are asked for by its name`() {
+        val theirs = PlanApi(shepherdApi(server.url, http), shepherdApi(server.url, http), "mac") { expired++ }
+        server.on("GET /api/plan-gates", 200, "{}")
+        runBlocking { theirs.gates() }
+        assertEquals("mac", server.requests().single().second.url.queryParameter("host"))
     }
 }

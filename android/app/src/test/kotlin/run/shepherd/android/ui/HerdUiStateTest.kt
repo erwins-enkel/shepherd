@@ -217,7 +217,7 @@ class HerdUiStateTest {
     }
 
     @Test
-    fun `a mirrored session shows its machine, offers nothing and stays out of ready and clear merged`() {
+    fun `a mirrored session shows its machine, offers nothing out of reach and stays out of ready and clear merged`() {
         val far = session("far").copy(host = SessionHost("mac", "MacBook", InstancePlatform.macos))
         val machine =
             MachineHerd(
@@ -229,6 +229,8 @@ class HerdUiStateTest {
         val row = sections(ui(feed)).flatMap { it.rows }.single { it.card.id == "far" }
         assertEquals(RowOrigin(disconnectedSince = 7, live = false), row.origin)
         assertTrue(row.actions.isEmpty())
+        val reached = live.copy(machines = mapOf("mac" to machine.copy(connection = SessionConnection(SessionConnection.State.connected, 8))))
+        assertTrue(SessionAction.End in sections(ui(reached)).flatMap { it.rows }.single { it.card.id == "far" }.actions)
         assertTrue(row.card.metadata.contains(Words.Plain("MacBook · TASK-far")))
         assertEquals(listOf(SessionKey(a, "01")), ui(feed).merged)
         assertTrue(sections(ui(feed, HerdControls(lens = HerdLens.Ready))).flatMap { it.rows }.none { it.card.id == "far" })

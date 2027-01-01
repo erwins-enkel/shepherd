@@ -15,8 +15,7 @@
         "Sessions/IOSEpicPolicy.swift",
         "Sessions/IOSEpicCopy.swift"
       ],
-      "status": "partial",
-      "reason": "Epics that run on a connected machine are left out (#4839)."
+      "status": "done"
     },
     {
       "id": "epic-sheet",

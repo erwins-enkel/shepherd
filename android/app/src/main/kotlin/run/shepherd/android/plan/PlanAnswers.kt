@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import run.shepherd.android.api.models.PlanGate
 import run.shepherd.android.api.models.VisualBlockQuestionForm
+import run.shepherd.android.herd.Words
 import run.shepherd.android.prompts.QuestionForm
 import run.shepherd.android.server.PlanServer
 import run.shepherd.android.server.ServerProblemException
@@ -56,6 +57,8 @@ class PlanAnswers(
     }
 
     private val statuses = mutableStateMapOf<String, Status>()
+    private val whys = mutableStateMapOf<String, Words>()
+
     /** What a block was last sent with. */
     private class Sent(val questions: List<String>, val gate: PlanGate?)
 
@@ -65,6 +68,9 @@ class PlanAnswers(
     /** The block whose answers the operator is asked to confirm. */
     var confirming by mutableStateOf<VisualBlockQuestionForm?>(null)
         private set
+
+    /** Why the answers of a [Status.Failed] block didn't get to the session's machine, if that was it. */
+    fun why(block: VisualBlockQuestionForm): Words? = whys[block.id]
 
     fun status(block: VisualBlockQuestionForm, gate: PlanGate?): Status {
         val own = statuses[block.id]
@@ -125,6 +131,7 @@ class PlanAnswers(
         if (!canSend(block, now)) return
         val answers = form(block, now.gate).answers()
         statuses[block.id] = Status.Sending
+        whys -= block.id
         sent[block.id] = Sent(answers.map { it.questionId }, now.gate)
         lock.sending = true
         scope.launch {
@@ -138,6 +145,7 @@ class PlanAnswers(
                         }
                 is Written.Refused -> {
                     statuses[block.id] = Status.Failed
+                    result.notPassedOn?.let { whys[block.id] = it }
                     refresh()
                 }
                 Written.Offline -> statuses[block.id] = Status.Failed

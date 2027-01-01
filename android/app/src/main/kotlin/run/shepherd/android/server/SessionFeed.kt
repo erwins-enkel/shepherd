@@ -28,7 +28,6 @@ import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SpawnProgressEvent
 import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.herd.HerdData
-import run.shepherd.android.herd.Reviewer
 import run.shepherd.android.machines.MachineWords
 
 private typealias Install = (Known) -> Known
@@ -47,11 +46,7 @@ private enum class Part(
     WorkingBlocked(part({ getWorkingBlocked() }) { copy(workingBlocked = it) }),
     Blocks(part({ getBlocks() }) { copy(blocks = it) }),
     PlanGates(part({ listPlanGates() }) { copy(planGates = it) }),
-    PlanReviewRunning(
-        part({ listPlanGatesInflight() }) { all ->
-            copy(planReviewRunning = all.associate { it.id to Reviewer(it.provider, it.model, it.effort) })
-        }
-    ),
+    PlanReviewRunning(part({ listPlanGatesInflight() }) { copy(planReviewRunning = reviewers(it)) }),
     Recaps(part({ listRecaps() }) { copy(recaps = it) }),
     Queues(part({ listBuildQueues() }) { withQueues(it) }),
     ReviewComments(part({ listPendingReviewFeedback() }) { copy(reviewComments = it) }, listed = false),
@@ -68,13 +63,26 @@ private enum class Part(
     Drain(part({ listDrain() }) { all -> copy(drain = all.associateBy { it.repoPath }) }),
     CompletedEpics(part({ listCompletedEpics() }) { copy(completedEpics = it) }),
     Dispatches({ api ->
-        val response = answer { api.listRemoteDispatches() }
-        // A server without them has none, and neither has a token that may not see them.
-        val waiting = if (response.code() == 404 || response.code() == 403) emptyList() else read { response }.dispatches
+        val waiting = ofMachines { api.listRemoteDispatches() }?.dispatches.orEmpty()
         val installed: Install = { it.copy(herd = it.herd.copy(dispatches = waiting.filter(MachineWords::shown))) }
         installed
     }),
     Settings(part({ getSettings() }) { copy(setupPending = it.firstRunPending) }),
+    RemoteEpics({ api ->
+        val epics = ofMachines { api.listRemoteEpics() }?.epics.orEmpty()
+        val installed: Install = { it.withEpics(epics) }
+        installed
+    }),
+}
+
+/**
+ * Null from a server that has no such thing, and for a token that may not see it.
+ *
+ * @throws ServerProblemException or [SignInExpiredException]
+ */
+private suspend fun <T> ofMachines(request: suspend () -> Response<T>): T? {
+    val response = answer(request)
+    return if (response.code() == 404 || response.code() == 403) null else read { response }
 }
 
 /** @throws ServerProblemException or [SignInExpiredException] from the read it returns */
@@ -212,6 +220,7 @@ internal constructor(
                 when (val event = input.event) {
                     StreamEvent.Connected -> {
                         connected = true
+                        known = known.unseen()
                         Part.entries.forEach(::read)
                     }
                     is StreamEvent.Frame -> frame(event)
@@ -329,8 +338,9 @@ internal constructor(
         val install = read.outcome.getOrNull()
         known.machines[read.machine]?.let { before ->
             val unread = if (install == null) before.unread + read.part else before.unread - read.part
+            val seen = if (install == null || before.disconnected) before.seen else before.seen + read.part
             val herd = install?.let { it(before.herd) } ?: before.herd
-            known = known.copy(machines = known.machines + (read.machine to before.copy(herd = herd, unread = unread)))
+            known = known.copy(machines = known.machines + (read.machine to before.copy(herd = herd, unread = unread, seen = seen)))
             if (install != null) for (frame in read.reading.frames) known = known.afterOrSame(frame)
         }
         if (--read.reading.open == 0) {
@@ -406,6 +416,7 @@ internal constructor(
             before.copy(
                 herd = known.herd,
                 machines = known.machines,
+                remoteEpics = known.epics,
                 loaded = true,
                 live = live,
                 problem = if (live) null else before.problem,

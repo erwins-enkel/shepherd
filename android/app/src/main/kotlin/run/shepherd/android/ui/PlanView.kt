@@ -64,7 +64,7 @@ private const val BEFORE_BLOCKS = 3
 fun PlanView(connection: ServerConnection, id: String, onOpen: (String) -> Unit) {
     val feed by connection.feed.state.collectAsStateWithLifecycle()
     val now = remember(feed, id) { PlanSituation.of(feed, id) } ?: return
-    val work = remember(connection, id) { connection.plans.of(id) }
+    val work = connection.plans.of(id, now.session.host?.instanceId)
     val plan = work.plan
     val gate = now.gate
     // The agent writes the file while it works, so its status counts as well.
@@ -300,7 +300,7 @@ private fun SteerView(steer: PlanSteer, now: PlanSituation, openInBrowser: () ->
                     if (problem == SendProblem.NotSubmitted || problem == SendProblem.NotReached)
                         WideButton(stringResource(R.string.native_ios_epic_open_web), onClick = openInBrowser)
                 }
-                if (now.prompting) StatusLine(stringResource(R.string.android_plan_steer_waiting), Palette.Amber)
+                now.steerLock?.let { StatusLine(stringResource(it), Palette.Amber) }
                 WideButton(
                     stringResource(if (steer.sending) R.string.qform_submitting else R.string.plangate_menu_editor_send),
                     steer.canSend(now),

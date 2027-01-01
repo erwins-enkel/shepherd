@@ -1038,7 +1038,7 @@ components:
         answer-plan-questions, plan-delivery/confirm and plan-delivery/retry, the plan and its edits, answer-ask, answer-prompt, keyed question answers and their receipts, rename, amendments, autopilot, automerge, ready, artifact hiding, diff and its
         annotations, messages, activity, usage, worktree and scratchpad listings, downloads and
         upload, and the preview: its start, stop and where it opens, a URL on the machine's own
-        host); any other route answers 409 `remote_unsupported`, an id more than one machine
+        host, the steer log and the restart of a CI job); any other route answers 409 `remote_unsupported`, an id more than one machine
         reports 409 `remote_ambiguous`, and a machine that gives no usable answer 502
         `machine_unreachable`, `machine_timeout` or `machine_unauthorized`.
       properties:

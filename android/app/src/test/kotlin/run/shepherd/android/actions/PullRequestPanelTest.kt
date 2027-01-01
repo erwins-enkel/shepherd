@@ -99,13 +99,13 @@ class PullRequestPanelTest {
     }
 
     @Test
-    fun `nothing is sent in another state, out of date or from a connected machine`() = runTest {
+    fun `nothing is sent in another state, out of date or for a session that is gone`() = runTest {
         for ((step, run) in steps) {
             val other = bench(if (step == PrStep.Create) openPr() else none)
             val old = bench(git(step)) { pr = pr?.copy(writable = false) }
-            val mirrored = bench(git(step)) { pr = null }
+            val gone = bench(git(step)) { pr = null }
             val branchless = bench(git(step)) { pr = pr?.copy(session = session()) }
-            for (bench in listOf(other, old, mirrored, branchless)) {
+            for (bench in listOf(other, old, gone, branchless)) {
                 run(bench)
                 assertEquals(emptyList(), bench.server.calls, "$step")
                 assertNull(bench.actions.sheet)

@@ -123,8 +123,19 @@ private fun Automation(actions: SessionActions) {
 }
 
 @Composable
-private fun Toggle(@StringRes label: Int, switch: Switch, busy: Boolean, onPick: (Boolean) -> Unit) =
-    Guard(stringResource(label), switch.on, switch.inherited, enabled = !busy && switch.on != null, onPick)
+private fun Toggle(@StringRes label: Int, switch: Switch, busy: Boolean, onPick: (Boolean) -> Unit) {
+    val name = stringResource(label)
+    if (!switch.untold) return Guard(name, switch.on, switch.inherited, enabled = !busy && switch.on != null, onPick)
+    // A switch would show a position nobody knows.
+    Text(name, color = Palette.Ink)
+    Line(stringResource(R.string.native_compose_repo_default_unknown), Palette.Muted, small = true)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((on, text) in listOf(true to R.string.native_repo_on, false to R.string.native_repo_off)) {
+            val choice = stringResource(text)
+            Pick(choice, false, "$name: $choice", !busy) { onPick(on) }
+        }
+    }
+}
 
 /** The quick actions of a card after a long press. */
 @Composable

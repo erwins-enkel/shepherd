@@ -144,16 +144,24 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
 - **`SessionKey`** is a server plus a session id. Two servers may use the same id, so rows, navigation and
   saved state never hold a bare one.
 - **`FeedState.herd` has the server's own sessions only.** Those of connected machines are in
-  `FeedState.machines` (`MachineHerd`), so the rules for actions, epics and merging never see them. A screen asks
-  `herdOf(id)`.
+  `FeedState.machines` (`MachineHerd`). Whatever is about one session asks `session(id)` and `herdOf(id)`, and
+  sends only while `reaches(id)`.
+- **Missing isn't "none" for a machine.** Its details are read one by one (`MachinePart`). A plan, merge or queue
+  is decided on only if `MachineHerd.current` says that what it depends on was read since the machine was last in reach.
 - **Each session shows once** (`MergedHerd`): from its own server if that one lists it, else from the first
   server that mirrors it and reaches the machine. A server that is connected but never loaded its list hides
   nothing. Who a server is comes from `/api/instance` (`ServerIdentity`) and is saved.
 - **A missing server is named.** The list is called empty only when every connected server has loaded.
-- **Requests for a mirrored session** go through `ServerConnection.sessionsOn(host)`, which sends
-  `X-Shepherd-Expected-Host`: the server refuses if the session is on another machine. Only
-  `machine_unreachable` with the reason `disconnected` surely sent nothing; any other failed one may have arrived.
-- **Chat, questions, activity and info** work for mirrored sessions. Everything else is listed as disabled.
+- **Requests for a mirrored session** go through `ServerConnection.sessionsOn(host)`, `actionsOn(host)` and
+  `plansOn(host)`, which send `X-Shepherd-Expected-Host`: the server refuses if the session is on another machine.
+  Of the 502s only `machine_unauthorized`, and `machine_unreachable` with the reason `disconnected`, surely did
+  nothing; any other one may have arrived (`passedOn`, `Written.Lost`).
+- **Mirrored sessions** have everything the server passes on (`FORWARDED` in `src/remote-instances/forward.ts`).
+  Not among it: moving to another machine, signing off protected files, the steps owed after a merge, subagents and
+  Codex speed. A machine's repository defaults can't be read, so a switch without a setting of its own offers On and Off.
+- **Epics of machines** (`FeedState.remoteEpics`, `EpicPlaces`) can only be looked at: no server route controls them.
+  Their path is a checkout there, so never ask `EpicDirectory` or `EpicControl` about one. A child that an epic sent to
+  another machine is in that epic's group.
 - **Moving a session** (`ContinueWith`) is for the server's own sessions with a branch of their own. Only an answer that
   nothing started on the other machine keeps the sheet open. Without a clear one it closes, so the move isn't sent again.
 

@@ -90,7 +90,7 @@ class ActionLane(
     ): T? {
         when (result) {
             is Written.Done -> return result.value
-            is Written.Refused -> fail(refused(result))
+            is Written.Refused -> fail(result.notPassedOn ?: refused(result))
             Written.Offline -> fail(offline(words(R.string.native_error_offline)))
             Written.Lost -> warn(words(R.string.android_plan_unconfirmed))
         }

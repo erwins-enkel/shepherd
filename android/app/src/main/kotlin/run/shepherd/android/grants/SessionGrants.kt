@@ -44,7 +44,7 @@ data class GrantSituation(
                 herd.ghRequests?.get(id),
                 herd.repoRequests?.get(id),
                 herd.blocks[id]?.takeIf { HerdPartition.quotaKind(it) != null },
-                writable = feed.live && feed.machineOf(id)?.disconnected != true,
+                writable = feed.reaches(id),
             )
         }
     }

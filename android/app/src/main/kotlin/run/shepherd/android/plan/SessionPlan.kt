@@ -199,7 +199,7 @@ class SessionPlan(
                         "plan_changed" -> changed()
                         "busy",
                         "unconfirmed" -> refusal = result.code
-                        else -> say(words(R.string.planpanel_native_not_releasable))
+                        else -> say(result.notPassedOn ?: words(R.string.planpanel_native_not_releasable))
                     }
                 else -> {}
             }
@@ -220,7 +220,8 @@ class SessionPlan(
         act(Action.Review, { server.review(id) }, R.string.planpanel_review_failed) { result ->
             when (result) {
                 is Written.Done -> reviewed(result.value)
-                is Written.Refused -> say(words(R.string.planpanel_review_failed), brief = true)
+                is Written.Refused ->
+                    say(result.notPassedOn ?: words(R.string.planpanel_review_failed), brief = result.notPassedOn == null)
                 else -> {}
             }
         }
@@ -258,6 +259,7 @@ class SessionPlan(
                     refresh()
                 }
                 result is Written.Offline || result is Written.Lost -> {}
+                result is Written.Refused && result.notPassedOn != null -> say(result.notPassedOn)
                 status == PlanQuotaStatus.unreachable -> say(words(R.string.planpanel_quota_unreachable))
                 status == PlanQuotaStatus.notMinusStalled -> say(words(R.string.planpanel_quota_not_stalled))
                 else -> say(words(R.string.planpanel_quota_failed))

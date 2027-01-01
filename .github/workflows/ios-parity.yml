@@ -1,15 +1,16 @@
 name: iOS parity
 
-# The iOS app lags the PWA, so every PWA change is an iOS question. This workflow
-# files that question as a `parity` issue (labels: parity, ios-app, requires-macos):
+# The iOS and Android apps lag the PWA, so every PWA change is a question for each of them. This
+# workflow files it as one issue per app (iOS: parity, ios-app, requires-macos; Android:
+# parity:android, android-app, requires-android-sdk):
 #
-#   - push to main that ADDS a What's-New catalog entry → one issue per new feature.
+#   - push to main that ADDS a What's-New catalog entry → one issue per new feature and app.
 #     The catalog entry is already mandatory for every user-facing `feat`
 #     (scripts/check-feature-catalog.sh), so nobody has to declare anything extra.
-#   - weekly (Monday) → one digest issue listing last week's ui/src changes that
-#     added no catalog entry (fixes, refinements) for a single iOS review pass.
+#   - weekly (Monday) → one digest issue per app listing last week's ui/src changes that
+#     added no catalog entry (fixes, refinements) for a single review pass.
 #
-# The one-time backlog catch-up is `bun scripts/ios-parity.ts backfill`, run by hand.
+# The one-time iOS backlog catch-up is `bun scripts/ios-parity.ts backfill`, run by hand.
 # All logic lives in scripts/ios-parity.ts; issues carry markers, so re-runs and
 # manual dispatches never duplicate. Runs on `push`/`schedule` (our own main-branch
 # code), never on fork PR content.

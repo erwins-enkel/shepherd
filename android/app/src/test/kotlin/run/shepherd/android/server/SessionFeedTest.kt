@@ -54,7 +54,16 @@ class SessionFeedTest {
         for (route in maps) server.on(route, 200, "{}")
         for (route in listOf("automerge", "manual-steps/outstanding", "drain", "epics/completed")) server.on("GET /api/$route", 200, "[]")
         for (route in listOf("reviews", "plan-gates")) server.on("GET /api/$route/inflight", 200, "[]")
+        setup(pending = false)
     }
+
+    private fun setup(pending: Boolean) =
+        server.on(
+            "GET /api/settings",
+            200,
+            """{"repoRoot":"/repos","repoRootDisplay":"~/repos","firstRunPending":$pending,"defaultModel":"opus","defaultEffort":"high",
+                "defaultAgentProvider":"claude","authMode":"subscription","operatorLanguage":"en"}""",
+        )
 
     @AfterTest
     fun stop() {
@@ -333,6 +342,24 @@ class SessionFeedTest {
         val after = await("done") { !it.refreshing }
         assertEquals(PrState.`open`, after.herd.git["s1"]?.state)
         assertTrue(after.live && !after.incomplete)
+    }
+
+    @Test
+    fun `a server that isn't set up says so until it is`() {
+        setup(pending = true)
+        val (_, first) = live()
+        assertTrue(first.herd.setupPending)
+        setup(pending = false)
+        feed.refresh()
+        assertFalse(await("set up") { !it.herd.setupPending }.incomplete)
+    }
+
+    @Test
+    fun `not knowing whether the server is set up is a gap`() {
+        server.on("GET /api/settings", 500)
+        val (_, first) = live()
+        assertTrue(first.incomplete)
+        assertFalse(first.herd.setupPending)
     }
 
     @Test

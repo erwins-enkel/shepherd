@@ -17,20 +17,28 @@ import run.shepherd.android.api.models.Recap
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.herd.HerdLens
 import run.shepherd.android.herd.HerdPartition
+import run.shepherd.android.herd.SessionOrigin
 import run.shepherd.android.plan.PlanBlock
 import run.shepherd.android.queues.DoneRules
 import run.shepherd.android.queues.ServerQueues
 import run.shepherd.android.server.ServerConnection
 
 /** The finished sessions, the last one first (`DonePanel.swift`). */
-fun LazyListScope.doneView(queues: ServerQueues, repo: String?, paths: Set<String>, now: Long, onOpen: (String) -> Unit) {
-    val sessions = DoneRules.sorted(queues.finished.value).filter { paths.isEmpty() || it.repoPath in paths }
+fun LazyListScope.doneView(
+    queues: ServerQueues,
+    repo: String?,
+    paths: Set<String>,
+    origin: SessionOrigin?,
+    now: Long,
+    onOpen: (String) -> Unit,
+) {
+    val sessions = DoneRules.finished(queues.finished.value, paths, origin)
     item("done outcome") { LaneOutcome(queues.restoring) }
     rows(
         "done",
         queues.finished,
         sessions.isEmpty(),
-        { repo?.let { stringResource(R.string.herd_repo_filter_empty, it) } ?: stringResource(R.string.herd_done_empty) },
+        { origin?.let { text(SessionOrigin.emptyText(it, narrowed = repo != null)) } ?: repo?.let { stringResource(R.string.herd_repo_filter_empty, it) } ?: stringResource(R.string.herd_done_empty) },
     ) {
         problem("recaps", queues.recaps)
         items(sessions, key = { "done ${it.id}" }) { Finished(it, queues.recaps.value[it.id], now) { onOpen(it.id) } }

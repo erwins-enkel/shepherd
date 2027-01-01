@@ -44,6 +44,26 @@ enum class HerdStage {
             Merging -> R.string.herd_merging_group
             Merged -> R.string.herd_merged_group
         }
+
+    /** What the group is about. As on the web two have no text. */
+    val help: Int?
+        get() =
+            when (this) {
+                Active -> R.string.herd_help_active
+                CiRunning -> R.string.herd_help_ci_running
+                CiFailed -> R.string.herd_help_ci_failed
+                ReviewerRunning -> R.string.herd_help_reviewing
+                ReworkRunning -> R.string.herd_help_rework
+                WaitingOnReviewer -> R.string.herd_help_waiting_reviewer
+                WaitingOnMerger -> R.string.herd_help_waiting_merger
+                DraftAwaitingSignoff -> R.string.herd_help_draft_signoff
+                AwaitingMerge -> R.string.herd_help_your_turn
+                Ready -> R.string.herd_help_ready
+                Merging -> R.string.herd_help_merging
+                Merged -> R.string.herd_help_merged
+                NeedsRework,
+                BranchProtectionBlocked -> null
+            }
 }
 
 /** One repository to filter by: checkouts in several places that share a name are one. */
@@ -51,9 +71,12 @@ data class RepoChip(val name: String, val paths: Set<String>, val count: Int)
 
 data class HerdGroup(val stage: HerdStage, val sessions: List<Session>)
 
-/** What a repository heading counts, in its order (`IOSHerdStatus.swift`). */
-enum class HerdStatus {
-    Running, Idle, Blocked, Merge;
+/** What the header and the repository headings count, in their order (`IOSHerdStatus.swift`). */
+enum class HerdStatus(val label: Int) {
+    Running(R.string.topbar_working_label),
+    Idle(R.string.topbar_idle_label),
+    Blocked(R.string.topbar_blocked_label),
+    Merge(R.string.topbar_merge_label);
 
     companion object {
         /** From the status shown, not the raw one. Null when it counts as none of these. */

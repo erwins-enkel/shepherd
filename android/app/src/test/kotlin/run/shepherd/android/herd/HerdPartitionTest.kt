@@ -31,6 +31,13 @@ class HerdPartitionTest {
     }
 
     @Test
+    fun `a group is explained as on the web, and two are not`() {
+        assertEquals(R.string.herd_help_reviewing, HerdStage.ReviewerRunning.help)
+        assertEquals(R.string.herd_help_your_turn, HerdStage.AwaitingMerge.help)
+        assertEquals(setOf(HerdStage.NeedsRework, HerdStage.BranchProtectionBlocked), HerdStage.entries.filter { it.help == null }.toSet())
+    }
+
+    @Test
     fun `a command in the background repaints only resting sessions`() {
         val busy = mapOf("a" to true)
         fun shown(status: SessionStatus) = HerdPartition.displayStatus(session("a", status), emptyMap(), busy)

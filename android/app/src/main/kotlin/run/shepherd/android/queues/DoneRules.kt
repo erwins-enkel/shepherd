@@ -7,6 +7,7 @@ import run.shepherd.android.api.models.RecapState
 import run.shepherd.android.api.models.RecapVerdict
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionArchiveReason
+import run.shepherd.android.herd.SessionOrigin
 
 /** The finished sessions and what became of them (`DonePanelState.swift`). */
 object DoneRules {
@@ -29,6 +30,10 @@ object DoneRules {
     /** The server decides how far back the list goes. */
     fun sorted(sessions: List<Session>): List<Session> =
         sessions.sortedWith(compareByDescending(::finishedAt).thenBy { it.id })
+
+    /** Those of the repositories at [paths] and of [origin]; none means all. */
+    fun finished(sessions: List<Session>, paths: Set<String>, origin: SessionOrigin?): List<Session> =
+        sorted(sessions).filter { (paths.isEmpty() || it.repoPath in paths) && (origin == null || SessionOrigin.of(it) == origin) }
 
     fun verdict(recap: Recap?): RecapVerdict? = recap?.takeIf { it.state == RecapState.ready }?.verdict
 

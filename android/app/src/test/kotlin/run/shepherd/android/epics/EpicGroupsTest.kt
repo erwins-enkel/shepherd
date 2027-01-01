@@ -142,7 +142,9 @@ class EpicGroupsTest {
         val repo = assertIs<HerdSection.Repo>(sections(HerdData(listOf(member("s-189", 189), other)), controls = byRepo).last())
         assertEquals(listOf("other"), repo.ids())
         assertEquals(2, repo.counts.values.sum())
-        assertEquals(1, sections(HerdData(listOf(member("s-189", 189))), controls = byRepo).size, "one without rows of its own is left out")
+        assertEquals(1, repo.above)
+        val alone = assertIs<HerdSection.Repo>(sections(HerdData(listOf(member("s-189", 189))), controls = byRepo).last())
+        assertEquals(1 to emptyList<String>(), alone.above to alone.ids(), "one without rows of its own says where they are")
     }
 
     @Test

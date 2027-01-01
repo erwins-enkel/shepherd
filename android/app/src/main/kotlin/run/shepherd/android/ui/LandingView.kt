@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -25,12 +28,14 @@ import androidx.compose.ui.unit.dp
 import run.shepherd.android.R
 import run.shepherd.android.api.models.CompletedEpic
 import run.shepherd.android.epics.CompletedEpics
+import run.shepherd.android.epics.EpicHelp
 import run.shepherd.android.epics.EpicOutcome
 import run.shepherd.android.epics.LandingCard
 import run.shepherd.android.epics.LandingTurn
 import run.shepherd.android.epics.issueUrl
 import run.shepherd.android.epics.key
 import run.shepherd.android.herd.HerdPartition
+import run.shepherd.android.machines.Explanation
 import run.shepherd.android.server.FeedState
 import run.shepherd.android.server.LandingAction
 
@@ -44,6 +49,9 @@ class LandingRows(
     /** The operator's choice; null opens the band while something waits. */
     val unfolded: Boolean?,
     val onUnfold: (Boolean) -> Unit,
+    val succeededFolded: Boolean,
+    val onFoldSucceeded: (Boolean) -> Unit,
+    val onExplain: (Explanation) -> Unit,
     val onOpenSession: (String) -> Unit,
 )
 
@@ -66,8 +74,9 @@ fun LazyListScope.landingBand(rows: LandingRows, server: String?) {
                 stringResource(R.string.integrated_epics_band_summary),
                 unfolded,
                 if (waiting > 0) text(LandingCard.waitingText(waiting)) else null,
+                { rows.onUnfold(!unfolded) },
             ) {
-                rows.onUnfold(!unfolded)
+                rows.onExplain(EpicHelp.landing)
             }
         }
         if (unfolded)
@@ -75,11 +84,17 @@ fun LazyListScope.landingBand(rows: LandingRows, server: String?) {
     }
     if (succeeded.isEmpty()) return
     item("succeeded") {
-        Column {
-            Title(named(server, stringResource(R.string.succeeded_epics_band_title, succeeded.size.toString())))
-            Line(stringResource(R.string.succeeded_epics_band_summary), Palette.Muted, small = true)
+        BandTitle(
+            named(server, stringResource(R.string.succeeded_epics_band_title, succeeded.size.toString())),
+            stringResource(R.string.succeeded_epics_band_summary),
+            !rows.succeededFolded,
+            waiting = null,
+            { rows.onFoldSucceeded(!rows.succeededFolded) },
+        ) {
+            rows.onExplain(EpicHelp.succeeded)
         }
     }
+    if (rows.succeededFolded) return
     items(EpicOutcome.sorted(succeeded), key = { "succeeded ${it.repoPath}#${it.parentIssueNumber}" }) {
         OutcomeRow(it, rows.epics, rows.feed.live, rows.now)
     }
@@ -88,7 +103,14 @@ fun LazyListScope.landingBand(rows: LandingRows, server: String?) {
 private fun named(server: String?, title: String) = listOfNotNull(server, title).joinToString(" · ")
 
 @Composable
-private fun BandTitle(title: String, summary: String, unfolded: Boolean, waiting: String?, onToggle: () -> Unit) {
+private fun BandTitle(
+    title: String,
+    summary: String,
+    unfolded: Boolean,
+    waiting: String?,
+    onToggle: () -> Unit,
+    onExplain: () -> Unit,
+) = Column {
     val state = stringResource(if (unfolded) R.string.native_ios_group_expanded else R.string.native_ios_group_collapsed)
     Column(
         Modifier.fillMaxWidth()
@@ -105,6 +127,11 @@ private fun BandTitle(title: String, summary: String, unfolded: Boolean, waiting
             waiting?.let { Label(it, Palette.Amber) }
         }
         if (unfolded) Line(summary, Palette.Muted, small = true)
+    }
+    if (unfolded) {
+        // Both bands have one.
+        val about = "${stringResource(R.string.integrated_epics_how)}: $title"
+        TextButton(onExplain) { Text(stringResource(R.string.integrated_epics_how), Modifier.semantics { contentDescription = about }) }
     }
 }
 

@@ -23,6 +23,7 @@ import run.shepherd.android.herd.HerdStatus
 import run.shepherd.android.herd.HerdSource
 import run.shepherd.android.herd.NOW
 import run.shepherd.android.herd.SessionKey
+import run.shepherd.android.herd.SessionOrigin
 import run.shepherd.android.herd.git
 import run.shepherd.android.herd.Words
 import run.shepherd.android.herd.session
@@ -233,6 +234,138 @@ class HerdUiStateTest {
         assertTrue(sections(ui(feed, HerdControls(lens = HerdLens.Ready))).flatMap { it.rows }.none { it.card.id == "far" })
     }
 
+    private val child = session("child", SessionStatus.done).copy(epicParent = 7, issueNumber = 8, auto = true)
+    private val other = session("other").copy(epicParent = 7, issueNumber = 9)
+    private val far = session("far").copy(host = SessionHost("mac", "MacBook", InstancePlatform.macos))
+
+    /** Two to merge here and one on a machine, next to those that aren't. */
+    private val busy =
+        FeedState(
+            HerdData(
+                listOf(session("idle"), session("green"), session("busy", SessionStatus.running), child, other),
+                git = mapOf("green" to git(), "child" to git()),
+            ),
+            machines =
+                mapOf(
+                    "mac" to
+                        MachineHerd(
+                            far.host!!,
+                            SessionConnection(SessionConnection.State.connected, 1),
+                            HerdData(listOf(far, far.copy(id = "far busy", status = SessionStatus.running)), git = mapOf("far" to git())),
+                        )
+                ),
+            loaded = true,
+            live = true,
+        )
+
+    private val everything = HerdTallies(7, mapOf(HerdStatus.Running to 2, HerdStatus.Idle to 2, HerdStatus.Merge to 3))
+
+    @Test
+    fun `a status filter narrows groups, epics and mirrored rows but not what is counted`() {
+        val merge = ui(busy, HerdControls(status = HerdStatus.Merge))
+        val shown = sections(merge)
+        assertEquals(listOf("child"), shown.filterIsInstance<HerdSection.Epic>().flatMap { it.ids() })
+        assertEquals(setOf("green", "far"), shown.filterIsInstance<HerdSection.Stage>().flatMap { it.ids() }.toSet())
+        assertEquals(everything, merge.tallies)
+        assertEquals(ui(busy).origins, merge.origins)
+        val drained = ui(busy, HerdControls(status = HerdStatus.Merge, origin = SessionOrigin.Drain))
+        assertEquals(listOf("child"), sections(drained).flatMap { it.ids() })
+        assertEquals(everything, drained.tallies)
+        assertIs<HerdContent.Empty>(ui(busy, HerdControls(status = HerdStatus.Blocked)).content)
+    }
+
+    @Test
+    fun `the tallies are the same in every view and follow the repository`() {
+        for (lens in HerdLens.entries) assertEquals(everything, ui(busy, HerdControls(lens = lens)).tallies, lens.name)
+        assertEquals(HerdTallies(1, mapOf(HerdStatus.Idle to 1)), ui(controls = HerdControls(repo = "b")).tallies)
+        val ended = busy.copy(herd = busy.herd.copy(sessions = busy.herd.sessions + session("old", SessionStatus.archived)))
+        assertEquals(everything, ui(ended).tallies)
+        // Nobody has said yet that there are none.
+        assertNull(ui(FeedState()).tallies)
+        assertEquals(4, both(live, FeedState()).tallies?.total)
+        assertEquals(HerdTallies(0, emptyMap()), ui(live.copy(herd = HerdData())).tallies)
+    }
+
+    @Test
+    fun `an origin filter narrows every server`() {
+        val scheduled = session("nightly").copy(scheduleId = "sch-1", auto = true)
+        val first = FeedState(HerdData(listOf(scheduled, session("mine"), session("drained").copy(auto = true))), loaded = true, live = true)
+        val laptop = FeedState(HerdData(listOf(session("its").copy(auto = true))), loaded = true, live = true)
+        val counts = mapOf(SessionOrigin.Scheduled to 1, SessionOrigin.Drain to 2, SessionOrigin.Manual to 1)
+        fun ids(origin: SessionOrigin?) =
+            both(first, laptop, HerdControls(origin = origin)).also { assertEquals(counts, it.origins) }.let { state ->
+                sections(state).flatMap { it.ids() }.toSet()
+            }
+        assertEquals(setOf("nightly", "mine", "drained", "its"), ids(null))
+        assertEquals(setOf("nightly"), ids(SessionOrigin.Scheduled))
+        assertEquals(setOf("drained", "its"), ids(SessionOrigin.Drain))
+        assertEquals(setOf("mine"), ids(SessionOrigin.Manual))
+    }
+
+    @Test
+    fun `what a filter left empty names the filter`() {
+        val blocked = words(R.string.topbar_blocked_label)
+        val status = HerdControls(status = HerdStatus.Blocked)
+        assertEquals(words(R.string.herd_status_filter_empty, blocked), empty(ui(busy, status)))
+        assertEquals(words(R.string.herd_status_repo_filter_empty, blocked, "a"), empty(ui(busy, status.copy(repo = "a"))))
+        val origin = HerdControls(origin = SessionOrigin.Scheduled)
+        assertEquals(SessionOrigin.emptyText(SessionOrigin.Scheduled, false), empty(ui(busy, origin)))
+        for (narrowed in listOf(origin.copy(repo = "a"), origin.copy(lens = HerdLens.Ready), origin.copy(status = HerdStatus.Blocked)))
+            assertEquals(SessionOrigin.emptyText(SessionOrigin.Scheduled, true), empty(ui(busy, narrowed)))
+    }
+
+    @Test
+    fun `a filter leaves out what no session stands for`() {
+        val waits = live.copy(herd = herd.copy(dispatches = listOf(dispatch())))
+        assertEquals(setOf(a), ui(waits).waiting.keys)
+        for (picked in listOf(HerdControls(status = HerdStatus.Idle), HerdControls(origin = SessionOrigin.Manual)))
+            assertEquals(emptyMap(), ui(waits, picked).waiting)
+    }
+
+    @Test
+    fun `a repository says how many are with their epic, and stays when all are`() {
+        val byRepo = HerdControls(HerdLayout(byRepo = true))
+        val repo = sections(ui(busy, byRepo)).filterIsInstance<HerdSection.Repo>().single()
+        assertEquals(2, repo.above)
+        assertEquals(everything.counts, repo.counts)
+        assertEquals(setOf("idle", "green", "busy", "far", "far busy"), repo.ids().toSet())
+        val only = busy.copy(herd = HerdData(listOf(child)), machines = emptyMap())
+        val above = sections(ui(only, byRepo)).filterIsInstance<HerdSection.Repo>().single()
+        assertEquals(1 to emptyList<String>(), above.above to above.ids())
+        val merge = sections(ui(busy, byRepo.copy(status = HerdStatus.Merge))).filterIsInstance<HerdSection.Repo>().single()
+        assertEquals(1 to mapOf(HerdStatus.Merge to 3), merge.above to merge.counts)
+    }
+
+    @Test
+    fun `a number in the header shows what it counts, and hides the rest until it is tapped again`() {
+        for (lens in HerdLens.entries) {
+            val picked = HerdControls(lens = lens).tallied(HerdStatus.Blocked)
+            assertEquals(HerdLens.All to HerdStatus.Blocked, picked.lens to picked.status, lens.name)
+            assertNull(picked.tallied(HerdStatus.Blocked).status)
+            assertEquals(HerdStatus.Idle, picked.tallied(HerdStatus.Idle).status)
+        }
+        // There the filter isn't at work, so a tap can't be meant to end it.
+        val elsewhere = HerdControls(lens = HerdLens.Next, status = HerdStatus.Blocked).tallied(HerdStatus.Blocked)
+        assertEquals(HerdLens.All to HerdStatus.Blocked, elsewhere.lens to elsewhere.status)
+    }
+
+    @Test
+    fun `a number in a heading and an origin filter the view that is open`() {
+        val ready = HerdControls(lens = HerdLens.Ready)
+        assertEquals(ready.copy(status = HerdStatus.Merge), ready.counted(HerdStatus.Merge))
+        assertEquals(ready, ready.counted(HerdStatus.Merge).counted(HerdStatus.Merge))
+        assertEquals(ready.copy(origin = SessionOrigin.Drain), ready.from(SessionOrigin.Drain))
+        assertEquals(ready, ready.from(SessionOrigin.Drain).from(SessionOrigin.Drain))
+        assertEquals(ready, ready.from(SessionOrigin.Drain).from(null))
+    }
+
+    @Test
+    fun `a server that isn't set up says so while it answers`() {
+        val fresh = FeedState(HerdData(setupPending = true), loaded = true, live = true)
+        assertEquals(listOf(false, true), both(live, fresh).servers.map { it.setupPending })
+        assertEquals(listOf(false), ui(fresh.copy(live = false)).servers.map { it.setupPending })
+    }
+
     @Test
     fun `waiting tasks show among all sessions, each at its server`() {
         val waits = herd.copy(dispatches = listOf(dispatch()))
@@ -281,6 +414,6 @@ class HerdUiStateTest {
         // Ready would leave the running one out and call the repository empty.
         val busy = live.copy(herd = HerdData(listOf(session("s", SessionStatus.running, "/repos/busy"))))
         for (lens in HerdLens.entries)
-            assertEquals(listOf("s"), sections(ui(busy, HerdControls(lens = lens).showing("busy"))).flatMap { it.ids() }, lens.name)
+            assertEquals(listOf("s"), sections(ui(busy, HerdControls(lens = lens, status = HerdStatus.Idle, origin = SessionOrigin.Drain).showing("busy"))).flatMap { it.ids() }, lens.name)
     }
 }

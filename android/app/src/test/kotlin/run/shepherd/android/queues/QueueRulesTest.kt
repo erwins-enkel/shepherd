@@ -17,6 +17,7 @@ import run.shepherd.android.api.models.RecapVerdict
 import run.shepherd.android.api.models.UpNextFilterStats
 import run.shepherd.android.api.models.UpNextFilterStatsHiddenBy
 import run.shepherd.android.api.models.UpNextFilterStatsOptionCounts
+import run.shepherd.android.herd.SessionOrigin
 import run.shepherd.android.herd.session
 import run.shepherd.android.herd.words
 
@@ -110,6 +111,15 @@ class QueueRulesTest {
     fun `the last one finished comes first`() {
         val rows = listOf(session("old").copy(archivedAt = 1), session("b").copy(archivedAt = 99), session("a").copy(archivedAt = 99))
         assertEquals(listOf("a", "b", "old"), DoneRules.sorted(rows).map { it.id })
+    }
+
+    @Test
+    fun `the finished ones follow the repository and the origin`() {
+        val night = session("night", repo = "/repos/b").copy(scheduleId = "sch-1", archivedAt = 1)
+        val rows = listOf(night, session("mine").copy(archivedAt = 2), session("drained").copy(auto = true, archivedAt = 3))
+        assertEquals(listOf("drained", "mine", "night"), DoneRules.finished(rows, emptySet(), null).map { it.id })
+        assertEquals(listOf("night"), DoneRules.finished(rows, emptySet(), SessionOrigin.Scheduled).map { it.id })
+        assertEquals(emptyList(), DoneRules.finished(rows, setOf("/repos/a"), SessionOrigin.Scheduled))
     }
 
     @Test

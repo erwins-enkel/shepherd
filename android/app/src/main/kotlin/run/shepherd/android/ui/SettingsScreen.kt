@@ -17,12 +17,20 @@ import run.shepherd.android.server.ServersState
 
 /** The servers and the app itself. [onAdd] opens the form, for the address of a known server if there is one. */
 @Composable
-fun SettingsScreen(known: ServersState, model: SettingsViewModel, notices: @Composable () -> Unit, onBack: () -> Unit, onAdd: (String?) -> Unit) =
+fun SettingsScreen(
+    known: ServersState,
+    model: SettingsViewModel,
+    notices: @Composable () -> Unit,
+    onBack: () -> Unit,
+    onRepos: () -> Unit,
+    onAdd: (String?) -> Unit,
+) =
     Page(stringResource(R.string.settings_title)) {
         TextButton(onBack) { Text(stringResource(R.string.settings_back_aria)) }
         notices()
         ServersView(known, model, onAdd)
         WideButton(stringResource(R.string.native_toolbar_add_server)) { onAdd(null) }
+        WideButton(stringResource(R.string.reposettings_menu_open), onClick = onRepos)
         appVersion()?.let { Detail(stringResource(R.string.android_app_version), it) }
     }
 

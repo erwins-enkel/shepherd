@@ -10855,5 +10855,10 @@
   "android_remote_actions_body": "Für Sessions auf anderen Rechnern kann diese App das noch nicht. Öffne dafür Shepherd auf {machine}.",
   "android_remote_sending_off": "Du kannst wieder senden, sobald {machine} verbunden ist.",
   "android_server_never_revoked": "{server} ist von diesem Telefon entfernt. Die gespeicherte Anmeldung war nicht lesbar, daher wurde das Token nicht widerrufen. Es kann gültig bleiben, bis du es in der Web-Oberfläche unter Einstellungen → Zugriff widerrufst.",
-  "android_server_old_not_revoked": "Du bist wieder bei {server} angemeldet, aber der Server hat den Widerruf des vorherigen Tokens nicht bestätigt. Dieses Token kann gültig bleiben, bis du es in der Web-Oberfläche unter Einstellungen → Zugriff widerrufst. {reason}"
+  "android_server_old_not_revoked": "Du bist wieder bei {server} angemeldet, aber der Server hat den Widerruf des vorherigen Tokens nicht bestätigt. Dieses Token kann gültig bleiben, bis du es in der Web-Oberfläche unter Einstellungen → Zugriff widerrufst. {reason}",
+  "android_repo_save_refused": "Nichts wurde geändert: {reason}",
+  "android_repo_save_partly": "Das Speichern ist unterwegs fehlgeschlagen: {reason}. Ein Pull Request kann noch auftauchen.",
+  "android_repo_save_unconfirmed": "Der Server hat die Änderung nicht bestätigt. Sie kann gespeichert sein, und ein Pull Request kann noch auftauchen.",
+  "android_repo_stale": "Diese Werte können veraltet sein. Sie lassen sich erst ändern, wenn sie neu gelesen wurden.",
+  "android_repo_secret_unconfirmed": "Der Server hat die Änderung an {name} nicht bestätigt. Prüfe die Zeit in der Liste."
 }

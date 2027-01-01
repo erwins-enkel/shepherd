@@ -14062,6 +14062,7 @@ components:
         rules:
           $ref: "#/components/schemas/RepoRulesPatch"
         leitrechner:
+          x-shepherd-kotlin-free-form: true
           type: string
           nullable: true
     RepoConfigNotification:

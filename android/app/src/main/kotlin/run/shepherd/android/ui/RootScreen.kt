@@ -126,12 +126,15 @@ private fun Connected(
     var recap by rememberSaveable { mutableStateOf<SessionKey?>(null) }
     // A session or a new task opened from it covers it.
     var epic by rememberSaveable { mutableStateOf<ServerEpic?>(null) }
+    // The open screen of the repository settings last. They cover everything else.
+    var places by rememberSaveable { mutableStateOf(listOf<RepoPlace>()) }
     val connected = known.connections.map { it.profile.id }
     LaunchedEffect(connected) {
         sessions = sessions.filter { it.server in connected }
         recap = recap?.takeIf { it.server in connected }
         epic = epic?.takeIf { it.server in connected }
         newTaskOn = newTaskOn?.takeIf { it in connected }
+        places = places.filter { it.server == null || it.server in connected }
     }
     // Keeps where a screen was scrolled to while another one covers it.
     val screens = rememberSaveableStateHolder()
@@ -147,6 +150,7 @@ private fun Connected(
                 },
             ) ?: return@LaunchedEffect
         inSettings = false
+        places = emptyList()
         newTaskOn = null
         recap = null
         epic = null
@@ -157,10 +161,19 @@ private fun Connected(
     val task = newTaskOn?.let(known::connection)
     val epicServer = epic?.let { known.connection(it.server) }
     val recapServer = recap?.let { known.connection(it.server) }
+    val place = places.lastOrNull { it.server == null || it.server in connected }
     when {
+        place != null -> {
+            val back = {
+                places = places.dropLast(1)
+                screens.removeState(place)
+            }
+            BackHandler(onBack = back)
+            screens.SaveableStateProvider(place) { RepoPlaceScreen(known, place, back) { places = places.takeWhile { at -> at != it } + it } }
+        }
         inSettings -> {
             BackHandler { inSettings = false }
-            SettingsScreen(known, settings, notices, { inSettings = false }, onAdd)
+            SettingsScreen(known, settings, notices, { inSettings = false }, { places = listOf(RepoPlace.Directory) }, onAdd)
         }
         session != null -> {
             val back = {
@@ -216,7 +229,19 @@ private fun Connected(
                     onEpic = { epic = it },
                     onNew = { newTaskOn = it ?: herd.taskServer(known.connections) },
                     onSettings = { inSettings = true },
+                    onRepo = { places = listOf(it) },
                 )
             }
+    }
+}
+
+@Composable
+private fun RepoPlaceScreen(known: ServersState, place: RepoPlace, onBack: () -> Unit, onOpen: (RepoPlace) -> Unit) {
+    val connection = place.server?.let(known::connection)
+    when (place) {
+        RepoPlace.Directory -> RepoDirectoryScreen(known.connections, onBack, onOpen)
+        is RepoPlace.Settings -> connection?.let { RepoSettingsScreen(it, place.path, onBack, onOpen) }
+        is RepoPlace.Rules -> connection?.let { RepoRulesScreen(it, place.slug, onBack) }
+        is RepoPlace.Local -> connection?.let { LocalRepoScreen(it, place.path, onBack) }
     }
 }

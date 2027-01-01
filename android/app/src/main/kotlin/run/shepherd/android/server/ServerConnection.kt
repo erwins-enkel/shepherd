@@ -33,6 +33,7 @@ import run.shepherd.android.push.PushPhone
 import run.shepherd.android.push.PushRegistration
 import run.shepherd.android.push.PushStore
 import run.shepherd.android.queues.ServerQueues
+import run.shepherd.android.repo.ServerRepos
 import run.shepherd.android.steers.ServerSteers
 import run.shepherd.android.task.DraftStore
 import run.shepherd.android.task.NewTask
@@ -161,6 +162,9 @@ class ServerConnection(
 
     /** Used from the main thread only. */
     val plans by lazy { ServerPlans(PlanApi(api, once) { signInExpired() }, sessions, feed, mainScope) }
+
+    /** Used from the main thread only. */
+    val repos by lazy { ServerRepos(RepoApi(api, once) { signInExpired() }, mainScope, System::currentTimeMillis) }
 
     private val actionApi = ActionApi(api, once, slow) { signInExpired() }
 

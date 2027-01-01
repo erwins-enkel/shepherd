@@ -1005,8 +1005,14 @@ components:
         What the session was launched with, recorded when it was created; null on sessions older
         than the record. Only `placement` is described for clients; the other members are this
         server's own launch record and may change.
-      # Read by the Android app: the relaunch form starts from the sandbox chosen for this task.
+      # Read by the Android app: the relaunch form starts from the sandbox chosen for this task, and
+      # the session card links the issue.
       x-shepherd-kotlin-properties:
+        issue:
+          type: object
+          description: The issue the task was started from; null without one.
+          properties:
+            url: { type: string }
         submittedChoices:
           type: object
           properties:

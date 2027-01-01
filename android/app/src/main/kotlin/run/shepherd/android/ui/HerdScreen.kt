@@ -105,6 +105,7 @@ fun HerdScreen(
     onEpic: (ServerEpic) -> Unit,
     onNew: (UUID?) -> Unit,
     onSettings: () -> Unit,
+    onRepo: (RepoPlace) -> Unit,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     var pickingRepo by rememberSaveable { mutableStateOf(false) }
@@ -266,6 +267,11 @@ fun HerdScreen(
                                 if (action == SessionAction.End) ending = at
                                 actions.choose(action)
                             },
+                            // A mirrored session's path is on another machine.
+                            onRepo =
+                                feeds.getValue(connection).herd.sessions
+                                    .firstOrNull { it.id == at.session }
+                                    ?.let { session -> { onRepo(RepoPlace.Settings(at.server, session.repoPath)) } },
                             onOpen = { onOpen(at) },
                         )
                     }
@@ -277,6 +283,11 @@ fun HerdScreen(
         RepoFilterSheet(
             repos,
             repo?.name,
+            connections,
+            onSettings = {
+                pickingRepo = false
+                onRepo(it)
+            },
             onPick = {
                 model.pick(it)
                 pickingRepo = false
@@ -419,9 +430,11 @@ private fun SessionRow(
     onSwiped: (Boolean) -> Unit,
     onRefresh: () -> Unit,
     onAction: (SessionAction) -> Unit,
+    onRepo: (() -> Unit)?,
     onOpen: () -> Unit,
 ) {
     var menu by rememberSaveable { mutableStateOf(false) }
+    val offers = row.actions.isNotEmpty() || onRepo != null
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SwipeRow(swiped, onSwiped, enabled = row.actions.isNotEmpty(), actions = { SwipeActions(row, onAction) }) {
             SessionCardView(
@@ -430,10 +443,11 @@ private fun SessionRow(
                 Modifier.alpha(if (dimmed) 0.8f else 1f),
                 onRefresh,
                 onAction,
-                onLongPress = { menu = row.actions.isNotEmpty() },
+                onLongPress = { menu = offers },
+                onRepo,
                 onOpen = { if (swiped) onSwiped(false) else onOpen() },
             )
-            QuickMenu(row, menu && row.actions.isNotEmpty(), { menu = false }, onAction)
+            QuickMenu(row, menu && offers, { menu = false }, onRepo, onAction)
         }
         ActionOutcome(actions, Modifier.padding(horizontal = 4.dp))
     }

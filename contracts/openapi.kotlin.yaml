@@ -13981,8 +13981,7 @@ components:
         rules:
           $ref: "#/components/schemas/RepoRulesPatch"
         leitrechner:
-          type: string
-          nullable: true
+          description: "Kotlin-only: free-form, an explicit null means something else than a missing value."
     RepoConfigNotification:
       type: object
       required:

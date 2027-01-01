@@ -31,21 +31,24 @@ import androidx.compose.ui.unit.dp
 import run.shepherd.android.R
 import run.shepherd.android.server.ServerProblem
 
-/** A scrolling page under its title. */
+/** A scrolling page under its title. [bar] stays in view below it. */
 @Composable
-fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
+fun Page(title: String, bar: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp).widthIn(max = 560.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(
-                title,
-                Modifier.semantics { heading() },
-                color = Palette.Bright,
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            content()
+        Column(Modifier.safeDrawingPadding()) {
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp).widthIn(max = 560.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(
+                    title,
+                    Modifier.semantics { heading() },
+                    color = Palette.Bright,
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                content()
+            }
+            bar()
         }
     }
 }

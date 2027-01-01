@@ -58,6 +58,8 @@ fun SessionCardView(
     onRefresh: () -> Unit,
     onAction: (SessionAction) -> Unit,
     onLongPress: () -> Unit,
+    /** Opens the settings of its repository; null when that is on another machine. */
+    onRepo: (() -> Unit)?,
     onOpen: () -> Unit,
 ) {
     val card = row.card
@@ -79,6 +81,14 @@ fun SessionCardView(
                     true
                 }
             } +
+            listOfNotNull(
+                onRepo?.let {
+                    CustomAccessibilityAction(stringResource(R.string.reposettings_menu_open)) {
+                        it()
+                        true
+                    }
+                }
+            ) +
             CustomAccessibilityAction(stringResource(R.string.native_detail_refresh)) {
                 onRefresh()
                 true

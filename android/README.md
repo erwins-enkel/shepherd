@@ -324,6 +324,22 @@ read keeps what was there and says so.
 - **Held tasks, finished sessions and owed steps are never changed here first:** after each action the list is
   read again. A step ticked here is ticked in the web app too, because both show the server's record.
 
+## Repository settings
+
+`ServerRepos` holds what one server's repositories are set to. `RepoSettings` is one checkout, `RepoProject`
+one project on all its machines, `RepoRoles` and `RepoSecrets` save on their own. They open from Settings,
+the repository filter and a session's long-press menu.
+
+- **A value is what the server last answered**, never what was tapped. Nothing read means no value on the
+  screen. A failed second read keeps the values, marks them as out of date and closes them.
+- **A save ends in one of four ways** (`RepoSave`): done, refused, offline, unclear. A rule is a commit on the
+  default branch or a pull request, and both can exist although the server reported an error. So an unclear
+  save is read again and never repeated by itself, and the app doesn't claim that nothing changed.
+- **Rules across machines are a draft** until they are confirmed, because each save is a commit. Values of a
+  single machine save at once.
+- **A secret's value** lives only in the text field. It isn't in the saved state or in a log, and the server
+  never returns it.
+
 ## The client
 
 `contracts/openapi.kotlin.yaml` is derived from `contracts/openapi.yaml` (`bun run gen:contract-kotlin`)

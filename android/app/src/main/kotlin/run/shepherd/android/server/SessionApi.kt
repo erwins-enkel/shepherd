@@ -1,5 +1,6 @@
 package run.shepherd.android.server
 
+import java.io.File
 import java.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -89,6 +90,8 @@ internal constructor(
     private val api: DefaultApi,
     /** Built on [sendingOnce]. */
     private val replies: DefaultApi,
+    /** Built on [forUploads]. */
+    private val uploads: DefaultApi,
     private val onSignInExpired: () -> Unit,
 ) {
     /** @throws ServerProblemException */
@@ -122,6 +125,10 @@ internal constructor(
             }
         return problem(response)
     }
+
+    /** Puts a file where the session's agent can read it and returns its path there. @throws UploadException */
+    suspend fun upload(id: String, file: File, name: String, type: String?, onProgress: (Long) -> Unit): String =
+        uploads.upload(file, name, type, id, onSignInExpired, onProgress)
 
     /** Answers the open question request [toolUseId]. */
     suspend fun answerAsk(id: String, toolUseId: String, answers: List<RawAnswer>): AnswerOutcome =

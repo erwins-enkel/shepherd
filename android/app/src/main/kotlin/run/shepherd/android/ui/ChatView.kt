@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -59,11 +61,13 @@ import run.shepherd.android.chat.ChatState
 import run.shepherd.android.chat.ChatTimeline
 import run.shepherd.android.chat.ChatTimeline.Kind
 import run.shepherd.android.chat.SessionChat
+import run.shepherd.android.chat.SteerSend
 import run.shepherd.android.chat.TaskReferences
 import run.shepherd.android.prompts.PromptCard
 import run.shepherd.android.prompts.requests
 import run.shepherd.android.server.SendProblem
 import run.shepherd.android.server.ServerConnection
+import run.shepherd.android.task.Attachments
 
 /** The conversation with the agent. It is read again and again only while this is on the screen. */
 @Composable
@@ -99,7 +103,7 @@ fun ChatView(connection: ServerConnection, session: Session, onOpen: (String) ->
                 PromptCardView(prompts.prompts, card, openInBrowser)
             }
             // A reply ends with Enter, which would answer an open dialog.
-            Composer(connection, session.id, chat, state, openInBrowser, enabled = asks.isEmpty() && card?.takesKeys != true)
+            Composer(connection, session, chat, state, openInBrowser, enabled = asks.isEmpty() && card?.takesKeys != true)
         }
     }
 }
@@ -298,33 +302,58 @@ private fun steerLabel(steer: String?): Int =
     }
 
 @Composable
+private fun SendFailure(problem: SendProblem, text: String, openInBrowser: () -> Unit) {
+    StatusLine(text, Palette.Red)
+    // Both ask to look at the agent's prompt, which only the browser shows.
+    if (problem == SendProblem.NotSubmitted || problem == SendProblem.NotReached)
+        WideButton(stringResource(R.string.native_ios_epic_open_web), onClick = openInBrowser)
+}
+
+/** The files of the next reply. Many of them scroll, so that the conversation stays in sight. */
+@Composable
+private fun Files(chat: SessionChat, editable: Boolean) {
+    if (chat.files.rows.isNotEmpty())
+        Column(Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState())) {
+            for (row in chat.files.rows) FileRow(row, editable, { chat.retry(row.id) }) { chat.detach(row.id) }
+        }
+    if (chat.leftOut > 0)
+        StatusLine(
+            stringResource(R.string.android_chat_too_many_files, Attachments.MAX_FILES.toString(), chat.leftOut.toString()),
+            Palette.Amber,
+        )
+}
+
+@Composable
 private fun Composer(
     connection: ServerConnection,
-    session: String,
+    session: Session,
     chat: SessionChat,
     state: ChatState,
     openInBrowser: () -> Unit,
     enabled: Boolean,
 ) {
     val dictations = connection.dictations
-    val voice = remember(dictations, session) { dictations.of(session, { chat.draft }, chat::edit) }
+    val voice = remember(dictations, session.id) { dictations.of(session.id, { chat.draft }, chat::edit) }
     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.sendProblem?.let { problem ->
-            StatusLine(problemText(problem), Palette.Red)
-            // Both ask to look at the agent's prompt, which only the browser shows.
-            if (problem == SendProblem.NotSubmitted || problem == SendProblem.NotReached)
-                WideButton(stringResource(R.string.native_ios_epic_open_web), onClick = openInBrowser)
+            SendFailure(problem, problemText(problem), openInBrowser)
         }
-        val label = stringResource(R.string.session_chat_input_label)
-        OutlinedTextField(
-            value = voice.field.value,
-            onValueChange = voice.field::edit,
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
-            enabled = enabled,
-            readOnly = state.sending || voice.active,
-            placeholder = { Text(stringResource(R.string.session_chat_placeholder)) },
-            maxLines = 5,
-        )
+        (state.steer?.phase as? SteerSend.Phase.Failed)?.let { SendFailure(it.problem, steerProblemText(it.problem), openInBrowser) }
+        SteerBar(connection.steers, session, state.steer, enabled && !state.busy, chat::steer)
+        Files(chat, editable = !state.sending)
+        Row(verticalAlignment = Alignment.Bottom) {
+            val label = stringResource(R.string.session_chat_input_label)
+            AttachMenu(enabled && !state.sending && chat.files.rows.size < Attachments.MAX_FILES, chat::attach)
+            OutlinedTextField(
+                value = voice.field.value,
+                onValueChange = voice.field::edit,
+                modifier = Modifier.weight(1f).semantics { contentDescription = label },
+                enabled = enabled,
+                readOnly = state.sending || voice.active,
+                placeholder = { Text(stringResource(R.string.session_chat_placeholder)) },
+                maxLines = 5,
+            )
+        }
         DictationBar(dictations, voice, enabled = enabled && !state.sending) {
             if (state.sending) {
                 // Resuming a stopped session can take a while.
@@ -336,7 +365,8 @@ private fun Composer(
                 TextButton(
                     chat::send,
                     Modifier.heightIn(min = 56.dp),
-                    enabled = enabled && !voice.active && chat.draft.isNotBlank(),
+                    // The state is read for a steer under way, which the chat's own properties don't announce.
+                    enabled = enabled && !voice.active && !state.busy && chat.canSend,
                 ) {
                     Text(stringResource(R.string.assistant_chat_send))
                 }

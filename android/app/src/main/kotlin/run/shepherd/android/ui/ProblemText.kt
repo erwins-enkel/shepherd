@@ -14,6 +14,7 @@ import run.shepherd.android.server.ServersNotice
 import run.shepherd.android.server.SignInProblem
 import run.shepherd.android.server.StartProblem
 import run.shepherd.android.server.UploadProblem
+import run.shepherd.android.steers.SteerSaveProblem
 
 @StringRes
 fun addressErrorText(error: AddressError): Int =
@@ -69,6 +70,32 @@ fun problemText(problem: SendProblem): String {
                 ),
             )
     }
+}
+
+/** Says whether the steer was sent. The draft has nothing to do with it. */
+@Composable
+fun steerProblemText(problem: SendProblem): String {
+    val outcome =
+        stringResource(if (problem.mayHaveArrived) R.string.android_steer_unconfirmed else R.string.native_ios_chat_steer_failed)
+    return when (problem) {
+        SendProblem.NotReached -> stringResource(R.string.android_steer_not_reached)
+        SendProblem.NotSubmitted -> stringResource(R.string.android_chat_not_submitted)
+        SendProblem.Unconfirmed -> outcome
+        is SendProblem.Refused -> "${problem.reason} $outcome"
+        is SendProblem.Server -> "${messageText(message(problem.problem))} $outcome"
+    }
+}
+
+@Composable
+fun problemText(problem: SteerSaveProblem): String {
+    val reason =
+        when (problem) {
+            SteerSaveProblem.Unconfirmed -> return stringResource(R.string.android_steers_unconfirmed)
+            SteerSaveProblem.TooMany -> stringResource(R.string.native_ios_steers_limit)
+            is SteerSaveProblem.Refused -> problem.reason
+            is SteerSaveProblem.Server -> messageText(message(problem.problem))
+        }
+    return stringResource(R.string.native_ios_steers_save_failed, reason)
 }
 
 /** Says that nothing started, or that it isn't known, and why. */

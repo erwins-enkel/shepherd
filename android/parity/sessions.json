@@ -17,7 +17,8 @@
       "id": "card",
       "feature": "Session card with status, badges and progress",
       "ios": ["Sessions/SessionCardView.swift", "Sessions/IOSSessionOrigin.swift"],
-      "status": "done"
+      "status": "done",
+      "reason": "For activity Android follows the web app: a fuse that burns down on the card's edge. The iPhone still has the strip of cells."
     },
     {
       "id": "swipe-actions",

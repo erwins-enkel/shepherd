@@ -11,6 +11,7 @@ object Palette {
     val Panel = Color(0xFF111614)
     val Panel2 = Color(0xFF161D1A)
     val Line = Color(0xFF24302C)
+    val LineBright = Color(0xFF465751)
     val Ink = Color(0xFFC4D0CB)
     val Bright = Color(0xFFE8F0EB)
     val Muted = Color(0xFF8A9A93)

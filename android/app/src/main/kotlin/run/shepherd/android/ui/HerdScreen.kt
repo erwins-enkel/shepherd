@@ -128,6 +128,9 @@ fun HerdScreen(
     onSearch: () -> Unit,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
+    // A session that changes its status is worth a look again.
+    val motion = LocalMotionRest.current
+    LaunchedEffect(state.tallies) { motion.wake() }
     var pickingRepo by rememberSaveable { mutableStateOf(false) }
     val lens = state.controls.lens
     // Done has the finished sessions and the finished epics.

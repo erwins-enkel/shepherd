@@ -6,6 +6,7 @@ import run.shepherd.android.api.models.BlockReason
 import run.shepherd.android.api.models.RecapState
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionStatus
+import run.shepherd.android.queues.DoneRules
 
 /** One session as the list shows it (`IOSSessionListPresentation.card`). */
 data class SessionCard(
@@ -21,8 +22,10 @@ data class SessionCard(
     val badges: List<SessionBadge>,
     val progress: HerdStepper,
     val metadata: List<Words>,
-    /** Empty unless the agent is working. */
-    val heartbeat: List<HerdHeartbeat.Cell>,
+    /** Null unless the agent is working. */
+    val fuse: FuseInput?,
+    /** The fuse in words: how long ago the last activity was. */
+    val recency: Words?,
 ) {
     /** The status in words, as the dot shows it. */
     val statusWords: Words
@@ -58,6 +61,7 @@ data class SessionCard(
             val asks = session.planPhase == Session.PlanPhase.planning && PlanGateChip.questionsUnanswered(gate)
             if (asks || session.autopilotPaused || block?.shape == BlockReason.Shape.yesMinusNo)
                 badges += SessionBadge("answer", words(R.string.hold_cta_answer), Tint.Blue)
+            val fuse = if (shown == SessionStatus.running) FuseInput.of(activity) else null
             val recap = data.recaps[session.id]?.takeIf { it.state == RecapState.ready }
             val model = activity?.runtimeModel ?: session.runtimeModel ?: session.model
             val effort = activity?.runtimeEffort ?: session.runtimeEffort ?: session.effort
@@ -78,10 +82,14 @@ data class SessionCard(
                         model?.ifEmpty { null }?.let { Words.Plain(modelLabel(it)) },
                         effort?.ifEmpty { null }?.let(::effortLabel),
                     ),
-                heartbeat =
-                    if (shown == SessionStatus.running) HerdHeartbeat.cells(activity, now) else emptyList(),
+                fuse = fuse,
+                recency = fuse?.let { recency(it, now) },
             )
         }
+
+        private fun recency(fuse: FuseInput, now: Long): Words =
+            if (fuse.lastActivityTs == 0L) words(R.string.activity_starting)
+            else words(R.string.activity_active, DoneRules.ago(now - fuse.lastActivityTs))
 
         fun statusText(status: SessionStatus): Int =
             when (status) {

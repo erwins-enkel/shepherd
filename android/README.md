@@ -112,6 +112,10 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   on both sides.
 - **Shelved** (`HerdStage.Shelved`) follows the web app; the iPhone app doesn't have it. It wins over every other
   stage, starts folded, leaves its epic's group, and counts only while its agent works.
+- **Activity fuse** (`ActivityFuse`) follows the web app (`ui/src/lib/fuse.ts`); the iPhone app has cells instead. It has
+  its own clock, because the list is only worked out again every 20 seconds. `MotionRest` stops its light after a
+  minute without input and in the background, and reads Android's animation setting itself: Compose misses a change
+  made while the app is in the background.
 
 ## Large screens
 

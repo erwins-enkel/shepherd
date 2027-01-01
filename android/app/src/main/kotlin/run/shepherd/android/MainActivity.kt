@@ -3,6 +3,7 @@ package run.shepherd.android
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.KeyboardShortcutInfo
@@ -12,12 +13,19 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.launch
 import run.shepherd.android.commands.CommandPins
 import run.shepherd.android.push.NoteTarget
 import run.shepherd.android.ui.ConnectViewModel
 import run.shepherd.android.ui.HerdViewModel
+import run.shepherd.android.ui.LocalMotionRest
+import run.shepherd.android.ui.MotionRest
 import run.shepherd.android.ui.NoteTargetViewModel
 import run.shepherd.android.ui.RootScreen
 import run.shepherd.android.ui.SavedHerdLayouts
@@ -37,6 +45,8 @@ class MainActivity : ComponentActivity() {
     private val settings by viewModels<SettingsViewModel> { viewModelFactory { initializer { SettingsViewModel(servers) } } }
     private val quickActions by lazy { (application as ShepherdApp).quickActions }
 
+    private val motion = MotionRest()
+
     /** Null while the command bar can't open. */
     private var openCommandBar: (() -> Unit)? = null
 
@@ -48,11 +58,32 @@ class MainActivity : ComponentActivity() {
         val replayed = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!replayed) openLink(intent)
         val pins = CommandPins(getSharedPreferences("command-bar", MODE_PRIVATE))
+        readMotionScale()
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { motion.watch() } }
         setContent {
             ShepherdTheme {
-                RootScreen(servers, (application as ShepherdApp).pushes, (application as ShepherdApp).appUpdate, noteTarget, connect, herd, settings, quickActions, pins) { openCommandBar = it }
+                CompositionLocalProvider(LocalMotionRest provides motion) {
+                    RootScreen(servers, (application as ShepherdApp).pushes, (application as ShepherdApp).appUpdate, noteTarget, connect, herd, settings, quickActions, pins) { openCommandBar = it }
+                }
             }
         }
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        motion.wake()
+    }
+
+    /** The app gets it when it comes to the front, and back from a sheet or dialog that closes. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) return
+        readMotionScale()
+        motion.wake()
+    }
+
+    private fun readMotionScale() {
+        motion.scale = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
     }
 
     override fun onNewIntent(intent: Intent) {

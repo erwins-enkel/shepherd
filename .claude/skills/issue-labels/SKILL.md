@@ -26,13 +26,13 @@ creating them), print the stage 6 report as "would add", and stop. No `gh label 
 
 ## Taxonomy
 
-| Dimension   | Rule                    | Labels                                                            |
-| ----------- | ----------------------- | ----------------------------------------------------------------- |
-| Type        | exactly one             | `bug`, `enhancement`, `documentation`, `question`                 |
-| Platform    | at least one            | `server`, `web`, `ios-app`, `mac-app`, `cli`, `extension`, `docs` |
-| Requirement | each one that's evident | `requires-macos`, `requires-ios-device`, `codex`                  |
-| Access      | when the body links one | `needs-artifact-access`                                           |
-| Flag        | skill-owned             | `needs-triage`                                                    |
+| Dimension   | Rule                    | Labels                                                                           |
+| ----------- | ----------------------- | -------------------------------------------------------------------------------- |
+| Type        | exactly one             | `bug`, `enhancement`, `documentation`, `question`                                |
+| Platform    | at least one            | `server`, `web`, `ios-app`, `mac-app`, `android-app`, `cli`, `extension`, `docs` |
+| Requirement | each one that's evident | `requires-macos`, `requires-ios-device`, `codex`                                 |
+| Access      | when the body links one | `needs-artifact-access`                                                          |
+| Flag        | skill-owned             | `needs-triage`                                                                   |
 
 Every other label (`parity`, `shepherd:*`, `feedback`, `security`, `blocked-upstream`, …) is
 outside the taxonomy: never add, never count.
@@ -54,9 +54,9 @@ An issue that already carries two types: leave both, report _suspected wrong_.
 ### Platform
 
 Pick every surface the change lands in. Title prefixes are strong cues (`feat(ios)`, `[Mac]`,
-`iOS:`, `macOS-App`, `Native:`, `cli:`, `Web`), and the body can add surfaces the fix also lands in
-(a `cli:` symptom with a server-side cause is `cli` + `server`). `[Linux]` alone means server
-and/or web, never a platform of its own. An epic or tracking issue gets the union of its
+`iOS:`, `Android:`, `macOS-App`, `Native:`, `cli:`, `Web`), and the body can add surfaces the fix
+also lands in (a `cli:` symptom with a server-side cause is `cli` + `server`). `[Linux]` alone means
+server and/or web, never a platform of its own. An epic or tracking issue gets the union of its
 children's surfaces; a `question` gets the surface it concerns.
 
 - `server`: the Bun server in `src/` — herdr integration, drain, autopilot, critic, schedules,
@@ -66,6 +66,7 @@ children's surfaces; a `question` gets the surface it concerns.
   "phone" layout of the web app.
 - `ios-app`: the iOS/iPadOS app (`native/`, ShepherdIOS) and its CI/TestFlight.
 - `mac-app`: the macOS app (`native/`, Shepherd.app) and its CI.
+- `android-app`: the Android app (`android/`, Kotlin/Compose) and its CI/Play uploads.
 - `cli`: the Rust `shepherd` CLI in `cli/`.
 - `extension`: the browser capture extension in `extension/`.
 - `docs`: `docs/`, the docs site (`docs-site/`) or the marketing site (`site/`).
@@ -115,6 +116,7 @@ Create each taxonomy label that is missing, exactly as below; never edit an exis
 ```bash
 gh label create server              --color 1D76DB --description "Bun server (src/): herdr, drain, API, tooling"
 gh label create web                 --color 0E8A16 --description "Web UI / PWA (ui/)"
+gh label create android-app         --color 3DDC84 --description "Android app (android/)"
 gh label create cli                 --color 5319E7 --description "Rust shepherd CLI (cli/)"
 gh label create extension           --color FBCA04 --description "Browser capture extension (extension/)"
 gh label create docs                --color 0075CA --description "docs/, docs-site/ or site/"

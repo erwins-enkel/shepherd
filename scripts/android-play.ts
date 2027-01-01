@@ -11,7 +11,7 @@
  *
  * Google Play is the record of the last upload: the release name is the app's version name, which ends
  * in the commit (`0.1.0+<12 hex>`, android/app/build.gradle.kts). Trees are compared, not history,
- * because the epic branch is rebased and later squashed.
+ * because the last upload can come from a commit that is not in main's history (the first ones did).
  *
  * `gate` and `upload` read the service account from $PLAY_SERVICE_ACCOUNT (base64 of its JSON key).
  * Never print it, the token made from it, or an error that could quote either.
@@ -22,7 +22,7 @@ import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { usedKeys } from "./check-android-strings";
 
-/** What the app is built from, as GitHub path filters. The workflow's `paths` repeat it (tested). */
+/** What the app is built from, as GitHub path filters. */
 export const APP_INPUTS = [
   "android/**",
   "contracts/openapi.kotlin.yaml",
@@ -61,7 +61,7 @@ function hasCommit(root: string, rev: string): boolean {
   }
 }
 
-/** Fetches a commit that is on no branch any more, e.g. after a rebase of the epic branch. */
+/** Fetches a commit that is on no branch any more, e.g. an upload from before the app was on main. */
 function fetchFromGitHub(root: string, short: string): void {
   const path = `repos/${process.env.GITHUB_REPOSITORY}/commits/${short}`;
   const sha = execFileSync("gh", ["api", path, "--jq", ".sha"], { encoding: "utf8" }).trim();

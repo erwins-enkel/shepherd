@@ -5,16 +5,16 @@ testers. This page covers the one-time setup and what to do when something goes 
 
 ## When a new build appears
 
-- **Until the epic lands:** after a push to `epic/4800-epic-shepherd-for-android-native-app-cha` that
-  changes the app.
-- **After that:** every day at 04:17 UTC from `main`, and on demand:
-  `gh workflow run android-play.yml`. GitHub offers both only once the workflow is on `main`.
+- **Every day at 04:17 UTC** from `main`, and on demand with `gh workflow run android-play.yml`. No other
+  branch ships to testers.
+- **Not before the app is on `main`.** GitHub offers both only once the workflow is there, so there are no
+  new builds until then. [The first run](#9-check-the-first-run-from-main-operator) is started by hand.
 - **Never without a change to the app.** The workflow compares with the build testers have, which it
   reads from Google Play. Tests, Markdown, the parity table and web texts the app doesn't use don't
   count.
-- A newer push replaces a build that isn't uploading yet. A running upload always finishes.
+- A newer run replaces a build that isn't uploading yet. A running upload always finishes.
 
-The build number is the time in minutes, so it rises whatever branch a build comes from. The version
+The build number is the time in minutes, so it always rises. The version
 name ends in the commit, such as `0.1.0+995eddbcf643`; the app shows it under Settings → App version.
 
 ## Setup
@@ -48,8 +48,8 @@ Then delete `~/shepherd-play`, once the backup is safe.
 
 ### 3. Get the first signed bundle (automatic, started by the Operator)
 
-Google takes the first bundle only by hand. Open the newest `android-play` run on GitHub, choose
-**Re-run all jobs**, and download `shepherd-android-<number>` from its artifacts. Unzip it to get
+Google takes the first bundle only by hand. Start a run with `gh workflow run android-play.yml`, open it on
+GitHub, and download `shepherd-android-<number>` from its artifacts. Unzip it to get
 `app-release.aab`. The run warns that it uploads nothing yet; that is expected.
 
 ### 4. Create the app (Operator)
@@ -121,10 +121,28 @@ New permissions can take a while to work. From now on everything is automatic.
 
 ### 8. Check it (Operator)
 
-- Merge an app change into the epic branch. The run ends with "is with the testers", and the build shows
+- Merge an app change into `main` and run `gh workflow run android-play.yml`. The run ends with "is with the testers", and the build shows
   up in the Play Console with notes in both languages.
 - On a real phone, with the build from Google Play: sign in, chat, answer an agent's question, and get a
   notification while the app is closed.
+
+### 9. Check the first run from main (Operator)
+
+Once, right after the Android app landed on `main`. Until then builds came from a branch that no longer
+ships. Start it, instead of waiting for the night:
+
+```bash
+gh workflow run android-play.yml
+gh run list --workflow android-play.yml --limit 1
+```
+
+- The run is for `main`, and both jobs are green.
+- It ends with "is with the testers". If it says the app didn't change since the last upload, testers
+  already have this version; check the next run that builds.
+- The Play Console shows the build under **Internal testing**, with notes in English and German.
+- The version name ends in a commit of `main`: `git branch -r --contains <commit>` lists `origin/main`.
+- A tester's phone gets it as an update of the installed app.
+- The next morning there is a run with the event `schedule`.
 
 ## Release notes (every pull request that changes the app)
 

@@ -5,10 +5,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
-  APP_INPUTS,
   appChanges,
   lastUpload,
-  MESSAGES,
   missingNotes,
   newNotes,
   noteProblems,
@@ -411,14 +409,15 @@ describe("missingNotes", () => {
 
 // ── The workflow ────────────────────────────────────────────────────────────
 
-test("the workflow starts for the app's inputs on exactly one epic branch and never stops an upload", () => {
-  const file = join(import.meta.dir, "../.github/workflows/android-play.yml");
-  const { on, jobs } = Bun.YAML.parse(readFileSync(file, "utf8")) as {
-    on: { push: { branches: string[]; paths: string[] } };
-    jobs: Record<string, { concurrency: { "cancel-in-progress": boolean } }>;
+test("the workflow runs daily and on demand, only from main, and never stops an upload", () => {
+  const text = readFileSync(join(import.meta.dir, "../.github/workflows/android-play.yml"), "utf8");
+  const { on, jobs } = Bun.YAML.parse(text) as {
+    on: Record<string, unknown>;
+    jobs: Record<string, { if: string; concurrency: { "cancel-in-progress": boolean } }>;
   };
-  expect(on.push.paths).toEqual([...MESSAGES, ...APP_INPUTS]);
-  expect(on.push.branches).toEqual(["epic/4800-epic-shepherd-for-android-native-app-cha"]);
+  expect(Object.keys(on).sort()).toEqual(["schedule", "workflow_dispatch"]);
+  expect(jobs.build!.if).toBe("github.ref == 'refs/heads/main'");
+  expect(text).not.toContain("epic");
   expect(jobs.build!.concurrency["cancel-in-progress"]).toBe(true);
   expect(jobs.upload!.concurrency["cancel-in-progress"]).toBe(false);
 });

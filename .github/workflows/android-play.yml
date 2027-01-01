@@ -4,20 +4,7 @@ name: android-play
 #
 # Without the secrets the run stays green, but builds unsigned and uploads nothing (with a warning).
 on:
-  # Until the epic lands, its integration branch ships to testers. #4799 removes this trigger.
-  # `paths` is MESSAGES + APP_INPUTS from scripts/android-play.ts (tested). The gate below decides.
-  push:
-    branches: [epic/4800-epic-shepherd-for-android-native-app-cha]
-    paths:
-      - "ui/messages/en.json"
-      - "ui/messages/de.json"
-      - "android/**"
-      - "contracts/openapi.kotlin.yaml"
-      - "!android/**/src/test/**"
-      - "!android/**/*.md"
-      - "!android/parity/**"
-      - "!android/release-notes/**"
-  # GitHub runs these two only once this file is on main.
+  # Every day. The gate below builds only when the app changed since the last upload.
   schedule:
     - cron: "17 4 * * *"
   workflow_dispatch:
@@ -29,7 +16,7 @@ jobs:
   build:
     name: Test and build
     # A manual start can name any branch; only main may ship that way.
-    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
@@ -102,7 +89,7 @@ jobs:
             echo "::warning::The upload key is missing: this build is unsigned. See android/PLAYSTORE.md"
           fi
 
-          # Minutes since 1970: rises with every build, whatever branch it comes from.
+          # Minutes since 1970: rises with every build.
           number=$(( $(date +%s) / 60 ))
           commit=$(git rev-parse HEAD | cut -c1-12)
           # Without the configuration cache, which would store the password.

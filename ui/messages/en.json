@@ -10904,5 +10904,6 @@
   "android_newtask_show_original": "Show original prompt",
   "android_newtask_show_version": "Show version {number}",
   "android_newtask_show_brief": "Show brief",
-  "android_shape_wait_long": "Taking a little longer. You can already set the branch and guards below."
+  "android_shape_wait_long": "Taking a little longer. You can already set the branch and guards below.",
+  "android_commandbar_placeholder": "Search sessions, repos, actions…"
 }

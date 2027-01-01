@@ -62,6 +62,9 @@ class Dictations(
     /** The disclosure on the screen. */
     var asking by mutableStateOf<Disclosure?>(null)
 
+    /** Which of the microphones on the screen it is for: the last one that was pressed. */
+    var asker by mutableStateOf<Dictation?>(null)
+
     /** The check a recording waited for may have found another recognizer than the operator agreed to. */
     private fun agreedRecognizer(): Recognizer {
         asking = disclosure
@@ -69,17 +72,18 @@ class Dictations(
         return recognizer
     }
 
-    fun of(draft: String, read: () -> String, write: (String) -> Unit): Dictation =
-        drafts.getOrPut(draft) {
-            Dictation(
-                engine = PhoneDictationEngine(phone.microphone, phone.speech, ::agreedRecognizer, { whisper.known }, lock, scope),
-                finalize = finalizer::finalize,
-                field = WritingField(read, write),
-                language = { language },
-                scope = scope,
-                now = now,
-            )
-        }
+    fun of(draft: String, read: () -> String, write: (String) -> Unit): Dictation = drafts.getOrPut(draft) { detached(read, write) }
+
+    /** For a text that ends with its screen. Each call makes a new one. */
+    fun detached(read: () -> String, write: (String) -> Unit) =
+        Dictation(
+            engine = PhoneDictationEngine(phone.microphone, phone.speech, ::agreedRecognizer, { whisper.known }, lock, scope),
+            finalize = finalizer::finalize,
+            field = WritingField(read, write),
+            language = { language },
+            scope = scope,
+            now = now,
+        )
 
     /** Finds out again what phone and server can do. */
     fun prepare() {

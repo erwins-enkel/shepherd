@@ -3,6 +3,10 @@ package run.shepherd.android
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.KeyboardShortcutInfo
+import android.view.Menu
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -10,6 +14,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import run.shepherd.android.commands.CommandPins
 import run.shepherd.android.push.NoteTarget
 import run.shepherd.android.ui.ConnectViewModel
 import run.shepherd.android.ui.HerdViewModel
@@ -30,6 +35,10 @@ class MainActivity : ComponentActivity() {
         }
     private val noteTarget by viewModels<NoteTargetViewModel>()
     private val settings by viewModels<SettingsViewModel> { viewModelFactory { initializer { SettingsViewModel(servers) } } }
+    private val quickActions by lazy { (application as ShepherdApp).quickActions }
+
+    /** Null while the command bar can't open. */
+    private var openCommandBar: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,12 +47,36 @@ class MainActivity : ComponentActivity() {
         // Recreating the activity or reopening it from recents delivers an old link again.
         val replayed = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!replayed) openLink(intent)
-        setContent { ShepherdTheme { RootScreen(servers, (application as ShepherdApp).pushes, noteTarget, connect, herd, settings) } }
+        val pins = CommandPins(getSharedPreferences("command-bar", MODE_PRIVATE))
+        setContent {
+            ShepherdTheme {
+                RootScreen(servers, (application as ShepherdApp).pushes, noteTarget, connect, herd, settings, quickActions, pins) { openCommandBar = it }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openLink(intent)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) quickActions.reset()
+    }
+
+    /** Ctrl+K, as in the web app. A sheet or dialog has a window of its own, so it doesn't come through there. */
+    override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean {
+        val open = openCommandBar
+        if (keyCode != KeyEvent.KEYCODE_K || !event.hasModifiers(KeyEvent.META_CTRL_ON) || open == null) return super.onKeyShortcut(keyCode, event)
+        open()
+        return true
+    }
+
+    override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>, menu: Menu?, deviceId: Int) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        val commandBar = KeyboardShortcutInfo(getString(R.string.commandbar_title), KeyEvent.KEYCODE_K, KeyEvent.META_CTRL_ON)
+        data += KeyboardShortcutGroup(getString(R.string.login_title), listOf(commandBar))
     }
 
     /** A tapped notification, or a pairing link from the system camera. Its code is not kept in the activity's intent. */

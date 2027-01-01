@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
+import run.shepherd.android.QuickActions
 import run.shepherd.android.R
 import run.shepherd.android.api.models.SpawnPhase
 import run.shepherd.android.dictation.Dictation
@@ -68,9 +69,19 @@ enum class NewTaskSheet {
     Requirement,
 }
 
-/** Writes and starts a task on [connection], one of [servers]. Each has a draft of its own. [onStarted] opens its session. */
+/**
+ * Writes and starts a task on [connection], one of [servers]. Each has a draft of its own. [onStarted] opens its
+ * session. [quickActions] may ask to start recording.
+ */
 @Composable
-fun NewTaskScreen(connection: ServerConnection, servers: List<ServerConnection>, onServer: (UUID) -> Unit, onBack: () -> Unit, onStarted: (String) -> Unit) {
+fun NewTaskScreen(
+    connection: ServerConnection,
+    servers: List<ServerConnection>,
+    quickActions: QuickActions,
+    onServer: (UUID) -> Unit,
+    onBack: () -> Unit,
+    onStarted: (String) -> Unit,
+) {
     val task = connection.newTask
     val voice = remember(connection) { connection.dictations.of("", { task.draft.prompt }, task::write) }
     DisposableEffect(task) {
@@ -120,7 +131,7 @@ fun NewTaskScreen(connection: ServerConnection, servers: List<ServerConnection>,
                         Form(task, voice, onExplain = { explanation = it }) { sheet = it }
                     }
                     HorizontalDivider()
-                    Footer(connection.dictations, voice, task) { explanation = it }
+                    Footer(connection.dictations, voice, task, quickActions) { explanation = it }
                 }
             }
         }
@@ -327,14 +338,18 @@ private fun Files(task: NewTask, editable: Boolean) {
 
 /** What stands in the way, or how the start is going, next to the button. */
 @Composable
-private fun Footer(dictations: Dictations, voice: Dictation, task: NewTask, onExplain: (Explanation) -> Unit) =
+private fun Footer(dictations: Dictations, voice: Dictation, task: NewTask, quickActions: QuickActions, onExplain: (Explanation) -> Unit) =
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val starting = task.starting
         val blocker = task.blocker
         val ready = blocker == null && !voice.active
-        if (starting != null) Progress(starting, task.draft.repo.orEmpty())
+        if (starting != null) {
+            Progress(starting, task.draft.repo.orEmpty())
+            // Should the start fail, nobody expects a recording anymore.
+            if (quickActions.dictationRequested) LaunchedEffect(Unit) { quickActions.closed() }
+        }
         else {
-            DictationBar(dictations, voice, enabled = true)
+            DictationBar(dictations, voice, enabled = true, quickActions.dictationRequested, quickActions::consumeDictation)
             val failed = task.outcome as? Outcome.Failed
             if (failed != null) StatusLine(problemText(failed.problem, failed.machine), Palette.Red)
             // The refused start has just said what the machine lacks.

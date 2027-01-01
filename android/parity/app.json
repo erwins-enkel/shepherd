@@ -23,7 +23,7 @@
       "id": "app-icon-menu",
       "feature": "App icon long-press menu",
       "ios": ["App/IOSQuickActions.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "ios-test-harness",

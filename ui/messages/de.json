@@ -10904,5 +10904,6 @@
   "android_newtask_show_original": "Ursprünglichen Prompt zeigen",
   "android_newtask_show_version": "Version {number} zeigen",
   "android_newtask_show_brief": "Briefing zeigen",
-  "android_shape_wait_long": "Braucht etwas länger. Unten kannst du schon Branch und Leitplanken einstellen."
+  "android_shape_wait_long": "Braucht etwas länger. Unten kannst du schon Branch und Leitplanken einstellen.",
+  "android_commandbar_placeholder": "Sessions, Repos, Aktionen suchen…"
 }

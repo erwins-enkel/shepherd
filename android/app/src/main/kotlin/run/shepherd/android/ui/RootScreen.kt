@@ -34,6 +34,7 @@ import run.shepherd.android.push.PushStore
 import run.shepherd.android.server.ServerNotice
 import run.shepherd.android.server.Servers
 import run.shepherd.android.server.ServersState
+import run.shepherd.android.updates.AppUpdate
 
 /**
  * No server connected: the form or the scanner. Else the session list of all of them, and over it whatever was
@@ -43,6 +44,7 @@ import run.shepherd.android.server.ServersState
 fun RootScreen(
     servers: Servers,
     pushes: PushStore,
+    update: AppUpdate,
     noteTarget: NoteTargetViewModel,
     connect: ConnectViewModel,
     herd: HerdViewModel,
@@ -107,7 +109,7 @@ fun RootScreen(
         }
         else -> {
             NotificationPermission(known.connections, pushes)
-            Connected(known, noteTarget, herd, settings, quickActions, pins, onCommandBar, notices, add)
+            Connected(known, update, noteTarget, herd, settings, quickActions, pins, onCommandBar, notices, add)
             // A link was opened although the form isn't on the screen.
             form.problem?.let { problem ->
                 AlertDialog(
@@ -135,6 +137,7 @@ private fun Notices(known: ServersState, onDismiss: (ServerNotice) -> Unit) {
 @Composable
 private fun Connected(
     known: ServersState,
+    update: AppUpdate,
     noteTarget: NoteTargetViewModel,
     herd: HerdViewModel,
     settings: SettingsViewModel,
@@ -251,7 +254,10 @@ private fun Connected(
             HerdScreen(
                 known.connections,
                 herd,
-                notices,
+                notices = {
+                    AppUpdateHint(update)
+                    notices()
+                },
                 opened = session.takeIf { twoPanes },
                 // Beside the list something may be open already.
                 onOpen = {
@@ -297,7 +303,7 @@ private fun Connected(
         }
         inSettings -> {
             BackHandler { inSettings = false }
-            SettingsScreen(known, settings, notices, { inSettings = false }, { places = listOf(RepoPlace.Directory) }, onAdd)
+            SettingsScreen(known, settings, update, notices, { inSettings = false }, { places = listOf(RepoPlace.Directory) }, onAdd)
         }
         else -> Panes(twoPanes, list, detail.takeIf { opened })
     }

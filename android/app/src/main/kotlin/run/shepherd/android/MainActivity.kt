@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
         val pins = CommandPins(getSharedPreferences("command-bar", MODE_PRIVATE))
         setContent {
             ShepherdTheme {
-                RootScreen(servers, (application as ShepherdApp).pushes, noteTarget, connect, herd, settings, quickActions, pins) { openCommandBar = it }
+                RootScreen(servers, (application as ShepherdApp).pushes, (application as ShepherdApp).appUpdate, noteTarget, connect, herd, settings, quickActions, pins) { openCommandBar = it }
             }
         }
     }

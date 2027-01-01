@@ -13,6 +13,7 @@ import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.BranchListing
 import run.shepherd.android.api.models.BranchStatus
 import run.shepherd.android.api.models.Capability
+import run.shepherd.android.api.models.CodexSpeed
 import run.shepherd.android.api.models.HeldTask
 import run.shepherd.android.api.models.Issue
 import run.shepherd.android.api.models.Repo
@@ -31,6 +32,9 @@ import run.shepherd.android.server.ShapeServer
 import run.shepherd.android.server.StartProblem
 import run.shepherd.android.server.StartResult
 import run.shepherd.android.server.TaskServer
+import run.shepherd.android.server.asSpeed
+import run.shepherd.android.speed.CodexSpeedControl
+import run.shepherd.android.speed.SpeedServer
 
 /** Something read from the server. Neither a value nor a problem: still being read. */
 data class Read<T>(val value: T? = null, val problem: ServerProblem? = null) {
@@ -70,6 +74,7 @@ class NewTask(
     private val server: TaskServer,
     machines: MachineServer,
     shapes: ShapeServer,
+    speeds: SpeedServer,
     saved: TaskDraft,
     private val save: (TaskDraft) -> Unit,
     /** Returns once the draft is on the disk. */
@@ -91,6 +96,9 @@ class NewTask(
     val runOn = RunOn(machines, scope)
 
     val shaping = Shaping(shapes, scope, now)
+
+    /** The speed new Codex tasks get on this server. */
+    val defaultSpeed = CodexSpeedControl(null, CodexSpeed.codex, speeds)
 
     private val coach = PromptCoach(shapes::prescribes, scope)
 
@@ -253,7 +261,7 @@ class NewTask(
 
     /** For a screen that only needs to know which models there are. */
     fun loadSettings() {
-        if (settings.value == null && !settings.loading) scope.launch { settings = read { server.settings() } }
+        if (settings.value == null && !settings.loading) scope.launch { settings = read { readSettings() } }
     }
 
     /** Reads everything the screen offers, again too after a failure. */
@@ -266,7 +274,7 @@ class NewTask(
         loading =
             scope.launch {
                 launch {
-                    settings = read(settings.value) { server.settings() }
+                    settings = read(settings.value) { readSettings() }
                     follow()
                 }
                 // Only decides whether to offer the choice to wait; without it the server still holds.
@@ -274,6 +282,25 @@ class NewTask(
                 repos = read(repos.value) { server.repos() }
                 chooseFirstRepo()
             }
+    }
+
+    private suspend fun readSettings(): Settings {
+        val saves = defaultSpeed.saves
+        val now = server.settings()
+        if (saves == defaultSpeed.saves) now.defaultCodexSpeed?.let { defaultSpeed.sync(it.asSpeed()) }
+        return now
+    }
+
+    /** Null while it isn't known that Codex starts the task on this server, and for a server without such a default. */
+    val defaultSpeedShown: CodexSpeedControl?
+        get() =
+            defaultSpeed.takeIf {
+                run.provider == AgentProvider.codex && runOn.elsewhere == null && settings.value?.defaultCodexSpeed != null
+            }
+
+    /** Goes on when the sheet is closed. */
+    fun pickDefaultSpeed(speed: CodexSpeed) {
+        scope.launch { defaultSpeed.select(speed) }
     }
 
     /** A failed read keeps what was known [before]. */

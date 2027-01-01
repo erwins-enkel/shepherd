@@ -3818,7 +3818,7 @@ for (const invalid of [null, "ci-gate-rot", 42, {}, [""], ["  "], [1], ["ci-gate
   });
 }
 
-test("Codex speed edits are local operator-only and never start or change a live process", async () => {
+test("Codex speed edits need a credential and never start or change a live process", async () => {
   const deps = makeDeps();
   const s = deps.store.create({
     name: "speed",
@@ -3880,7 +3880,8 @@ test("Codex speed edits are local operator-only and never start or change a live
   try {
     config.token = "codex-speed-test";
     expect((await putSpeed("codex")).status).toBe(401);
-    expect((await putSpeed("codex", config.token)).status).toBe(403);
+    expect((await putSpeed("codex", config.token)).status).toBe(200);
+    expect(deps.store.get(s.id)?.codexSpeed).toBe("codex");
   } finally {
     config.token = oldToken;
   }

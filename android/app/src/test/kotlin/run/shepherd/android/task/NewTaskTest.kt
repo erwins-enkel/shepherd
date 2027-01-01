@@ -18,11 +18,15 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
+import run.shepherd.android.R
 import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.BranchListing
 import run.shepherd.android.api.models.BranchStatus
 import run.shepherd.android.api.models.Capability
+import run.shepherd.android.api.models.CodexSpeed
+import run.shepherd.android.api.models.CodexSpeedOptions
 import run.shepherd.android.api.models.CreateSessionRequest
+import run.shepherd.android.api.models.DefaultCodexSpeed
 import run.shepherd.android.api.models.Effort
 import run.shepherd.android.api.models.HeldReason
 import run.shepherd.android.api.models.HeldTask
@@ -43,6 +47,7 @@ import run.shepherd.android.api.models.SpawnPhase
 import run.shepherd.android.api.models.SpawnProgressEvent
 import run.shepherd.android.api.models.UsageLimits
 import run.shepherd.android.herd.session
+import run.shepherd.android.herd.words
 import run.shepherd.android.machines.MAC
 import run.shepherd.android.machines.MachineRefusal
 import run.shepherd.android.machines.derivation
@@ -58,6 +63,9 @@ import run.shepherd.android.server.StartResult
 import run.shepherd.android.server.TaskServer
 import run.shepherd.android.server.UploadException
 import run.shepherd.android.server.UploadProblem
+import run.shepherd.android.server.Written
+import run.shepherd.android.speed.SpeedChoices
+import run.shepherd.android.speed.SpeedServer
 
 /** `NewSessionSubmissionTests.swift`, the submission cases of `ComposeKeymapCoreTests.swift`, and the retries. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -69,6 +77,7 @@ class NewTaskTest {
     private inner class Server : TaskServer {
         var repos: suspend () -> List<Repo> = { listOf(repo("a", 2), repo("b", 1)) }
         var global: Settings = globalSettings()
+        var onSettings: suspend () -> Settings = { global }
         var usage: UsageLimits = usageLimits(null, null)
         var config: suspend (String) -> RepoConfig = { repoConfig() }
         var branches: suspend (String) -> BranchListing = { branchListing("main", "dev") }
@@ -82,7 +91,7 @@ class NewTaskTest {
 
         override suspend fun repos() = this.repos.invoke()
 
-        override suspend fun settings() = global
+        override suspend fun settings() = onSettings()
 
         override suspend fun limits() = usage
 
@@ -115,7 +124,16 @@ class NewTaskTest {
         override suspend fun derive(request: RequirementsDeriveRequest) = onDerive(request)
     }
 
+    private class Speeds : SpeedServer {
+        var onSave: suspend (CodexSpeed) -> Written<CodexSpeed> = { Written.Done(it) }
+
+        override suspend fun options(id: String?) = SpeedChoices.Open(CodexSpeedOptions(null))
+
+        override suspend fun save(id: String?, speed: CodexSpeed) = onSave(speed)
+    }
+
     private val server = Server()
+    private val speeds = Speeds()
     private val machines = Machines()
     private val shapes = FakeShapes()
     private var disk = TaskDraft()
@@ -130,6 +148,7 @@ class NewTaskTest {
                 server = server,
                 machines = machines,
                 shapes = shapes,
+                speeds = speeds,
                 saved = from,
                 save = { disk = it },
                 saveDurably = { disk = it },
@@ -163,6 +182,64 @@ class NewTaskTest {
 
     private val issue =
         Issue(number = 7, title = "Fix it", body = "now", url = "https://x/7", labels = emptyList(), createdAt = 0, assignees = emptyList())
+
+    @Test
+    fun `the default speed is offered for Codex on a server that has one`() = runTest {
+        val old = task()
+        old.pickProvider(AgentProvider.codex)
+        assertNull(old.defaultSpeedShown)
+        server.global = server.global.copy(defaultCodexSpeed = DefaultCodexSpeed.fast)
+        val task = task()
+        assertNull(task.defaultSpeedShown, "Claude has no speed")
+        task.pickProvider(AgentProvider.codex)
+        assertEquals(CodexSpeed.fast, task.defaultSpeedShown?.value)
+    }
+
+    @Test
+    fun `the default speed is saved without the screen and follows the server`() = runTest {
+        server.global = server.global.copy(defaultCodexSpeed = DefaultCodexSpeed.codex)
+        val task = task()
+        task.defaultSpeed.load()
+        val answer = CompletableDeferred<Written<CodexSpeed>>()
+        speeds.onSave = { answer.await() }
+        task.pickDefaultSpeed(CodexSpeed.fast)
+        runCurrent()
+        task.leave()
+        answer.complete(Written.Done(CodexSpeed.fast))
+        runCurrent()
+        assertEquals(CodexSpeed.fast, task.defaultSpeed.value)
+        speeds.onSave = { Written.Offline }
+        task.pickDefaultSpeed(CodexSpeed.codex)
+        runCurrent()
+        assertEquals(CodexSpeed.fast to words(R.string.codex_speed_save_failed), task.defaultSpeed.value to task.defaultSpeed.failure)
+        // Someone chose again in the web app.
+        task.enter()
+        pass(200)
+        assertEquals(CodexSpeed.codex to null, task.defaultSpeed.value to task.defaultSpeed.failure)
+    }
+
+    @Test
+    fun `settings read before a save ended say nothing about the default speed`() = runTest {
+        server.global = server.global.copy(defaultCodexSpeed = DefaultCodexSpeed.codex)
+        val task = task()
+        task.defaultSpeed.load()
+        suspend fun saveDuringRead(answer: Written<CodexSpeed>, speed: CodexSpeed) {
+            val old = server.global
+            val read = CompletableDeferred<Settings>()
+            server.onSettings = { read.await() }
+            task.enter()
+            runCurrent()
+            speeds.onSave = { answer }
+            task.pickDefaultSpeed(speed)
+            runCurrent()
+            read.complete(old)
+            pass(200)
+        }
+        saveDuringRead(Written.Done(CodexSpeed.fast), CodexSpeed.fast)
+        assertEquals(CodexSpeed.fast, task.defaultSpeed.value)
+        saveDuringRead(Written.Offline, CodexSpeed.codex)
+        assertEquals(CodexSpeed.fast to words(R.string.codex_speed_save_failed), task.defaultSpeed.value to task.defaultSpeed.failure)
+    }
 
     @Test
     fun `a new task starts out with the repo used last and its defaults`() = runTest {

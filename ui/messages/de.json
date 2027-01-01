@@ -10898,7 +10898,7 @@
   "android_updates_title": "Updates",
   "android_update_done": "Der Server ist aktuell und antwortet wieder.",
   "android_update_gone": "Der Server antwortet schon zu lange nicht. Ob das Update geklappt hat, ist unbekannt: Sieh auf dem Server nach.",
-  "android_speed_operator_only": "Die Geschwindigkeit lässt sich nur in der Web-App ändern, angemeldet mit dem Betreiber-Passwort. Dieses Handy meldet sich mit einem Zugriffstoken an.",
+  "android_speed_operator_only": "Dieser Server nimmt ein neues Tempo nur in der Web-App an, angemeldet mit dem Betreiber-Passwort. Aktualisiere Shepherd, um es hier zu ändern.",
   "android_speed_saved": "Gespeicherte Auswahl",
   "android_background_busy": "Im Hintergrund läuft noch ein Befehl.",
   "android_newtask_show_original": "Ursprünglichen Prompt zeigen",

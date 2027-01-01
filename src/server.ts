@@ -10004,8 +10004,6 @@ async function handleSessionCodexSpeed(ctx: Ctx): Promise<Response | null> {
   const { req, parts, deps, token, agentIngress } = ctx;
   if (!parts[2] || parts[3] !== "codex-speed" || parts[4]) return null;
   if (req.method !== "GET" && req.method !== "PUT") return null;
-  const denied = requireOperatorSession(req);
-  if (denied) return denied;
   if (agentIngress || !tokenSessionAllowed(token, deps, parts[2]))
     return json({ error: "not found" }, 404);
   const id = parts[2];
@@ -14329,19 +14327,11 @@ async function handleDefaultCodexSpeed({ req, parts, deps, agentIngress }: Ctx) 
     agentIngress
   )
     return null;
-  const denied = requireOperatorSession(req);
-  if (denied) return denied;
   const fast = await defaultCodexFastAvailability(deps);
   return json({ fastUnavailable: "reason" in fast ? fast.reason : null }, 200, NO_STORE);
 }
 
-async function putDefaultCodexSpeed(
-  value: unknown,
-  deps: Ctx["deps"],
-  req: Request,
-): Promise<Response> {
-  const denied = requireOperatorSession(req);
-  if (denied) return denied;
+async function putDefaultCodexSpeed(value: unknown, deps: Ctx["deps"]): Promise<Response> {
   if (value !== "codex" && value !== "fast")
     return json({ error: "invalid Codex default speed" }, 400);
   if (value === "fast") {

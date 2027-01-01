@@ -17,22 +17,24 @@ sealed interface SpeedChoices {
 
     data class Open(val options: CodexSpeedOptions) : SpeedChoices
 
-    /** The server takes the speed only from someone who signed in with the password, not from a paired phone. */
+    /** A server from before #4843 takes the speed only from someone who signed in with the password, not from this phone. */
     data object OperatorOnly : SpeedChoices
 }
 
+/** Without an id it is about the default for new tasks, which has no Standard. */
 interface SpeedServer {
     /** @throws ServerProblemException */
-    suspend fun options(id: String): SpeedChoices
+    suspend fun options(id: String?): SpeedChoices
 
     /** Returns what was saved. */
-    suspend fun save(id: String, speed: CodexSpeed): Written<CodexSpeed>
+    suspend fun save(id: String?, speed: CodexSpeed): Written<CodexSpeed>
 }
 
-/** The speed of one Codex session (`CodexSpeedControl.swift`). Used on the main thread. */
-class CodexSpeedControl(private val id: String, value: CodexSpeed, private val server: SpeedServer) {
-    private var configured by mutableStateOf(value)
-    private var saved by mutableStateOf<CodexSpeed?>(null)
+/** The speed of one Codex session, or without an [id] the default (`CodexSpeedControl.swift`). Used on the main thread. */
+class CodexSpeedControl(private val id: String?, value: CodexSpeed, private val server: SpeedServer) {
+    /** What the server last said is saved. */
+    var value by mutableStateOf(value)
+        private set
 
     var choices by mutableStateOf<SpeedChoices>(SpeedChoices.Loading)
         private set
@@ -43,8 +45,9 @@ class CodexSpeedControl(private val id: String, value: CodexSpeed, private val s
     var failure by mutableStateOf<Words?>(null)
         private set
 
-    val value: CodexSpeed
-        get() = saved ?: configured
+    /** How many saves have ended, well or not. What was read before the last one ended may be outdated. */
+    var saves = 0
+        private set
 
     val options: CodexSpeedOptions?
         get() = (choices as? SpeedChoices.Open)?.options
@@ -63,17 +66,16 @@ class CodexSpeedControl(private val id: String, value: CodexSpeed, private val s
         val options = options
         return when (speed) {
             CodexSpeed.codex -> true
-            CodexSpeed.standard -> options != null && options.fastUnavailable != CodexSpeedRules.SANDBOXED
+            CodexSpeed.standard -> id != null && options != null && options.fastUnavailable != CodexSpeedRules.SANDBOXED
             CodexSpeed.fast -> options != null && options.fastUnavailable == null
             CodexSpeed.unknown_default_open_api -> false
         }
     }
 
-    /** What the session list says now. */
+    /** What the session list or the settings say now. It also settles how a failed save turned out. */
     fun sync(value: CodexSpeed) {
-        if (configured == value) return
-        configured = value
-        saved = null
+        this.value = value
+        failure = null
     }
 
     suspend fun load() {
@@ -93,7 +95,7 @@ class CodexSpeedControl(private val id: String, value: CodexSpeed, private val s
         failure = null
         try {
             when (val result = server.save(id, speed)) {
-                is Written.Done -> saved = result.value
+                is Written.Done -> value = result.value
                 is Written.Refused ->
                     if (result.reason == OPERATOR_ONLY) choices = SpeedChoices.OperatorOnly
                     else failure = if (result.code == null) words(R.string.codex_speed_save_failed) else CodexSpeedRules.reason(result.code)
@@ -101,6 +103,7 @@ class CodexSpeedControl(private val id: String, value: CodexSpeed, private val s
                 Written.Lost -> failure = words(R.string.android_plan_unconfirmed)
             }
         } finally {
+            saves++
             busy = false
         }
     }

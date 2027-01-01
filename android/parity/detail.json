@@ -51,8 +51,7 @@
         "Sessions/IOSCodexSpeedSheet.swift",
         "Sessions/IOSCodexSpeedStrip.swift"
       ],
-      "status": "partial",
-      "reason": "The server accepts a new speed only from an operator signed in with the password, never with an access token. The app shows the speed and says so (#4843)."
+      "status": "done"
     }
   ]
 }

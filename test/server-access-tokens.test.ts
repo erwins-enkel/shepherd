@@ -691,3 +691,62 @@ test("guard: a full bearer may read plugin lists but not install, remove, check 
   expect(calls).toEqual(["check", "apply"]);
   rmSync(pluginsDir, { recursive: true, force: true });
 });
+
+// ── the Codex speed (#4843): a paired phone signs in with an unlimited full token ──
+
+test("Codex speed: only a full token for all repositories may change it", async () => {
+  const savedSpeed = config.defaultCodexSpeed;
+  const deps = makeDeps();
+  deps.service.codexFastAvailability = async () => ({ tier: "priority" });
+  const s = deps.store.create({
+    name: "speed",
+    prompt: "p",
+    repoPath: "/repo",
+    baseBranch: "main",
+    branch: "speed",
+    worktreePath: "/wt",
+    isolated: true,
+    herdrSession: "local",
+    herdrAgentId: "live",
+    agentProvider: "codex",
+  });
+  const app = makeApp(deps);
+  const mint = async (body: object) =>
+    ((await (await app.fetch(post({ name: "phone", ...body }))).json()) as Minted).token;
+  const send = (token: string, method: string, path: string, body: object) =>
+    app.fetch(
+      new Request(`http://x${path}`, {
+        method,
+        headers: { "content-type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+      }),
+    );
+  const setSession = (token: string) =>
+    send(token, "PUT", `/api/sessions/${s.id}/codex-speed`, { speed: "standard" });
+  const setDefault = (token: string) =>
+    send(token, "PATCH", "/api/settings", { defaultCodexSpeed: "fast" });
+  try {
+    config.defaultCodexSpeed = "codex";
+    const refused = [
+      ...TOKEN_SCOPES.filter((scope) => scope !== "full").map((scope) => ({ scope })),
+      { scope: "full", repoPaths: [] },
+    ];
+    for (const body of refused) {
+      const token = await mint(body);
+      for (const res of [await setSession(token), await setDefault(token)]) {
+        expect(res.status).toBe(403);
+        expect(await res.json()).toEqual({ error: "insufficient_scope" });
+      }
+    }
+    expect(deps.store.get(s.id)?.codexSpeed).toBe("codex");
+    expect(config.defaultCodexSpeed).toBe("codex");
+
+    const full = await mint({ scope: "full" });
+    expect((await setSession(full)).status).toBe(200);
+    expect(deps.store.get(s.id)?.codexSpeed).toBe("standard");
+    expect((await setDefault(full)).status).toBe(200);
+    expect(deps.store.getSetting("defaultCodexSpeed")).toBe("fast");
+  } finally {
+    config.defaultCodexSpeed = savedSpeed;
+  }
+});

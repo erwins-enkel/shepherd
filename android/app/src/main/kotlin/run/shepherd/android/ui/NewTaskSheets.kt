@@ -143,6 +143,8 @@ private fun IssueSheet(task: NewTask, onDismiss: () -> Unit) {
 @Composable
 private fun EngineSheet(task: NewTask) {
     val run = task.run
+    val speed = task.defaultSpeedShown
+    LaunchedEffect(speed, task.settings.value?.defaultCodexModel) { speed?.load() }
     LazyColumn {
         engine(
             run.provider,
@@ -153,6 +155,7 @@ private fun EngineSheet(task: NewTask) {
             task::pickModel,
             task::pickEffort,
         )
+        if (speed != null) item("speed") { DefaultSpeedSection(speed, task::pickDefaultSpeed) }
     }
 }
 

@@ -1,6 +1,8 @@
 package run.shepherd.android.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -25,12 +27,14 @@ import run.shepherd.android.R
 import run.shepherd.android.api.models.CodexSpeed
 import run.shepherd.android.api.models.CodexSpeedObservation
 import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.SessionHost
+import run.shepherd.android.herd.Words
 import run.shepherd.android.server.ServerConnection
 import run.shepherd.android.speed.CodexSpeedControl
 import run.shepherd.android.speed.CodexSpeedRules
 import run.shepherd.android.speed.SpeedChoices
 
-/** How fast Codex really runs. A tap shows the saved choice. */
+/** How fast Codex really runs. A tap shows the saved choice and lets it be changed. */
 @Composable
 fun CodexSpeedStrip(connection: ServerConnection, session: Session, live: CodexSpeedObservation?, current: Boolean) {
     if (!CodexSpeedRules.isShown(session)) return
@@ -65,7 +69,6 @@ private fun CodexSpeedSheet(
     // It belongs to this sheet, which stays open while something is being saved.
     val control = remember(connection, session.id) { CodexSpeedControl(session.id, configured, connection.speeds) }
     val scope = rememberCoroutineScope()
-    val open = rememberLinkOpener()
     val machine = session.host
     LaunchedEffect(control, configured) { control.sync(configured) }
     // A server doesn't pass these on for its machines.
@@ -75,26 +78,56 @@ private fun CodexSpeedSheet(
         Line(text(CodexSpeedRules.summary(session, live)))
         val launched = text(CodexSpeedRules.choice(session.codexSpeedLaunch?.applied))
         Line("${stringResource(R.string.codex_speed_at_launch)}: $launched", Palette.Muted, small = true)
-        val offered = machine == null && control.choices != SpeedChoices.OperatorOnly
-        if (offered)
-            for (speed in listOf(CodexSpeed.codex, CodexSpeed.standard, CodexSpeed.fast))
-                Choice(
-                    text(CodexSpeedRules.choice(speed)),
-                    null,
-                    speed == control.value,
-                    enabled = current && !control.busy && control.isEnabled(speed),
-                ) {
-                    scope.launch { control.select(speed) }
-                }
-        else Line("${stringResource(R.string.android_speed_saved)}: ${text(CodexSpeedRules.choice(control.value))}")
-        if (machine != null) Line(stringResource(R.string.android_remote_actions_body, machine.name), Palette.Muted, small = true)
-        else control.note?.let { Line(text(it), Palette.Muted, small = true) }
-        for (note in CodexSpeedRules.notes(session, control.value, control.options)) Line(text(note), Palette.Amber, small = true)
-        control.failure?.let { StatusLine(text(it), Palette.Red) }
-        Line(stringResource(R.string.codex_speed_cost), Palette.Muted, small = true)
-        WideButton(stringResource(R.string.codex_speed_pricing), color = Palette.Muted) { open(PRICING) }
-        WideButton(stringResource(R.string.codex_speed_api_pricing), color = Palette.Muted) { open(API_PRICING) }
+        SpeedFields(
+            control,
+            listOf(CodexSpeed.codex, CodexSpeed.standard, CodexSpeed.fast),
+            enabled = current,
+            machine,
+            CodexSpeedRules.notes(session, control.value, control.options),
+        ) {
+            scope.launch { control.select(it) }
+        }
     }
+}
+
+/** The speed every new Codex task on this server starts with. */
+@Composable
+fun DefaultSpeedSection(control: CodexSpeedControl, onPick: (CodexSpeed) -> Unit) {
+    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Title(stringResource(R.string.codex_speed_default_label))
+        SpeedFields(control, listOf(CodexSpeed.codex, CodexSpeed.fast), onPick = onPick)
+    }
+}
+
+/** What can be chosen, or why it can't, and what it costs. Nothing can be chosen for a session on a [machine]. */
+@Composable
+private fun SpeedFields(
+    control: CodexSpeedControl,
+    speeds: List<CodexSpeed>,
+    enabled: Boolean = true,
+    machine: SessionHost? = null,
+    notes: List<Words> = emptyList(),
+    onPick: (CodexSpeed) -> Unit,
+) {
+    val open = rememberLinkOpener()
+    if (machine == null && control.choices != SpeedChoices.OperatorOnly)
+        for (speed in speeds)
+            Choice(
+                text(CodexSpeedRules.choice(speed)),
+                null,
+                speed == control.value,
+                enabled = enabled && !control.busy && control.isEnabled(speed),
+            ) {
+                onPick(speed)
+            }
+    else Line("${stringResource(R.string.android_speed_saved)}: ${text(CodexSpeedRules.choice(control.value))}")
+    if (machine != null) Line(stringResource(R.string.android_remote_actions_body, machine.name), Palette.Muted, small = true)
+    else control.note?.let { Line(text(it), Palette.Muted, small = true) }
+    for (note in notes) Line(text(note), Palette.Amber, small = true)
+    control.failure?.let { StatusLine(text(it), Palette.Red) }
+    Line(stringResource(R.string.codex_speed_cost), Palette.Muted, small = true)
+    WideButton(stringResource(R.string.codex_speed_pricing), color = Palette.Muted) { open(PRICING) }
+    WideButton(stringResource(R.string.codex_speed_api_pricing), color = Palette.Muted) { open(API_PRICING) }
 }
 
 private const val PRICING = "https://help.openai.com/en/articles/20001275-chatgpt-work-and-codex"

@@ -255,8 +255,8 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   gives up after three minutes without an answer. Local changes are only thrown away with the signature that was
   shown. For herdr and Codex the server alone says what can be done. An action whose answer got lost is called
   uncertain, neither done nor failed.
-- **Codex speed** (`speed/`) is display only: the server takes a new speed only from an operator signed in with
-  the password.
+- **Codex speed** (`speed/`): one session's speed in the session, the default of the server in the new task's
+  engine choice. A server from before #4843 takes neither from an access token; the app then only shows them.
 
 ## New versions of the app
 

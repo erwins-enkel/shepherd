@@ -525,6 +525,14 @@ final class IOSPlanTests: XCTestCase {
         p.update()
         await p.actions.release()
         XCTAssertEqual(fake.releases, 1, "Changing verdict cancels old consent")
+        p.actions.requestConfirmation()
+        XCTAssertFalse(p.actions.confirming, "Go waits until the replaced plan is read")
+        p.update(active: false)
+        p.update(active: true)
+        XCTAssertTrue(p.actions.holdsGo, "Coming back from the background is not reading it")
+        p.update(visible: false)
+        p.update(visible: true)
+        XCTAssertFalse(p.actions.holdsGo, "A tab opened again shows the current plan from the start")
         fake.hold = true
         p.actions.requestConfirmation()
         let send = Task { await p.actions.release() }

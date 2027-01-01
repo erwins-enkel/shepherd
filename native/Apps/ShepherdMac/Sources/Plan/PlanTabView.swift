@@ -53,40 +53,48 @@ struct PlanTabBody: View {
     var answerWriter: QuestionFormWriter?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                environments
-                if actions.shown.state == .changed {
-                    Text(L.t("planpanel_current_unreviewed")).foregroundStyle(.orange)
-                        .accessibilityIdentifier("plan-current-unreviewed")
-                } else if actions.edited {
-                    Text(L.t("planpanel_edited_note")).foregroundStyle(.orange)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    environments.id("plan-top")
+                    if actions.shown.state == .changed {
+                        Text(L.t("planpanel_current_unreviewed")).foregroundStyle(.orange)
+                            .accessibilityIdentifier("plan-current-unreviewed")
+                    } else if actions.edited {
+                        Text(L.t("planpanel_edited_note")).foregroundStyle(.orange)
+                    }
+                    plan
+                    if let gate = actions.gate { verdict(gate) }
+                    if let note = actions.chip.statusNote(stalled: actions.stalled) { Text(verbatim: note) }
+                    if actions.heldAtCap {
+                        Text(actions.stalled ? L.t("planpanel_review_at_cap") : L.t("planpanel_review_at_cap_no_resume"))
+                    }
+                    if actions.planUnavailable { Text(L.t("planpanel_review_plan_unavailable")) }
+                    if let key = actions.outcome { Text(verbatim: L.t(key)).accessibilityIdentifier("plan-review-outcome") }
+                    if actions.stalled { stallActions }
+                    if let key = actions.quotaOutcome { Text(verbatim: L.t(key)) }
+                    footer
+                    if let key = actions.planNote ?? actions.releaseNote {
+                        Text(verbatim: L.t(key)).foregroundStyle(.orange)
+                            .accessibilityIdentifier("plan-release-note")
+                    }
+                    if actions.unread {
+                        Button(L.t("planpanel_read_current")) {
+                            actions.readCurrent()
+                            proxy.scrollTo("plan-top", anchor: .top)
+                        }.accessibilityIdentifier("plan-read-current")
+                    }
                 }
-                plan
-                if let gate = actions.gate { verdict(gate) }
-                if let note = actions.chip.statusNote(stalled: actions.stalled) { Text(verbatim: note) }
-                if actions.heldAtCap {
-                    Text(actions.stalled ? L.t("planpanel_review_at_cap") : L.t("planpanel_review_at_cap_no_resume"))
-                }
-                if actions.planUnavailable { Text(L.t("planpanel_review_plan_unavailable")) }
-                if let key = actions.outcome { Text(verbatim: L.t(key)).accessibilityIdentifier("plan-review-outcome") }
-                if actions.stalled { stallActions }
-                if let key = actions.quotaOutcome { Text(verbatim: L.t(key)) }
-                footer
-                if let key = actions.planNote ?? actions.releaseNote {
-                    Text(verbatim: L.t(key)).foregroundStyle(.orange)
-                        .accessibilityIdentifier("plan-release-note")
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-        }
-        .accessibilityIdentifier("detail-tab-plan")
-        .confirmationDialog(L.t("planpanel_go"), isPresented: $actions.confirming, titleVisibility: .visible) {
-            Button(L.t("planpanel_go")) { Task { await actions.release() } }
-            Button(L.t("common_cancel"), role: .cancel) { actions.cancelConfirmation() }
-        } message: {
-            Text(verbatim: actions.confirmationMessage)
+            .accessibilityIdentifier("detail-tab-plan")
+            .confirmationDialog(L.t("planpanel_go"), isPresented: $actions.confirming, titleVisibility: .visible) {
+                Button(L.t("planpanel_go")) { Task { await actions.release() } }
+                Button(L.t("common_cancel"), role: .cancel) { actions.cancelConfirmation() }
+            } message: {
+                Text(verbatim: actions.confirmationMessage)
+            }
         }
     }
 
@@ -174,7 +182,7 @@ struct PlanTabBody: View {
                 }
                 if actions.canRelease {
                     Button(L.t("planpanel_go")) { actions.requestConfirmation() }
-                        .disabled(actions.inFlight || actions.quotaBusy != nil)
+                        .disabled(actions.inFlight || actions.quotaBusy != nil || actions.holdsGo)
                         .accessibilityIdentifier("plan-go")
                 }
             }

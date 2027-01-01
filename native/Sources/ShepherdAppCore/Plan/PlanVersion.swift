@@ -10,7 +10,7 @@ public struct PlanVersion: Equatable, Sendable {
         case changed
         /// The live file before any review.
         case draft
-        /// Nothing to show.
+        /// Nothing to show, or not known yet.
         case none
     }
     /// How the read of the live file stands.
@@ -34,15 +34,12 @@ public struct PlanVersion: Equatable, Sendable {
         session.planPhase?.known == .planning && session.status.known != .archived && gate?.approved != false
     }
 
-    /// A pending, missing or failed read falls back to the reviewed text and its hash, so a Go sent
-    /// from there is refused by the server when the file has changed.
-    /// The web shows nothing while the read is pending. Here every Go needs a confirmation for the text
-    /// on screen (`PlanTabActions`): an open question is dropped when the text changes, and a retry of a
-    /// withheld Go asks again.
+    /// Nothing while the read is pending, so the text can't change under the reader when it arrives. A
+    /// missing or failed read falls back to the reviewed text and its hash: a Go sent from there is
+    /// refused by the server when the file has changed.
     static func shown(session: Session, gate: PlanGate?, read: Read?) -> PlanVersion {
-        let current = read.flatMap { read in
-            readsLive(session: session, gate: gate) && read.gateHash == gate?.planHash ? read.result : nil
-        }
+        let reads = readsLive(session: session, gate: gate)
+        let current = read.flatMap { reads && $0.gateHash == gate?.planHash ? $0.result : nil }
         var file: PlanSnapshot?
         let live: Live
         switch current {
@@ -54,7 +51,7 @@ public struct PlanVersion: Equatable, Sendable {
         if let file, file.planHash != gate?.planHash {
             return .init(state: gate == nil ? .draft : .changed, text: file.plan, hash: file.planHash, live: live)
         }
-        guard let gate else { return .init(state: .none, text: "", hash: nil, live: live) }
+        guard let gate, !reads || current != nil else { return .init(state: .none, text: "", hash: nil, live: live) }
         return .init(state: .reviewed, text: gate.plan, hash: gate.planHash, live: live)
     }
 }

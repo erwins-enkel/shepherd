@@ -67,7 +67,7 @@ public final class PlanTabActions {
     public private(set) var quotaBusy: Bool?
     public private(set) var quotaOutcome: StaticString?
     public private(set) var releaseNote: StaticString?
-    /// Go was not sent or refused because the live plan is not the one that was shown (#4814).
+    /// The server refused Go because the live plan is not the one that was shown (#4814).
     private var planChanged = false
     /// A Go the server withheld (#3434): its 409 code bridges until the gate update carrying the
     /// same `effortSwitchError` arrives.
@@ -78,6 +78,9 @@ public final class PlanTabActions {
     private var pendingSkipsEffortSwitch = false
     /// The plan the last Go was confirmed for. A retry needs no new question only for this one.
     private var confirmedHash: String?
+    /// The plan the operator has in front of them: the first one shown, then each one they opened
+    /// through the notice (`readCurrent`).
+    private var readHash: String?
     private let writer: PlanTabWriter
     private let isCurrent: @MainActor () -> Bool
     private let sleep: @MainActor (Duration) async throws -> Void
@@ -117,7 +120,31 @@ public final class PlanTabActions {
     private var readSequence = 0
 
     /// What the views show and Go releases are one value, so Go can never start unread text.
-    public var shown: PlanVersion { .shown(session: effectiveSession, gate: gate, read: read) }
+    public var shown: PlanVersion {
+        // A writer that can't read the live plan leaves nothing to wait for.
+        let latest = writer.plan == nil ? PlanVersion.Read(gateHash: gate?.planHash, result: .missing) : read
+        return .shown(session: effectiveSession, gate: gate, read: latest)
+    }
+
+    /// Another text arrived in the open tab. Go waits until it is read (#4814).
+    public var unread: Bool {
+        guard canRelease, let hash = shown.hash, let readHash else { return false }
+        return hash != readHash
+    }
+    /// Go has no text the operator has read.
+    public var holdsGo: Bool { unread || shown.hash == nil }
+
+    /// The tab opens: nobody is reading an earlier text, so the next one shown counts as the first.
+    public func opened() {
+        read = nil
+        readHash = nil
+    }
+
+    public func readCurrent() {
+        guard let hash = shown.hash else { return }
+        readHash = hash
+        planChanged = false
+    }
 
     /// Changes whenever the live plan has to be read again.
     public struct ReadKey: Hashable { let reads: Bool, gateHash: String?, liveHash: String? }
@@ -143,7 +170,7 @@ public final class PlanTabActions {
 
     /// What to say when there is no text to show.
     public var emptyPlanKey: StaticString {
-        guard gate == nil, readKey.reads else { return "planpanel_empty" }
+        guard readKey.reads, gate == nil || shown.live == .loading else { return "planpanel_empty" }
         switch shown.live {
         case .loading: return "planpanel_draft_loading"
         case .failed: return "planpanel_draft_load_failed"
@@ -161,8 +188,9 @@ public final class PlanTabActions {
     public var edited: Bool { PlanGateChip.edited(freshGate) }
     /// What to say about a plan that is not the one the operator read.
     public var planNote: StaticString? {
-        if shown.live == .failed, edited || planChanged { return "planpanel_current_failed" }
-        return planChanged ? "planpanel_plan_changed" : nil
+        let changed = planChanged || unread
+        if shown.live == .failed, edited || changed { return "planpanel_current_failed" }
+        return changed ? "planpanel_plan_changed" : nil
     }
 
     public var gate: PlanGate? { model.gates[session.id] }
@@ -202,13 +230,9 @@ public final class PlanTabActions {
         }
         if gate != nil || !canReview { planUnavailable = false }
         if gate?.approved != false || (gate?.round ?? 0) < (gate?.cap ?? 0) { heldAtCap = false }
-        if !canRelease || pendingGate != gate {
-            cancelConfirmation()
-        } else if let asked = pendingHash, asked != shown.hash {
-            // The question was about the text that was on screen until now.
-            cancelConfirmation()
-            planChanged = true
-        }
+        if readHash == nil { readHash = shown.hash }
+        // An open question is about the text that was on screen when it was asked.
+        if !canRelease || pendingGate != gate || pendingHash != shown.hash { cancelConfirmation() }
     }
 
     public func review() async {
@@ -251,7 +275,7 @@ public final class PlanTabActions {
     public func requestConfirmation() { requestConfirmation(skipEffortSwitch: false) }
 
     private func requestConfirmation(skipEffortSwitch: Bool) {
-        guard isCurrent(), canRelease, !inFlight, quotaBusy == nil else { return }
+        guard isCurrent(), canRelease, !holdsGo, !inFlight, quotaBusy == nil else { return }
         pendingGate = gate
         pendingHash = shown.hash
         pendingSkipsEffortSwitch = skipEffortSwitch
@@ -273,12 +297,11 @@ public final class PlanTabActions {
 
     /// The withheld notice's two ways out (#3434): Retry Go, or Go at planning effort via
     /// `skipEffortSwitch`. No second confirmation for the plan the original Go was confirmed for; any
-    /// other text on screen, or a Go confirmed elsewhere, is asked about first (#4814).
+    /// other text, once read, or a Go confirmed elsewhere, is asked about first (#4814).
     public func retryWithheldGo(skipEffortSwitch: Bool) async {
-        guard isCurrent(), effortSwitch?.isWithheld == true, canRelease, let planHash = shown.hash,
+        guard isCurrent(), effortSwitch?.isWithheld == true, canRelease, !unread, let planHash = shown.hash,
               !inFlight, quotaBusy == nil else { return }
         guard planHash == confirmedHash else {
-            if confirmedHash != nil { planChanged = true }
             requestConfirmation(skipEffortSwitch: skipEffortSwitch)
             return
         }

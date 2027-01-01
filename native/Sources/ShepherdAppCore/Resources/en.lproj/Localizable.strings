@@ -2584,6 +2584,7 @@
 "planpanel_quota_resume" = "Resume with findings";
 "planpanel_quota_resuming" = "Resuming…";
 "planpanel_quota_unreachable" = "Couldn't reach the planning pane. The plan was not resumed.";
+"planpanel_read_current" = "Read the current plan";
 "planpanel_review_already_approved" = "Plan already approved; ready to start.";
 "planpanel_review_at_cap" = "Re-reviewing at the rework cap. The reviewer can still approve the plan, but if it requests changes again those findings will not be sent to the planning agent. Use “Resume with findings” to reset the budget and re-send them.";
 "planpanel_review_at_cap_no_resume" = "Re-reviewing at the rework cap. The reviewer can still approve the plan. If it requests changes instead, those findings will not be sent to the planning agent — “Resume with findings” then appears here to reset the budget and re-send them.";

@@ -1688,6 +1688,7 @@ export const KEYS_PLAN: readonly string[] = [
   "planpanel_quota_resume",
   "planpanel_quota_resuming",
   "planpanel_quota_unreachable",
+  "planpanel_read_current",
   "planpanel_review_already_approved",
   "planpanel_review_at_cap",
   "planpanel_review_at_cap_no_resume",

@@ -21,18 +21,20 @@ private struct IOSPlanInstance: View {
     let presentation: IOSPlanPresentation
 
     var body: some View {
-        ScrollView { IOSPlanBody(presentation: presentation) }
-            .accessibilityIdentifier("detail-tab-plan")
-            .task(id: presentation.actions.readKey) { await presentation.actions.loadPlan() }
-            .onAppear { presentation.update(session: session, visible: true, active: scenePhase == .active) }
-            .onChange(of: scenePhase) { _, phase in presentation.update(active: phase == .active) }
-            .onChange(of: session) { _, value in presentation.update(session: value) }
-            .onChange(of: presentation.actions.gate) { _, _ in presentation.update() }
-            .onChange(of: presentation.actions.reviewing) { _, _ in presentation.update() }
-            .onChange(of: presentation.actions.inFlight) { _, _ in presentation.update() }
-            .onChange(of: presentation.actions.quotaBusy) { _, _ in presentation.update() }
-            .onChange(of: presentation.access.allowed) { _, _ in presentation.update() }
-            .onDisappear { presentation.disappear() }
+        ScrollViewReader { proxy in
+            ScrollView { IOSPlanBody(presentation: presentation, scrollToTop: { proxy.scrollTo(IOSPlanBody.topID, anchor: .top) }) }
+                .accessibilityIdentifier("detail-tab-plan")
+                .task(id: presentation.actions.readKey) { await presentation.actions.loadPlan() }
+                .onAppear { presentation.update(session: session, visible: true, active: scenePhase == .active) }
+                .onChange(of: scenePhase) { _, phase in presentation.update(active: phase == .active) }
+                .onChange(of: session) { _, value in presentation.update(session: value) }
+                .onChange(of: presentation.actions.gate) { _, _ in presentation.update() }
+                .onChange(of: presentation.actions.reviewing) { _, _ in presentation.update() }
+                .onChange(of: presentation.actions.inFlight) { _, _ in presentation.update() }
+                .onChange(of: presentation.actions.quotaBusy) { _, _ in presentation.update() }
+                .onChange(of: presentation.access.allowed) { _, _ in presentation.update() }
+                .onDisappear { presentation.disappear() }
+        }
     }
 }
 
@@ -40,6 +42,8 @@ private struct IOSPlanInstance: View {
 struct IOSPlanBody: View {
     let presentation: IOSPlanPresentation
     var fixture = false
+    var scrollToTop: () -> Void = {}
+    static let topID = "plan-top"
     private var actions: PlanTabActions { presentation.actions }
     var body: some View {
         @Bindable var actions = presentation.actions
@@ -60,7 +64,7 @@ struct IOSPlanBody: View {
                 Text(verbatim: L.t("native_ios_plan_readonly")).foregroundStyle(SessionListStyle.muted)
                     .accessibilityIdentifier("plan-readonly")
             }
-            environments
+            environments.id(Self.topID)
             if actions.shown.state == .changed {
                 Text(verbatim: L.t("planpanel_current_unreviewed")).foregroundStyle(SessionListStyle.amber)
                     .accessibilityIdentifier("plan-current-unreviewed")
@@ -106,6 +110,10 @@ struct IOSPlanBody: View {
             if let key = actions.planNote ?? (actions.effortSwitch?.isWithheld == true ? nil : actions.releaseNote) {
                 Text(verbatim: L.t(key)).foregroundStyle(SessionListStyle.amber).accessibilityIdentifier("plan-release-note")
             }
+            if actions.unread {
+                Button(L.t("planpanel_read_current")) { actions.readCurrent(); scrollToTop() }
+                    .accessibilityIdentifier("plan-read-current")
+            }
         }
         .sessionFont().foregroundStyle(SessionListStyle.ink).padding(16)
         .fixedSize(horizontal: false, vertical: true)
@@ -143,7 +151,7 @@ struct IOSPlanBody: View {
                     .accessibilityHint(L.t("effort_switch_go_planning_body"))
                     .accessibilityIdentifier("plan-effort-go-planning")
             }
-            .disabled(!presentation.allowsActions || actions.inFlight || actions.quotaBusy != nil)
+            .disabled(!presentation.allowsActions || actions.inFlight || actions.quotaBusy != nil || actions.holdsGo)
             .padding(12).frame(maxWidth: .infinity, alignment: .leading)
             .overlay { Rectangle().stroke(SessionListStyle.amber) }
             .accessibilityElement(children: .contain)
@@ -204,7 +212,7 @@ struct IOSPlanBody: View {
             }
             if actions.canRelease {
                 Button(L.t("planpanel_go")) { actions.requestConfirmation() }
-                    .disabled(!presentation.allowsActions || actions.inFlight || actions.quotaBusy != nil)
+                    .disabled(!presentation.allowsActions || actions.inFlight || actions.quotaBusy != nil || actions.holdsGo)
                     .accessibilityIdentifier("plan-go")
             }
             if actions.reviewBlock == .approved { Text(verbatim: L.t("planpanel_review_already_approved")).foregroundStyle(SessionListStyle.muted) }

@@ -44450,6 +44450,23 @@
         }
       }
     },
+    "planpanel_read_current": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktuellen Plan lesen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the current plan"
+          }
+        }
+      }
+    },
     "planpanel_review_already_approved": {
       "extractionState": "manual",
       "localizations": {

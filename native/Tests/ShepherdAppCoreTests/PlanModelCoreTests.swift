@@ -489,7 +489,7 @@ struct PlanTabTests {
         .init(plan: text, planHash: hash, revision: nil)
     }
 
-    /// #4814: the shown plan falls back to the reviewed one unless a current read says otherwise.
+    /// #4814: nothing is shown until its own read is in; without a readable file it is the reviewed one.
     @Test func shownPlanFollowsOnlyACurrentRead() async throws {
         let (model, session) = await fixture(approved: true)
         defer { model.teardown() }
@@ -503,16 +503,21 @@ struct PlanTabTests {
         let stale = PlanVersion.Read(gateHash: "earlier", result: .loaded(live("# Edited", hash: "edited")))
         let same = PlanVersion.Read(gateHash: "hash", result: .loaded(live("# Deployment\n", hash: "hash")))
         let reads: [PlanVersion.Read?] = [
-            nil, stale, same, PlanVersion.Read(gateHash: "hash", result: .missing),
+            same, PlanVersion.Read(gateHash: "hash", result: .missing),
             PlanVersion.Read(gateHash: "hash", result: .failed),
         ]
         for read in reads {
             let version = shown(read, gate: gate, session: session)
             #expect(version.state == .reviewed && version.text == "# Deployment" && version.hash == "hash")
         }
+        for read in [nil, stale] {
+            let version = shown(read, gate: gate, session: session)
+            #expect(version.state == .none && version.hash == nil && version.live == .loading)
+        }
         var executing = session
         executing.planPhase = .init(known: .executing)
         #expect(shown(edit, gate: gate, session: executing).state == .reviewed)
+        #expect(shown(nil, gate: gate, session: executing).state == .reviewed)
         let draft = PlanVersion.Read(gateHash: nil, result: .loaded(live("# Draft", hash: "draft")))
         #expect(shown(draft, gate: nil, session: session).state == .draft)
         #expect(shown(nil, gate: nil, session: session).hash == nil)
@@ -528,7 +533,10 @@ struct PlanTabTests {
         writer.go = { _, hash, _ in hashes.append(hash); return results.removeFirst() }
         let actions = PlanTabActions(session: session, model: model, writer: writer)
         defer { actions.teardown(); model.teardown() }
-        #expect(actions.shown.hash == "hash" && actions.reviewBlock == .approved)
+        #expect(actions.holdsGo && actions.reviewBlock == .approved)
+        #expect(L.t(actions.emptyPlanKey) == L.t("planpanel_draft_loading"))
+        actions.requestConfirmation()
+        #expect(!actions.confirming, "there is no text to confirm yet")
         await actions.loadPlan()
         #expect(actions.shown.state == .changed && actions.edited)
         #expect(actions.reviewBlock == nil, "the read knows of the edit before the gate does")
@@ -537,6 +545,7 @@ struct PlanTabTests {
         #expect(hashes == ["first"] && actions.canRelease)
         #expect(actions.planNote.map { L.t($0) } == L.t("planpanel_plan_changed"))
         #expect(actions.shown.text == "# Second edit")
+        actions.readCurrent()
         actions.requestConfirmation()
         await actions.release()
         #expect(hashes == ["first", "second"] && !actions.canRelease)
@@ -547,12 +556,14 @@ struct PlanTabTests {
         let (model, session) = await fixture(approved: true)
         var hashes: [String] = []
         var writer = writer()
-        let edit = live("# Edited", hash: "edited")
-        writer.plan = { _ in edit }
+        var plans = [live("# Deployment", hash: "hash"), live("# Edited", hash: "edited")]
+        writer.plan = { _ in plans.removeFirst() }
         writer.go = { _, hash, _ in hashes.append(hash); return .started }
         let actions = PlanTabActions(session: session, model: model, writer: writer)
         defer { actions.teardown(); model.teardown() }
+        await actions.loadPlan()
         actions.requestConfirmation()
+        #expect(actions.confirming)
         await actions.loadPlan()
         #expect(!actions.confirming)
         #expect(actions.planNote.map { L.t($0) } == L.t("planpanel_plan_changed"))
@@ -560,7 +571,33 @@ struct PlanTabTests {
         #expect(hashes.isEmpty)
     }
 
-    /// An edit that lands between a withheld Go and its retry needs its own confirmation.
+    /// An edit that arrives in the open tab, with no question open, holds Go until it is read.
+    @Test func editArrivingInTheOpenTabHoldsGoUntilItIsRead() async throws {
+        let (model, session) = await fixture(approved: true)
+        var plans = [live("# First edit", hash: "first"), live("# Second edit", hash: "second")]
+        var hashes: [String] = []
+        var writer = writer()
+        writer.plan = { _ in plans.removeFirst() }
+        writer.go = { _, hash, _ in hashes.append(hash); return .started }
+        let actions = PlanTabActions(session: session, model: model, writer: writer)
+        defer { actions.teardown(); model.teardown() }
+        await actions.loadPlan()
+        #expect(!actions.unread && !actions.holdsGo && actions.planNote == nil)
+        await actions.loadPlan()
+        #expect(actions.shown.text == "# Second edit" && actions.unread && actions.holdsGo)
+        #expect(actions.planNote.map { L.t($0) } == L.t("planpanel_plan_changed"))
+        actions.requestConfirmation()
+        #expect(!actions.confirming)
+        await actions.release()
+        #expect(hashes.isEmpty)
+        actions.readCurrent()
+        #expect(!actions.holdsGo && actions.planNote == nil)
+        actions.requestConfirmation()
+        await actions.release()
+        #expect(hashes == ["second"] && !actions.canRelease)
+    }
+
+    /// An edit that lands between a withheld Go and its retry has to be read and confirmed.
     @Test(arguments: [false, true])
     func retryOfAWithheldGoAsksAgainForAChangedPlan(skipEffortSwitch: Bool) async throws {
         let (model, session) = await fixture(approved: true)
@@ -568,8 +605,8 @@ struct PlanTabTests {
         var hashes: [String] = []
         var skips: [Bool] = []
         var writer = writer()
-        let edit = live("# Edited", hash: "edited")
-        writer.plan = { _ in edit }
+        var plans = [live("# Deployment", hash: "hash"), live("# Edited", hash: "edited")]
+        writer.plan = { _ in plans.removeFirst() }
         writer.go = { _, hash, skip in
             hashes.append(hash)
             skips.append(skip)
@@ -577,15 +614,19 @@ struct PlanTabTests {
         }
         let actions = PlanTabActions(session: session, model: model, writer: writer)
         defer { actions.teardown(); model.teardown() }
+        await actions.loadPlan()
         actions.requestConfirmation()
         await actions.release()
         #expect(hashes == ["hash"] && actions.effortSwitch?.isWithheld == true)
         await actions.loadPlan()
         #expect(actions.shown.hash == "edited")
         await actions.retryWithheldGo(skipEffortSwitch: skipEffortSwitch)
+        #expect(!actions.confirming, "the new text has to be read first")
+        #expect(actions.planNote.map { L.t($0) } == L.t("planpanel_plan_changed"))
+        actions.readCurrent()
+        await actions.retryWithheldGo(skipEffortSwitch: skipEffortSwitch)
         #expect(hashes == ["hash"], "the confirmation was for the earlier text")
         #expect(actions.confirming)
-        #expect(actions.planNote.map { L.t($0) } == L.t("planpanel_plan_changed"))
         await actions.release()
         #expect(hashes == ["hash", "edited"])
         #expect(skips == [false, skipEffortSwitch], "the confirmed retry keeps its choice")

@@ -2584,6 +2584,7 @@
 "planpanel_quota_resume" = "Mit Befunden fortsetzen";
 "planpanel_quota_resuming" = "Setze fort…";
 "planpanel_quota_unreachable" = "Der Planungsbereich war nicht erreichbar. Der Plan wurde nicht fortgesetzt.";
+"planpanel_read_current" = "Aktuellen Plan lesen";
 "planpanel_review_already_approved" = "Plan bereits freigegeben; bereit zum Start.";
 "planpanel_review_at_cap" = "Erneute Prüfung am Überarbeitungslimit. Der Prüfer kann den Plan weiterhin freigeben, aber falls er erneut Änderungen verlangt, werden diese Befunde nicht an den Planungs-Agenten gesendet. Mit „Mit Befunden fortsetzen“ das Budget zurücksetzen und erneut senden.";
 "planpanel_review_at_cap_no_resume" = "Erneute Prüfung am Überarbeitungslimit. Der Prüfer kann den Plan weiterhin freigeben. Verlangt er stattdessen Änderungen, werden diese Befunde nicht an den Planungs-Agenten gesendet – „Mit Befunden fortsetzen“ erscheint dann hier, um das Budget zurückzusetzen und sie erneut zu senden.";

@@ -10192,13 +10192,16 @@ components:
         agentProvider:
           allOf:
             - $ref: "#/components/schemas/AgentProvider"
+          x-shepherd-kotlin-free-form: true
           nullable: true
         model:
           type: string
           nullable: true
+          x-shepherd-kotlin-free-form: true
         effort:
           type: string
           nullable: true
+          x-shepherd-kotlin-free-form: true
         ignoreUsageCeiling:
           type: boolean
         landing:
@@ -10209,6 +10212,7 @@ components:
         machine:
           type: string
           nullable: true
+          x-shepherd-kotlin-free-form: true
     EpicUpdateResult:
       description: "PUT /api/epic and POST /api/epic/approve-next answer the re-assembled Epic, or `{ok: true}` when the drain can no longer assemble it (the run was still saved / approved)."
       oneOf:
@@ -10331,6 +10335,7 @@ components:
           description: The option id to preselect — the enabled confined fix, else trusted as the only way; null without options.
     EpicAutoFixState:
       type: object
+      x-shepherd-kotlin-free-form: true
       additionalProperties: false
       description: "Settings a fix writes, or what they held before (the `previous` Undo sends back as `restore`): the repo's stored sandbox setting and/or the epic's CLI settings. Only the fields in play; at least one. model is checked against agentProvider as in EpicRunPatch."
       minProperties: 1

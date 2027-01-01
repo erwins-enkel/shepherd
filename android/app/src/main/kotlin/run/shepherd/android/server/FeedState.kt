@@ -5,9 +5,15 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import run.shepherd.android.api.models.AutoMergeStatus
+import run.shepherd.android.api.models.CompletedEpic
+import run.shepherd.android.api.models.CompletedEpicClearedEvent
+import run.shepherd.android.api.models.DrainStatus
+import run.shepherd.android.api.models.Epic
 import run.shepherd.android.api.models.ReviewFeedbackPending
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.client.ShepherdJson
+import run.shepherd.android.epics.EpicKey
+import run.shepherd.android.epics.key
 import run.shepherd.android.herd.HerdData
 import run.shepherd.android.herd.Reviewer
 
@@ -42,7 +48,8 @@ internal fun HerdData.after(frame: StreamEvent.Frame): HerdData {
 }
 
 /** What the frames that don't say `id` call it. */
-private val keys = mapOf("queue:update" to "sessionId", "automerge:status" to "repoPath")
+private val keys = mapOf("queue:update" to "sessionId", "automerge:status" to "repoPath", "drain:status" to "repoPath") +
+    listOf("update", "completed", "landing-gate", "completed-cleared").associate { "epic:$it" to "repoPath" }
 
 private typealias Change = HerdData.(id: String, data: JsonObject) -> HerdData
 
@@ -88,6 +95,9 @@ private fun HerdData.keep(id: (String) -> Boolean): HerdData =
         agentAlive = agentAlive?.filterKeys(id),
         owedSteps = owedSteps?.filterKeys(id),
     )
+
+private fun HerdData.withCompleted(epic: CompletedEpic): HerdData =
+    copy(completedEpics = completedEpics?.map { if (it.key == epic.key) epic else it })
 
 /** Without what is known about sessions that aren't listed. */
 internal fun HerdData.pruned(): HerdData {
@@ -173,6 +183,26 @@ private val changes: Map<String, Change> =
         "automerge:status" to { repo, data -> copy(autoMerge = autoMerge?.with(repo, decode<AutoMergeStatus>(data))) },
         "session:claude-alive" to { id, data -> copy(agentAlive = agentAlive?.with(id, data.read<Boolean>("claudeAlive"))) },
         "session:recap" to { id, data -> copy(recaps = recaps.with(id, data.read("recap"))) },
+        "drain:status" to { repo, data -> copy(drain = drain?.with(repo, decode<DrainStatus>(data))) },
+        "epic:update" to
+            { _, data ->
+                val epic = decode<Epic>(data)
+                copy(announcedEpics = announcedEpics + (epic.key to epic))
+            },
+        "epic:completed" to
+            { _, data ->
+                val epic = decode<CompletedEpic>(data)
+                if (completedEpics.orEmpty().any { it.key == epic.key }) withCompleted(epic)
+                else copy(completedEpics = completedEpics?.let { listOf(epic) + it })
+            },
+        // Only about one that is listed.
+        "epic:landing-gate" to { _, data -> withCompleted(decode(data)) },
+        "epic:completed-cleared" to
+            { _, data ->
+                val cleared = decode<CompletedEpicClearedEvent>(data)
+                val key = EpicKey(cleared.repoPath, cleared.parentIssueNumber)
+                copy(completedEpics = completedEpics?.filter { it.key != key })
+            },
         "session:working-blocked" to
             { id, data -> copy(workingBlocked = workingBlocked.with(id, data.read("working"))) },
     )

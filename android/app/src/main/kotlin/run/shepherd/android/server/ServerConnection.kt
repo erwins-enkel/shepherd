@@ -23,6 +23,7 @@ import run.shepherd.android.chat.SessionChats
 import run.shepherd.android.client.shepherdApi
 import run.shepherd.android.dictation.Dictations
 import run.shepherd.android.dictation.VoicePhone
+import run.shepherd.android.epics.ServerEpics
 import run.shepherd.android.plan.ServerPlans
 import run.shepherd.android.prompts.ServerPrompts
 import run.shepherd.android.push.PushPhone
@@ -153,6 +154,18 @@ class ServerConnection(
             feed.news,
             list = feed::add,
             scope = mainScope,
+        )
+    }
+
+    /** Used from the main thread only. */
+    val epics by lazy {
+        ServerEpics(
+            EpicApi(api, once, slow) { signInExpired() },
+            feed.state,
+            feed.news,
+            reread = feed::rereadEpics,
+            scope = mainScope,
+            now = System::currentTimeMillis,
         )
     }
 

@@ -17,10 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
+import run.shepherd.android.epics.EpicKey
 import run.shepherd.android.push.PushStore
 import run.shepherd.android.server.Servers
 
-/** Signed out: the form or the scanner. Signed in: the session list, and over it a session, a recap, a new task or the settings. */
+/** Signed out: the form or the scanner. Signed in: the session list, and over it a session, an epic, a recap, a new task or the settings. */
 @Composable
 fun RootScreen(
     servers: Servers,
@@ -45,6 +46,8 @@ fun RootScreen(
             val session = sessions.lastOrNull()
             // The finished session whose recap is open.
             var recap by rememberSaveable(connection.profile.id.toString()) { mutableStateOf<String?>(null) }
+            // A session or a new task opened from it covers it.
+            var epic by rememberSaveable(connection.profile.id.toString()) { mutableStateOf<EpicKey?>(null) }
             // Keeps where a screen was scrolled to while another one covers it.
             val screens = rememberSaveableStateHolder()
             LaunchedEffect(tapped) {
@@ -54,6 +57,7 @@ fun RootScreen(
                     inSettings = false
                     composing = false
                     recap = null
+                    epic = null
                     sessions = listOf(target.session)
                 }
             }
@@ -82,13 +86,24 @@ fun RootScreen(
                         composing = false
                         sessions = listOf(it)
                     }
+                epic != null ->
+                    epic?.let { key ->
+                        val back = {
+                            epic = null
+                            screens.removeState(key)
+                        }
+                        BackHandler(onBack = back)
+                        screens.SaveableStateProvider(key) {
+                            EpicScreen(connection, key, back, { sessions = listOf(it) }) { composing = true }
+                        }
+                    }
                 recap != null -> {
                     BackHandler { recap = null }
                     recap?.let { id -> RecapScreen(connection, id) { recap = null } }
                 }
                 else ->
                     screens.SaveableStateProvider("list") {
-                        HerdScreen(connection, herd, { sessions = listOf(it) }, { recap = it }, onNew = { composing = true }) {
+                        HerdScreen(connection, herd, { sessions = listOf(it) }, { recap = it }, { epic = it }, onNew = { composing = true }) {
                             inSettings = true
                         }
                     }

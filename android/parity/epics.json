@@ -15,13 +15,14 @@
         "Sessions/IOSEpicPolicy.swift",
         "Sessions/IOSEpicCopy.swift"
       ],
-      "status": "missing"
+      "status": "partial",
+      "reason": "Epics that run on a connected machine are left out."
     },
     {
       "id": "epic-sheet",
       "feature": "Epic and child details",
       "ios": ["Sessions/IOSEpicSheet.swift", "Sessions/IOSEpicChildSheet.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "epic-control",
@@ -34,7 +35,7 @@
         "Sessions/IOSEpicHold.swift",
         "Sessions/IOSEpicRowHalt.swift"
       ],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "epic-outcomes",
@@ -44,7 +45,8 @@
         "Sessions/IOSEpicOutcomeSections.swift",
         "Sessions/IOSEpicOutcomeViews.swift"
       ],
-      "status": "missing"
+      "status": "partial",
+      "reason": "No \"How it works\" help text, and no epics of several servers."
     }
   ]
 }

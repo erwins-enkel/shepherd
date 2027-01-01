@@ -30,6 +30,7 @@ import run.shepherd.android.api.models.PrState
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.api.models.SpawnPhase
 import run.shepherd.android.herd.session
+import run.shepherd.android.epics.completedJson
 import run.shepherd.android.herd.sessionJson
 
 class SessionFeedTest {
@@ -48,7 +49,7 @@ class SessionFeedTest {
         server.acceptEvents()
         sessions("s1", "s2")
         for (route in maps) server.on(route, 200, "{}")
-        for (route in listOf("automerge", "manual-steps/outstanding")) server.on("GET /api/$route", 200, "[]")
+        for (route in listOf("automerge", "manual-steps/outstanding", "drain", "epics/completed")) server.on("GET /api/$route", 200, "[]")
         for (route in listOf("reviews", "plan-gates")) server.on("GET /api/$route/inflight", 200, "[]")
     }
 
@@ -380,5 +381,14 @@ class SessionFeedTest {
         runBlocking { withTimeout(5_000) { connection.state.first { it is ServerState.Reachable } } }
         // Push starts with it.
         server.awaitRequest("GET /api/push/vapid")
+    }
+
+    @Test
+    fun `a finished epic is listed at once and read again for what its frame leaves out`() {
+        val (socket, _) = live()
+        server.on("GET /api/epics/completed", 200, "[${completedJson(landing = """"landingReady":true,""")}]")
+        socket.send("epic:completed", completedJson())
+        await("listed and ready") { it.herd.completedEpics?.singleOrNull()?.landingReady == true }
+        assertEquals(1, feed.news.value[SessionFeed.EPIC_COMPLETED])
     }
 }

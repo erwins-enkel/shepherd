@@ -186,7 +186,7 @@ object HerdPartition {
 }
 
 /** As a person sorts: "Ä" beside "a", and "repo10" after "repo9". */
-private object NaturalOrder : Comparator<String> {
+object NaturalOrder : Comparator<String> {
     private val parts = Regex("[0-9]+|[^0-9]+")
 
     override fun compare(a: String, b: String): Int {

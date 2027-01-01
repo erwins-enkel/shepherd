@@ -147,6 +147,16 @@ describe("OpenAPI Generator (Kotlin) derivation", () => {
     expect(session.codexLaunchId).toMatchObject({ type: "string" });
   });
 
+  test("a value whose explicit null means something stays free-form", async () => {
+    const marked = { type: ["string", "null"], "x-shepherd-kotlin-free-form": true };
+    const out = (await deriveSchema({ type: "object", properties: { a: marked } }))!;
+    expect(Object.keys((out.properties as Obj).a as Obj)).toEqual(["description"]);
+    const patch = schemasOf(derived).EpicRunPatch!.properties as Obj;
+    for (const name of ["agentProvider", "model", "effort", "machine"])
+      expect(Object.keys(patch[name] as Obj)).toEqual(["description"]);
+    expect(Object.keys(schemasOf(derived).EpicAutoFixState!)).toEqual(["description"]);
+  });
+
   test("throws with the pointer on a construct it has no rule for", () => {
     expect(deriveSchema({ type: "object", patternProperties: {} })).rejects.toThrow(
       'unsupported schema keyword "patternProperties" at #/components/schemas/A',

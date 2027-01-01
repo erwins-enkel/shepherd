@@ -31,6 +31,8 @@
  *      the truth file can't type, because the Swift apps read them from `additionalProperties`.
  *   k. An inline string enum as the values of a map becomes a plain string: the generator would
  *      type the whole map as one enum value, which fails on every answer.
+ *   l. `x-shepherd-kotlin-free-form: true` leaves a value free-form: where the server reads an explicit
+ *      null as "clear this", the generated model can neither send one nor tell it from a missing field.
  *
  * The output is safe for YAML 1.1 readers (`on`, `off`, `n`, … are quoted), because that is what
  * the generator's parser is.
@@ -69,11 +71,17 @@ export const KOTLIN_OPENAPI_VERSION = "3.0.3";
 
 const KOTLIN_PROPERTIES = "x-shepherd-kotlin-properties";
 
+const KOTLIN_FREE_FORM = "x-shepherd-kotlin-free-form";
+
+/** What rule (l) leaves in the derived file. */
+const EXPLICIT_NULL_NOTE =
+  "Kotlin-only: free-form, an explicit null means something else than a missing value.";
+
 /** Marks a value rule (h) or (i) left free-form, so the derived file says why. */
 const FREE_FORM_NOTE = "Kotlin-only: free-form, one of several shapes.";
 
-function freeForm(annotations: Obj, nullable: boolean): Obj {
-  const description = [annotations.description, FREE_FORM_NOTE].filter(Boolean).join(" ");
+function freeForm(annotations: Obj, nullable: boolean, note = FREE_FORM_NOTE): Obj {
+  const description = [annotations.description, note].filter(Boolean).join(" ");
   return { ...annotations, description, ...(nullable ? { nullable: true } : {}) };
 }
 
@@ -181,6 +189,12 @@ function assertPlainType(node: Obj, pointer: string): void {
 }
 
 function transformSchema(source: Obj, schemas: Obj, pointer: string): Obj {
+  if (source[KOTLIN_FREE_FORM] === true)
+    return freeForm(
+      source.description === undefined ? {} : { description: source.description },
+      false,
+      EXPLICIT_NULL_NOTE,
+    );
   const node = withKotlinProperties(source, pointer);
   for (const key of Object.keys(node)) {
     if (UNHANDLED_SCHEMA_KEYWORDS.has(key)) {

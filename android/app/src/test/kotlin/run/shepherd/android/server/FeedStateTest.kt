@@ -5,11 +5,16 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlinx.serialization.json.encodeToJsonElement
 import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.PrState
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.client.ShepherdJson
+import run.shepherd.android.epics.EpicKey
+import run.shepherd.android.epics.completedJson
+import run.shepherd.android.epics.drain
+import run.shepherd.android.epics.epic193
 import run.shepherd.android.herd.HerdData
 import run.shepherd.android.herd.Reviewer
 import run.shepherd.android.herd.git
@@ -242,5 +247,32 @@ class FeedStateTest {
     fun `pruning forgets sessions that aren't listed`() {
         val stray = herd.copy(git = mapOf("s1" to git(), "gone" to git()), criticRunning = setOf("gone"))
         assertEquals(herd.copy(git = mapOf("s1" to git())), stray.pruned())
+    }
+
+    private fun HerdData.epic(event: String, data: String) =
+        after(StreamEvent.Frame("epic:$event", ShepherdJson.parseToJsonElement(data)))
+
+    @Test
+    fun `finished epics follow what the server announces`() {
+        assertNull(HerdData().epic("completed", completedJson()).completedEpics, "never read is not one epic")
+        val one = HerdData(completedEpics = emptyList()).epic("completed", completedJson())
+        val two = one.epic("completed", completedJson(parent = 2))
+        assertEquals(listOf(2L, 193L), two.completedEpics?.map { it.parentIssueNumber }, "the newest first")
+        val gate = two.epic("landing-gate", completedJson(landing = """"landingReady":true,"""))
+        assertEquals(listOf(null, true), gate.completedEpics?.map { it.landingReady })
+        assertEquals(two, two.epic("landing-gate", completedJson(parent = 9)), "only one that is listed")
+        val left = two.epic("completed-cleared", """{"repoPath":"/repos/a","parentIssueNumber":193}""")
+        assertEquals(listOf(2L), left.completedEpics?.map { it.parentIssueNumber })
+        assertEquals(two, two.epic("completed-cleared", """{"repoPath":"/repos/b","parentIssueNumber":193}"""))
+    }
+
+    @Test
+    fun `an epic and what its repository does are replaced as a whole`() {
+        val told = HerdData().epic("update", ShepherdJson.encodeToString(epic193()))
+        assertEquals(epic193(), told.announcedEpics[EpicKey("/repos/calendar", 193)])
+        fun drained(herd: HerdData) =
+            herd.after(StreamEvent.Frame("drain:status", ShepherdJson.encodeToJsonElement(drain("usage")))).drain
+        assertNull(drained(HerdData()))
+        assertEquals("usage", drained(HerdData(drain = emptyMap()))?.get("/repos/calendar")?.reason)
     }
 }

@@ -5,6 +5,9 @@ import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.AutoMergeStatus
 import run.shepherd.android.api.models.BlockReason
 import run.shepherd.android.api.models.BuildQueue
+import run.shepherd.android.api.models.CompletedEpic
+import run.shepherd.android.api.models.DrainStatus
+import run.shepherd.android.api.models.Epic
 import run.shepherd.android.api.models.GitState
 import run.shepherd.android.api.models.PlanGate
 import run.shepherd.android.api.models.PostMergeSteps
@@ -13,6 +16,7 @@ import run.shepherd.android.api.models.ReviewFeedbackPending
 import run.shepherd.android.api.models.ReviewVerdict
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionActivitySignal
+import run.shepherd.android.epics.EpicKey
 
 /** Who reviews a plan right now. All of it is null when the server doesn't know. */
 @Serializable
@@ -43,6 +47,12 @@ data class HerdData(
     val agentAlive: Map<String, Boolean>? = null,
     /** The manual steps that are still owed after a merge. */
     val owedSteps: Map<String, PostMergeSteps>? = null,
+    /** What starts tasks on its own, by the path of the repository. Null until it was read once. */
+    val drain: Map<String, DrainStatus>? = null,
+    /** The epics to land and the finished ones to acknowledge, the newest first. Null until they were read once. */
+    val completedEpics: List<CompletedEpic>? = null,
+    /** What the server last announced of each epic. It is only news: what is known of an epic is in the directory. */
+    val announcedEpics: Map<EpicKey, Epic> = emptyMap(),
 ) {
     /** Every queue as it was just read. */
     fun withQueues(all: Map<String, BuildQueue>): HerdData =

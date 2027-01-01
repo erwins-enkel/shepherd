@@ -26,6 +26,12 @@ import run.shepherd.android.R
 import run.shepherd.android.actions.ActionRules
 import run.shepherd.android.actions.ActionSituation
 import run.shepherd.android.actions.SessionAction
+import run.shepherd.android.epics.EpicChain
+import run.shepherd.android.epics.EpicEntry
+import run.shepherd.android.epics.EpicGroup
+import run.shepherd.android.epics.EpicGroups
+import run.shepherd.android.epics.EpicKey
+import run.shepherd.android.epics.EpicText
 import run.shepherd.android.herd.HerdLens
 import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.HerdStage
@@ -76,6 +82,9 @@ data class HerdControls(
     val lens: HerdLens = HerdLens.All,
     val repo: String? = null,
     val collapsedStages: Set<HerdStage> = emptySet(),
+    val collapsedEpics: Set<EpicKey> = emptySet(),
+    /** Those whose other steps are shown. */
+    val unfoldedEpics: Set<EpicKey> = emptySet(),
 )
 
 /** How far the list can be trusted. */
@@ -91,6 +100,8 @@ sealed interface Freshness {
 data class HerdRow(
     val card: SessionCard,
     val stageTag: Int? = null,
+    /** Its place in its epic. */
+    val chain: EpicChain? = null,
     /** What a swipe, a long press and TalkBack offer. */
     val actions: List<SessionAction> = emptyList(),
 )
@@ -105,6 +116,16 @@ sealed interface HerdSection {
         val heading: Words?,
         override val rows: List<HerdRow>,
         override val collapsed: Boolean,
+    ) : HerdSection
+
+    /** An epic with the sessions of its children. */
+    data class Epic(
+        val group: EpicGroup,
+        /** How long it has been running. */
+        val clock: Words?,
+        override val rows: List<HerdRow>,
+        override val collapsed: Boolean,
+        val unfolded: Boolean,
     ) : HerdSection
 
     data class Repo(
@@ -133,7 +154,7 @@ data class HerdUiState(
     val freshness: Freshness = Freshness.Connecting,
     val incomplete: Boolean = false,
     val refreshing: Boolean = false,
-    /** The merged ones among the sessions shown. */
+    /** The merged ones among the sessions shown, without those of an epic. */
     val merged: List<String> = emptyList(),
 )
 
@@ -144,7 +165,12 @@ fun freshness(feed: FeedState): Freshness =
         else -> Freshness.Connecting
     }
 
-fun herdUiState(feed: FeedState, controls: HerdControls, now: Long): HerdUiState {
+fun herdUiState(
+    feed: FeedState,
+    controls: HerdControls,
+    now: Long,
+    epics: Map<EpicKey, EpicEntry> = emptyMap(),
+): HerdUiState {
     val herd = feed.herd
     val repos = HerdPartition.repoChips(herd.sessions)
     // A repository whose last session ended no longer filters anything.
@@ -158,17 +184,33 @@ fun herdUiState(feed: FeedState, controls: HerdControls, now: Long): HerdUiState
             { stages.getValue(it.id) },
             { herd.inReview(it.id) },
         )
-    val groups = HerdPartition.groups(shown) { stages.getValue(it.id) }
+    val epicGroups =
+        EpicGroups.of(shown, herd, epics, controls.lens == HerdLens.All, repo?.paths.orEmpty()) { stages.getValue(it.id) }
+    val members = epicGroups.flatMap { group -> group.sessions.map { it.id } }.toSet()
+    val groups = HerdPartition.groups(shown.filter { it.id !in members }) { stages.getValue(it.id) }
     val showCli = SessionBadges.showsCli(shown)
     val rows =
         shown.associate {
             val offered = ActionSituation.of(feed, it.id, now)?.let(ActionRules::quick).orEmpty()
             it.id to HerdRow(SessionCard.of(it, herd, showCli, now), actions = offered)
         }
+    val epicSections =
+        epicGroups.map { group ->
+            HerdSection.Epic(
+                group,
+                group.digest?.let { EpicText.clock(it.epic, now) },
+                group.sessions.map { session ->
+                    val child = group.digest?.child(session.id, session.issueNumber)
+                    rows.getValue(session.id).copy(chain = child?.let { group.digest.chain(it.number) })
+                },
+                group.key in controls.collapsedEpics,
+                group.key in controls.unfoldedEpics,
+            )
+        }
     val content =
         when {
             !feed.loaded -> feed.problem?.let { HerdContent.Failed(it) } ?: HerdContent.Loading
-            shown.isEmpty() ->
+            shown.isEmpty() && epicGroups.isEmpty() ->
                 HerdContent.Empty(
                     when {
                         repo != null -> words(R.string.herd_repo_filter_empty, repo.name)
@@ -178,18 +220,24 @@ fun herdUiState(feed: FeedState, controls: HerdControls, now: Long): HerdUiState
                 )
             controls.layout.byRepo ->
                 HerdContent.Sections(
-                    HerdPartition.repoSections(groups, herd.workingBlocked).map { section ->
-                        HerdSection.Repo(
-                            section.name,
-                            section.counts,
-                            section.rows.map { rows.getValue(it.session.id).copy(stageTag = it.stageTag) },
-                            section.name in controls.layout.collapsedRepos,
-                        )
-                    }
+                    epicSections +
+                        // The heading counts a repository's epics too.
+                        HerdPartition.repoSections(HerdPartition.groups(shown) { stages.getValue(it.id) }, herd.workingBlocked)
+                            .map { section ->
+                                HerdSection.Repo(
+                                    section.name,
+                                    section.counts,
+                                    section.rows
+                                        .filter { it.session.id !in members }
+                                        .map { rows.getValue(it.session.id).copy(stageTag = it.stageTag) },
+                                    section.name in controls.layout.collapsedRepos,
+                                )
+                            }
+                            .filter { it.rows.isNotEmpty() }
                 )
             else ->
                 HerdContent.Sections(
-                    groups.map { group ->
+                    epicSections + groups.map { group ->
                         val heading = HerdPartition.heading(group, herd.git)
                         HerdSection.Stage(
                             group.stage,
@@ -230,8 +278,8 @@ class HerdViewModel(
 
     private fun follow(connection: ServerConnection): Flow<HerdUiState> {
         controls.update { it.copy(layout = layouts.load(connection.profile.id)) }
-        return combine(connection.feed.state, controls, ticks()) { feed, controls, _ ->
-            herdUiState(feed, controls, now())
+        return combine(connection.feed.state, connection.epics.directory.entries, controls, ticks()) { feed, epics, controls, _ ->
+            herdUiState(feed, controls, now(), epics)
         }
     }
 
@@ -249,6 +297,11 @@ class HerdViewModel(
     fun pick(repo: String?) = controls.update { it.copy(repo = repo) }
 
     fun toggle(stage: HerdStage) = controls.update { it.copy(collapsedStages = it.collapsedStages.toggled(stage)) }
+
+    fun toggle(epic: EpicKey) = controls.update { it.copy(collapsedEpics = it.collapsedEpics.toggled(epic)) }
+
+    /** Shows or hides the steps of [epic] that have no session. */
+    fun unfold(epic: EpicKey) = controls.update { it.copy(unfoldedEpics = it.unfoldedEpics.toggled(epic)) }
 
     fun groupByRepo(connection: ServerConnection, byRepo: Boolean) = arrange(connection) { it.copy(byRepo = byRepo) }
 

@@ -42,6 +42,7 @@ import androidx.core.net.toUri
 import run.shepherd.android.R
 import run.shepherd.android.actions.SessionAction
 import run.shepherd.android.api.models.SessionStatus
+import run.shepherd.android.epics.EpicText
 import run.shepherd.android.herd.HerdHeartbeat
 import run.shepherd.android.herd.HerdStepper
 import run.shepherd.android.herd.SessionBadge
@@ -62,7 +63,7 @@ fun SessionCardView(
     val card = row.card
     val tag = row.stageTag?.let { stringResource(it) }
     val open = rememberLinkOpener()
-    val description = description(card, tag)
+    val description = listOfNotNull(description(card, tag), row.chain?.let { text(EpicText.chain(it)) }).joinToString(". ")
     val actions =
         card.badges.mapNotNull { badge ->
             badge.link?.let { link ->
@@ -140,6 +141,7 @@ fun SessionCardView(
             Text(metadata(card), color = Palette.Muted, style = MaterialTheme.typography.bodySmall)
             Progress(card.progress)
         }
+        row.chain?.let { ChainStrip(it) }
     }
 }
 

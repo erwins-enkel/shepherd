@@ -30,14 +30,14 @@ fun shepherdApi(baseUrl: HttpUrl, http: OkHttpClient): DefaultApi =
         .client(http)
         // Text parts of a form go out as they are; as JSON they would carry quotes.
         .addConverterFactory(ScalarsConverterFactory.create())
-        .addConverterFactory(UpNextConverters)
+        .addConverterFactory(GeneratedClientFixes)
         .addConverterFactory(ShepherdJson.asConverterFactory("application/json".toMediaType()))
         .build()
         .create(DefaultApi::class.java)
 
-/** What the generated client gets wrong about the recommendations. */
-private object UpNextConverters : Converter.Factory() {
-    /** The server answers a plain `null` while it has none yet. The type can't say that, so such an answer has no body. */
+/** What the generated client gets wrong. */
+private object GeneratedClientFixes : Converter.Factory() {
+    /** The server answers a plain `null` while it has no recommendations yet. The type can't say that, so such an answer has no body. */
     override fun responseBodyConverter(
         type: Type,
         annotations: Array<out Annotation>,
@@ -54,8 +54,13 @@ private object UpNextConverters : Converter.Factory() {
         type: Type,
         annotations: Array<out Annotation>,
         retrofit: Retrofit,
-    ): Converter<*, String>? {
-        if (type != DefaultApi.PeekPeekUpNext::class.java) return null
-        return Converter<DefaultApi.PeekPeekUpNext, String> { it.value }
-    }
+    ): Converter<*, String>? =
+        when (type) {
+            DefaultApi.PeekPeekUpNext::class.java -> Converter<DefaultApi.PeekPeekUpNext, String> { it.value }
+            DefaultApi.RequeueLeaderPatchEpicRun::class.java ->
+                Converter<DefaultApi.RequeueLeaderPatchEpicRun, String> { it.value }
+            DefaultApi.NoSupersedePatchEpicRun::class.java ->
+                Converter<DefaultApi.NoSupersedePatchEpicRun, String> { it.value }
+            else -> null
+        }
 }

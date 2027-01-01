@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +56,8 @@ private val Chip = RoundedCornerShape(3.dp)
 fun SessionCardView(
     row: HerdRow,
     modifier: Modifier = Modifier,
+    /** It is open beside the list. */
+    opened: Boolean,
     onRefresh: () -> Unit,
     onAction: (SessionAction) -> Unit,
     onLongPress: () -> Unit,
@@ -96,13 +99,14 @@ fun SessionCardView(
     Column(
         modifier
             .fillMaxWidth()
-            .background(Palette.Panel, MaterialTheme.shapes.small)
-            .border(1.dp, Palette.Line, MaterialTheme.shapes.small)
+            .background(if (opened) Palette.Panel2 else Palette.Panel, MaterialTheme.shapes.small)
+            .border(1.dp, if (opened) Palette.Amber else Palette.Line, MaterialTheme.shapes.small)
             .clip(MaterialTheme.shapes.small)
             .combinedClickable(onLongClick = onLongPress, onClick = onOpen)
             .clearAndSetSemantics {
                 contentDescription = description
                 role = Role.Button
+                if (opened) selected = true
                 onClick {
                     onOpen()
                     true

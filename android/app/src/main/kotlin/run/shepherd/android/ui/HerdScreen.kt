@@ -96,12 +96,16 @@ private fun Follow(connection: ServerConnection, lens: HerdLens, history: Boolea
     OnLeave(merged, merged::cancel)
 }
 
-/** The home screen: what there is to do and what was done on every connected server. [onNew] may name one. */
+/**
+ * The home screen: what there is to do and what was done on every connected server. [opened]: the session that is open
+ * beside it. [onNew] may name a server.
+ */
 @Composable
 fun HerdScreen(
     connections: List<ServerConnection>,
     model: HerdViewModel,
     notices: @Composable () -> Unit,
+    opened: SessionKey?,
     onOpen: (SessionKey) -> Unit,
     onRecap: (SessionKey) -> Unit,
     onEpic: (ServerEpic) -> Unit,
@@ -287,6 +291,7 @@ fun HerdScreen(
                             row,
                             actions,
                             dimmed = !row.origin.live,
+                            opened = at == opened,
                             swiped = swiped == at,
                             onSwiped = { open -> if (open) swiped = at else if (swiped == at) swiped = null },
                             onRefresh = refresh,
@@ -350,6 +355,8 @@ fun HerdScreen(
         }
     // Here and not in the row, which leaves the screen when the list moves.
     ending?.let { at ->
+        // The session beside the list shows its sheets itself.
+        if (at == opened) return@let
         val connection = connections.firstOrNull { it.profile.id == at.server } ?: return@let
         val actions = remember(connection, at) { connection.actions.of(at.session) }
         OnLeave(actions, actions::leave)
@@ -455,6 +462,7 @@ private fun SessionRow(
     row: HerdRow,
     actions: SessionActions,
     dimmed: Boolean,
+    opened: Boolean,
     swiped: Boolean,
     onSwiped: (Boolean) -> Unit,
     onRefresh: () -> Unit,
@@ -470,6 +478,7 @@ private fun SessionRow(
                 row,
                 // Still readable, but visibly not current.
                 Modifier.alpha(if (dimmed) 0.8f else 1f),
+                opened,
                 onRefresh,
                 onAction,
                 onLongPress = { menu = offers },

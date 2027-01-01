@@ -205,7 +205,8 @@ class NewTask(
 
     val run: RunSelection
         get() {
-            val picks = RunPicks(draft.provider, draft.model, draft.effort, draft.executionEffort)
+            // The command may have come back after another CLI was picked.
+            val picks = RunPicks(draft.commandProvider ?: draft.provider, draft.model, draft.effort, draft.executionEffort)
             return RunConfig.resolve(defaults, picks).let { if (planned) it else it.copy(executionEffort = "default") }
         }
 

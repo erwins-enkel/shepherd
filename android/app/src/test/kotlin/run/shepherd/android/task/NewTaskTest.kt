@@ -449,6 +449,24 @@ class NewTaskTest {
     }
 
     @Test
+    fun `a command that comes back brings its CLI back`() = runTest {
+        val task = task()
+        task.insert(Commands.Insertion("/ship it", 6, AgentProvider.claude, CommandPin("/ship", AgentProvider.claude)))
+        task.write("do it")
+        task.pickProvider(AgentProvider.codex)
+        task.pickModel("gpt-5.5")
+        task.write("/ship it")
+        assertEquals(AgentProvider.claude to "opus", task.run.provider to task.run.model)
+        assertFalse(task.unconfined)
+        // Without it the operator's pick counts again.
+        task.write("do it")
+        assertEquals(AgentProvider.codex to "gpt-5.5", task.run.provider to task.run.model)
+        task.write("/ship it")
+        start(task)
+        assertEquals(AgentProvider.claude, server.creates.single().request.agentProvider)
+    }
+
+    @Test
     fun `a cancelled start keeps the draft, and the next one is a new one`() = runTest {
         val answer = CompletableDeferred<StartResult>()
         server.answer = { answer.await() }

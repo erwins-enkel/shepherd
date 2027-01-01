@@ -17,11 +17,13 @@ import run.shepherd.android.R
 import run.shepherd.android.actions.Feedback
 import run.shepherd.android.api.models.HeldQueueEntry
 import run.shepherd.android.api.models.HeldQueueInput
+import run.shepherd.android.api.models.HeldTask
 import run.shepherd.android.api.models.IssueFilterSettings
 import run.shepherd.android.api.models.MergeStep
 import run.shepherd.android.api.models.PostMergeSteps
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.UpNextCachedSnapshot
+import run.shepherd.android.client.CreateSessionResult
 import run.shepherd.android.herd.HerdLens
 import run.shepherd.android.herd.session
 import run.shepherd.android.herd.words
@@ -90,13 +92,164 @@ class ServerQueuesTest {
         runCurrent()
         announce("session:recap")
         announce("session:new")
-        assertEquals(listOf("finished", "recaps", "recaps", "finished"), server.reads)
+        assertEquals(listOf("upNext", "finished", "recaps", "recaps", "finished"), server.reads)
         server.reads.clear()
         queues.show(HerdLens.Open)
         queues.hide(HerdLens.Done)
         runCurrent()
         announce("post-merge-steps:changed")
-        assertEquals(listOf("owed", "owed"), server.reads)
+        assertEquals(listOf("upNext", "owed", "owed"), server.reads)
+    }
+
+    // The count of what can be merged, which every view shows.
+
+    private fun ready(vararg numbers: Long): suspend () -> Versioned<UpNextCachedSnapshot?> = {
+        Versioned.New(snapshot(prs = numbers.map { pr(it) }), null)
+    }
+
+    @Test
+    fun `every view knows how many can be merged, and only Next has it worked out anew`() = test { queues ->
+        assertEquals(0, queues.readyPrs)
+        server.upNext = ready(1, 2)
+        for (lens in HerdLens.entries - HerdLens.Next) {
+            server.reads.clear()
+            queues.show(lens)
+            runCurrent()
+            assertEquals("upNext", server.reads.first())
+            queues.hide(lens)
+        }
+        assertEquals(2, queues.readyPrs)
+        show(queues, HerdLens.All)
+        server.upNext = ready(1, 2, 3)
+        announce("upnext:changed")
+        assertEquals(3, queues.readyPrs)
+        server.upNext = { offline() }
+        announce("upnext:changed")
+        assertEquals(3, queues.readyPrs)
+    }
+
+    @Test
+    fun `Next opened during an unanswered look still has it worked out anew`() = test { queues ->
+        val answer = CompletableDeferred<Versioned<UpNextCachedSnapshot?>>()
+        server.upNext = { answer.await() }
+        queues.show(HerdLens.All)
+        runCurrent()
+        queues.hide(HerdLens.All)
+        queues.show(HerdLens.Next)
+        runCurrent()
+        assertEquals(listOf("upNext", "held", "filter"), server.reads)
+        answer.complete(Versioned.New(snapshot(), null))
+        runCurrent()
+        assertEquals(listOf("upNext", "held", "filter", "upNext compute"), server.reads)
+    }
+
+    @Test
+    fun `a failed look for newer ones is made up for in Next only`() = test { queues ->
+        server.upNext = { offline() }
+        show(queues, HerdLens.Next)
+        announce("upnext:changed")
+        assertEquals(listOf("upNext compute"), server.reads)
+        server.reads.clear()
+        queues.hide(HerdLens.Next)
+        queues.show(HerdLens.All)
+        runCurrent()
+        assertEquals(listOf("upNext"), server.reads)
+    }
+
+    @Test
+    fun `a view that closes doesn't stop what another one still shows`() = test { queues ->
+        val answer = CompletableDeferred<Versioned<UpNextCachedSnapshot?>>()
+        queues.show(HerdLens.All)
+        server.upNext = { answer.await() }
+        queues.show(HerdLens.Done)
+        runCurrent()
+        announce("upnext:changed")
+        queues.hide(HerdLens.Done)
+        server.reads.clear()
+        answer.complete(Versioned.New(snapshot(), null))
+        runCurrent()
+        assertEquals(listOf("upNext"), server.reads)
+    }
+
+    // The merge train.
+
+    private val plan = TrainPlan("/r/web", "web", listOf(pr(2), pr(3)), otherRepoCount = 0)
+
+    private fun trainTest(base: String? = "main", body: suspend TestScope.(ServerQueues) -> Unit) = test { queues ->
+        show(queues, HerdLens.Next)
+        queues.askTrain(plan.copy(prs = plan.prs.map { it.copy(baseRefName = base) }))
+        body(queues)
+    }
+
+    private fun TestScope.startTrain(queues: ServerQueues) {
+        queues.startTrain("land them")
+        runCurrent()
+    }
+
+    @Test
+    fun `a train is one session, and can be opened`() = trainTest { queues ->
+        assertEquals(emptyList(), server.created, "only asked about")
+        queues.startTrain("land them")
+        queues.startTrain("land them")
+        runCurrent()
+        assertEquals(listOf(UpNextPrRules.trainRequest(plan, "main", "land them")), server.created)
+        assertEquals("new", queues.started)
+        assertEquals(listOf("new"), listed.map { it.id })
+        assertNull(queues.train)
+    }
+
+    @Test
+    fun `a held train waits among the held tasks`() = trainTest { queues ->
+        server.create = { Written.Done(CreateSessionResult.Held(HeldTask(held = true, id = "h1", count = 1))) }
+        startTrain(queues)
+        assertEquals(Feedback(words(R.string.android_newtask_held), Feedback.Tone.Warning), queues.next.feedback)
+        assertTrue("held" in server.reads)
+        assertNull(queues.train)
+        assertNull(queues.started)
+    }
+
+    @Test
+    fun `a train that didn't start, or may have, says so where it was asked for`() = trainTest { queues ->
+        for ((answer, text) in
+            listOf(
+                Written.Refused(null, "no room") to words(R.string.native_actions_failed, "no room"),
+                Written.Offline to words(R.string.native_actions_failed, words(R.string.native_error_offline)),
+                Written.Lost to words(R.string.android_plan_unconfirmed),
+            )) {
+            server.create = { answer }
+            startTrain(queues)
+            assertEquals(text, queues.next.feedback?.text)
+            assertNotNull(queues.train)
+            assertNull(queues.started)
+        }
+        assertEquals(3, server.created.size)
+        queues.dismissTrain()
+        assertNull(queues.train)
+    }
+
+    @Test
+    fun `a train being sent keeps its question`() = trainTest { queues ->
+        val answer = CompletableDeferred<Written<CreateSessionResult>>()
+        server.create = { answer.await() }
+        startTrain(queues)
+        queues.dismissTrain()
+        assertNotNull(queues.train)
+        answer.complete(Written.Offline)
+        runCurrent()
+    }
+
+    @Test
+    fun `without a target it starts from the default branch, or not at all`() = trainTest(base = null) { queues ->
+        server.branch = { offline() }
+        startTrain(queues)
+        assertEquals(emptyList(), server.created)
+        assertEquals(
+            words(R.string.native_actions_failed, words(R.string.native_error_offline)),
+            queues.next.feedback?.text,
+        )
+        server.branch = { "trunk" }
+        startTrain(queues)
+        assertEquals(listOf("trunk"), server.created.map { it.baseBranch })
     }
 
     @Test
@@ -112,10 +265,10 @@ class ServerQueuesTest {
         runCurrent()
         queues.refresh()
         runCurrent()
-        assertEquals(listOf("recaps", "finished", "recaps", "finished", "recaps"), server.reads)
+        assertEquals(listOf("recaps", "upNext", "finished", "recaps", "upNext", "finished", "recaps"), server.reads)
         queues.hide(HerdLens.Done)
         announce("session:recap")
-        assertEquals(5, server.reads.size)
+        assertEquals(7, server.reads.size)
     }
 
     @Test
@@ -182,7 +335,7 @@ class ServerQueuesTest {
         assertEquals(emptyList(), server.reads)
         live.value = true
         runCurrent()
-        assertEquals(listOf("owed"), server.reads)
+        assertEquals(listOf("upNext", "owed"), server.reads)
     }
 
     @Test
@@ -197,7 +350,7 @@ class ServerQueuesTest {
         show(queues, HerdLens.Done)
         queues.refresh()
         runCurrent()
-        assertEquals(listOf("finished", "recaps"), server.reads)
+        assertEquals(listOf("upNext", "finished", "recaps"), server.reads)
         show(queues, HerdLens.Next)
         server.upNext = offers(1)
         server.recompute = { offline() }

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import run.shepherd.android.R
 import run.shepherd.android.actions.ActionLane
+import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.HeldQueueEntry
 import run.shepherd.android.api.models.IssueFilterSettings
 import run.shepherd.android.api.models.PostMergeSteps
@@ -20,6 +21,7 @@ import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.UpNextCachedSnapshot
 import run.shepherd.android.api.models.UpNextItem
 import run.shepherd.android.api.models.UpNextPr
+import run.shepherd.android.client.CreateSessionResult
 import run.shepherd.android.herd.HerdLens
 import run.shepherd.android.herd.words
 import run.shepherd.android.merge.ManualSteps
@@ -53,9 +55,13 @@ class ServerQueues(
     /** The value is null while the server has no recommendations yet. */
     val upNext =
         Shown<UpNextCachedSnapshot?>(scope, null) { etag ->
-            server.upNext(compute, etag).also {
-                compute = false
-                if (it is Versioned.New) settleActed(it.value)
+            val computing = compute
+            compute = false
+            try {
+                server.upNext(computing, etag).also { if (it is Versioned.New) settleActed(it.value) }
+            } catch (e: ServerProblemException) {
+                if (computing && HerdLens.Next in showing) compute = true
+                throw e
             }
         }
     val held = Shown(scope, emptyList<HeldQueueEntry>()) { Versioned.New(server.held(), null) }
@@ -66,14 +72,16 @@ class ServerQueues(
     val recaps = Shown(scope, emptyMap<String, Recap>()) { Versioned.New(server.recaps(), null) }
     val owed = Shown(scope, emptyList<PostMergeSteps>()) { Versioned.New(server.owed(), null) }
 
+    /** Every view shows how many pull requests are ready to be merged. */
     private fun sources(lens: HerdLens): List<Shown<*>> =
-        when (lens) {
-            HerdLens.Next -> listOf(upNext, held, savedFilter)
-            HerdLens.Done -> listOf(finished, recaps)
-            HerdLens.Open -> listOf(owed)
-            HerdLens.All,
-            HerdLens.Ready -> emptyList()
-        }
+        listOf(upNext) +
+            when (lens) {
+                HerdLens.Next -> listOf(held, savedFilter)
+                HerdLens.Done -> listOf(finished, recaps)
+                HerdLens.Open -> listOf(owed)
+                HerdLens.All,
+                HerdLens.Ready -> emptyList()
+            }
 
     /** Which of them a change concerns. */
     private val changed =
@@ -90,7 +98,7 @@ class ServerQueues(
     /** How many screens show each of them: beside the finished sessions, one of them may be open. */
     private val showing = mutableMapOf<HerdLens, Int>()
 
-    private fun shown(): List<Shown<*>> = showing.keys.flatMap(::sources)
+    private fun shown(): List<Shown<*>> = showing.keys.flatMap(::sources).distinct()
 
     /** Nothing is sent without a connection: what is on the screen may be out of date. */
     var live by mutableStateOf(false)
@@ -135,7 +143,8 @@ class ServerQueues(
             return
         }
         showing -= lens
-        sources(lens).forEach { it.rest() }
+        if (lens == HerdLens.Next) compute = false
+        (sources(lens) - shown().toSet()).forEach { it.rest() }
     }
 
     /** What the operator asks for by pulling the list down. */
@@ -201,6 +210,10 @@ class ServerQueues(
                 pullRequests = all.pullRequests?.filterNot { hides(UpNextPrRules.key(it)) },
             )
         }
+
+    /** How many pull requests can be merged right now; 0 too while that isn't known. */
+    val readyPrs: Int
+        get() = UpNextPrRules.readyCount(UpNextPrRules.known(recommendations))
 
     /** The repository of each row in [lens]. */
     fun repoPaths(lens: HerdLens): List<String> =
@@ -280,6 +293,67 @@ class ServerQueues(
         started = null
         pullRequest.open(pr)
     }
+
+    /** Starts a review of the open pull request, which goes on waiting for the operator. */
+    fun review(prompt: String) {
+        val pr = pullRequest.pr ?: return
+        if (!pullRequest.free) return
+        create(pr.repoPath, pr.baseRefName, { UpNextPrRules.reviewRequest(pr, it, prompt) }) { pullRequest.closeIf(pr) }
+    }
+
+    /** The merge train the operator is asked about. */
+    var train by mutableStateOf<TrainPlan?>(null)
+        private set
+
+    fun askTrain(plan: TrainPlan) {
+        if (!live || next.busy) return
+        started = null
+        next.feedback = null
+        train = plan
+    }
+
+    /** What is being sent can't be taken back, so it stays until there is an answer. */
+    fun dismissTrain() {
+        if (!next.busy) train = null
+    }
+
+    fun startTrain(prompt: String) {
+        val plan = train ?: return
+        create(plan.repoPath, plan.prs.first().baseRefName, { UpNextPrRules.trainRequest(plan, it, prompt) }) { train = null }
+    }
+
+    /** From [base], or the repository's default. [settled]: the server has the task, running or held. */
+    private fun create(repo: String, base: String?, request: (String) -> CreateSessionRequest, settled: () -> Unit) {
+        if (!live || next.busy) return
+        started = null
+        next.run {
+            val branch =
+                try {
+                    base ?: server.defaultBranch(repo)
+                } catch (e: ServerProblemException) {
+                    return@run next.fail(words(R.string.native_actions_failed, reason(e.problem)))
+                }
+            val failed = { refusal: Written.Refused -> words(R.string.native_actions_failed, refusal.reason) }
+            when (val result = next.take(server.create(request(branch)), refused = failed) ?: return@run) {
+                is CreateSessionResult.Created -> {
+                    settled()
+                    begun(result.session)
+                }
+                is CreateSessionResult.Held -> {
+                    settled()
+                    next.warn(words(R.string.android_newtask_held))
+                    held.read()
+                }
+            }
+        }
+    }
+
+    private fun reason(problem: ServerProblem) =
+        when (problem) {
+            ServerProblem.Unreachable -> words(R.string.native_error_offline)
+            ServerProblem.NotShepherd -> words(R.string.settings_machines_hint_not_shepherd)
+            is ServerProblem.ServerFailure -> words(R.string.native_error_server_failure_generic, problem.status)
+        }
 
     // What the server holds back.
 

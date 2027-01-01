@@ -1,43 +1,62 @@
 package run.shepherd.android.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import run.shepherd.android.R
 import run.shepherd.android.actions.MergeConfirmations
+import run.shepherd.android.api.models.DependabotCommandBody.Command
 import run.shepherd.android.api.models.IssueFilterSettings
 import run.shepherd.android.api.models.IssueFilterSettings.Forks
 import run.shepherd.android.api.models.IssueFilterSettings.Scope
 import run.shepherd.android.api.models.IssueRef
+import run.shepherd.android.api.models.PrKind
 import run.shepherd.android.api.models.UpNextPr
 import run.shepherd.android.api.models.UpNextPrAction
 import run.shepherd.android.queues.IssueFilterRules
 import run.shepherd.android.queues.PrPreview
 import run.shepherd.android.queues.ServerQueues
+import run.shepherd.android.queues.TrainPlan
 import run.shepherd.android.queues.UpNextPrRules
 import run.shepherd.android.queues.UpNextSort
 import run.shepherd.android.task.TaskDraft
 
-/** The issue or the pull request that is open. [onCompose] prepares a task in the New Task form. */
+/** The issue, the pull request or the merge train that is open. [onCompose] prepares a task in the New Task form. */
 @Composable
 fun UpNextSheets(queues: ServerQueues, onCompose: (TaskDraft) -> Unit) {
     if (queues.issue.item != null) IssueSheet(queues, onCompose)
-    if (queues.pullRequest.pr != null) PrSheet(queues, onCompose)
+    if (queues.pullRequest.pr != null) PrSheet(queues)
+    queues.train?.let { TrainSheet(queues, it) }
 }
 
 @Composable
@@ -79,19 +98,39 @@ private fun IssueSheet(queues: ServerQueues, onCompose: (TaskDraft) -> Unit) {
 }
 
 @Composable
-private fun PrSheet(queues: ServerQueues, onCompose: (TaskDraft) -> Unit) {
-    val preview = queues.pullRequest
-    val pr = preview.pr ?: return
-    HeldSheet(queues.next.busy, preview::dismiss) {
+private fun TrainSheet(queues: ServerQueues, plan: TrainPlan) {
+    val busy = queues.next.busy
+    val prompt = stringResource(R.string.prspanel_merge_train_prompt, UpNextPrRules.trainLines(plan))
+    HeldSheet(busy, queues::dismissTrain) {
         Scrolling {
-            val question = preview.question
-            if (question == null) PrDetails(queues, pr, onCompose) else MergeQuestion(queues, pr, question)
+            SheetTitle(stringResource(R.string.mergetrain_confirm_title))
+            Line(stringResource(R.string.native_ios_upnext_pr_train_confirm_body, plan.prs.size.toString(), plan.repoLabel))
+            for (pr in plan.prs) Line("#${pr.number} ${pr.title}", Palette.Bright)
+            if (plan.otherRepoCount > 0)
+                Line(stringResource(R.string.mergetrain_confirm_other_repos, plan.otherRepoCount.toString()), Palette.Muted, small = true)
+            LaneOutcome(queues.next)
+            WideButton(stringResource(R.string.mergetrain_confirm_action), queues.live && !busy, Palette.Green) {
+                queues.startTrain(prompt)
+            }
+            WideButton(stringResource(R.string.common_cancel), !busy, Palette.Muted, queues::dismissTrain)
         }
     }
 }
 
 @Composable
-private fun PrDetails(queues: ServerQueues, pr: UpNextPr, onCompose: (TaskDraft) -> Unit) {
+private fun PrSheet(queues: ServerQueues) {
+    val preview = queues.pullRequest
+    val pr = preview.pr ?: return
+    HeldSheet(queues.next.busy, preview::dismiss) {
+        Scrolling {
+            val question = preview.question
+            if (question == null) PrDetails(queues, pr) else MergeQuestion(queues, pr, question)
+        }
+    }
+}
+
+@Composable
+private fun PrDetails(queues: ServerQueues, pr: UpNextPr) {
     val preview = queues.pullRequest
     val open = rememberLinkOpener()
     SheetTitle("#${pr.number} ${pr.title}")
@@ -115,7 +154,8 @@ private fun PrDetails(queues: ServerQueues, pr: UpNextPr, onCompose: (TaskDraft)
     LaneOutcome(queues.next)
     if (preview.check != PrPreview.Check.Gone) {
         UpNextPrRules.mergeLock(pr)?.let { Line(text(it), Palette.Amber) }
-        for ((index, action) in UpNextPrRules.actions(pr).withIndex()) PrAction(queues, pr, action, index == 0, onCompose)
+        for ((index, action) in UpNextPrRules.actions(pr).withIndex()) PrAction(queues, pr, action, index == 0)
+        if (pr.kind == PrKind.dependabot) DependabotCommands(queues.pullRequest, pr)
     }
     WideButton(stringResource(R.string.native_ios_upnext_pr_open_forge), color = Palette.Muted) { open(pr.url) }
     UpNextPrRules.closesUrl(pr)?.let { url -> WideButton("#${pr.closesIssue} ↗", color = Palette.Muted) { open(url) } }
@@ -132,13 +172,7 @@ private fun PrDetails(queues: ServerQueues, pr: UpNextPr, onCompose: (TaskDraft)
 }
 
 @Composable
-private fun PrAction(
-    queues: ServerQueues,
-    pr: UpNextPr,
-    action: UpNextPrAction,
-    first: Boolean,
-    onCompose: (TaskDraft) -> Unit,
-) {
+private fun PrAction(queues: ServerQueues, pr: UpNextPr, action: UpNextPrAction, first: Boolean) {
     val preview = queues.pullRequest
     val open = rememberLinkOpener()
     val prompt = stringResource(R.string.native_ios_upnext_pr_review_prompt, pr.number.toString(), pr.title, pr.url)
@@ -147,16 +181,80 @@ private fun PrAction(
             UpNextPrAction.fix -> preview.free to preview::fix
             UpNextPrAction.merge -> preview.canMerge to preview::ask
             UpNextPrAction.dependabot_rebase -> preview.canRebase to preview::rebase
-            UpNextPrAction.review ->
-                preview.free to
-                    {
-                        onCompose(TaskDraft(prompt = prompt, repo = pr.repoPath, baseBranch = pr.baseRefName, planGate = false))
-                    }
+            UpNextPrAction.review -> preview.free to { queues.review(prompt) }
             UpNextPrAction.approve_on_forge -> true to { open(pr.url) }
             UpNextPrAction.unknown_default_open_api -> return
         }
     WideButton(text(UpNextPrRules.label(action)), enabled, if (first) Palette.Green else Palette.Ink) { run() }
 }
+
+/** What Dependabot does with its own pull request when asked, folded away: most are merged or rebased. */
+@Composable
+private fun DependabotCommands(preview: PrPreview, pr: UpNextPr) {
+    val key = UpNextPrRules.key(pr)
+    var expanded by rememberSaveable(key) { mutableStateOf(false) }
+    var asked by rememberSaveable(key) { mutableStateOf<Pair<Command, String?>?>(null) }
+    val said = stringResource(R.string.depcmd_menu_aria, pr.number.toString())
+    val state = stringResource(if (expanded) R.string.native_ios_group_expanded else R.string.native_ios_group_collapsed)
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable(role = Role.Button) { expanded = !expanded }
+            .clearAndSetSemantics {
+                contentDescription = said
+                stateDescription = state
+                role = Role.Button
+                onClick {
+                    expanded = !expanded
+                    true
+                }
+            }
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Title("${if (expanded) "▾" else "▸"} ${stringResource(R.string.depcmd_button)}")
+    }
+    if (expanded) {
+        WideButton(stringResource(R.string.depcmd_recreate), preview.free, Palette.Ink) { asked = Command.recreate to null }
+        Line(stringResource(R.string.depcmd_recreate_hint), Palette.Muted, small = true)
+        Title(stringResource(R.string.depcmd_ignore_head))
+        val body = preview.body
+        val targets = remember(body) { body?.let(UpNextPrRules::ignoreTargets) }
+        when {
+            targets.isNullOrEmpty() && (targets != null || preview.bodyFailed) ->
+                StatusLine(stringResource(R.string.depcmd_unavailable), Palette.Amber)
+            targets == null -> Line(stringResource(R.string.depcmd_loading), Palette.Muted)
+            else -> for (target in targets) IgnoreRow(target, preview.free) { asked = it to target }
+        }
+    }
+    asked?.let { (command, dependency) ->
+        Confirmation(
+            text(UpNextPrRules.confirmTitle(pr, command, dependency)),
+            text(UpNextPrRules.confirmBody(pr, command, dependency)),
+            stringResource(if (command == Command.recreate) R.string.depcmd_confirm_recreate else R.string.depcmd_confirm_ignore),
+            Palette.Amber,
+            { asked = null },
+        ) {
+            preview.command(command, dependency)
+        }
+    }
+}
+
+/** [target] is a dependency, or null for the one update there is. */
+@Composable
+private fun IgnoreRow(target: String?, enabled: Boolean, onPick: (Command) -> Unit) =
+    Column {
+        val name = target ?: stringResource(R.string.depcmd_this_update)
+        Line(name)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (command in UpNextPrRules.ignores) {
+                val level = text(UpNextPrRules.level(command))
+                val said = stringResource(R.string.depcmd_ignore_aria, level, name)
+                TextButton({ onPick(command) }, enabled = enabled) {
+                    Text(level.replaceFirstChar(Char::uppercase), Modifier.semantics { contentDescription = said })
+                }
+            }
+        }
+    }
 
 @Composable
 private fun MergeQuestion(queues: ServerQueues, pr: UpNextPr, question: PrPreview.Question) {

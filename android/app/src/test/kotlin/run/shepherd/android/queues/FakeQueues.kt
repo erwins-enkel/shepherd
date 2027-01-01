@@ -1,5 +1,7 @@
 package run.shepherd.android.queues
 
+import run.shepherd.android.api.models.CreateSessionRequest
+import run.shepherd.android.api.models.DependabotCommandBody
 import run.shepherd.android.api.models.HeldQueueEntry
 import run.shepherd.android.api.models.IssueFilterSettings
 import run.shepherd.android.api.models.IssueFilterSettingsPatch
@@ -11,6 +13,7 @@ import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.UpNextCachedSnapshot
 import run.shepherd.android.api.models.UpNextItem
 import run.shepherd.android.api.models.UpNextPr
+import run.shepherd.android.client.CreateSessionResult
 import run.shepherd.android.herd.session
 import run.shepherd.android.server.IssueStart
 import run.shepherd.android.server.PrMergeAnswer
@@ -37,6 +40,9 @@ class FakeQueues : QueueServer {
     var start: suspend () -> Written<IssueStart> = { Written.Done(IssueStart.Started(session("new"))) }
     var merge: suspend (MergeConfirmation) -> Written<PrMergeAnswer> = { Written.Done(PrMergeAnswer.Merged) }
     var begin: suspend () -> Written<Session> = { Written.Done(session("new")) }
+    var branch: suspend () -> String = { "trunk" }
+    var create: suspend () -> Written<CreateSessionResult> = { Written.Done(CreateSessionResult.Created(session("new"))) }
+    val created = mutableListOf<CreateSessionRequest>()
     var done: suspend () -> Written<Unit> = { Written.Done(Unit) }
     var save: suspend (IssueFilterSettingsPatch) -> Written<IssueFilterSettings?> = { Written.Done(null) }
 
@@ -96,6 +102,20 @@ class FakeQueues : QueueServer {
     override suspend fun fixPr(repo: String, number: Long): Written<Session> = begin().also { writes += "fix $number" }
 
     override suspend fun rebasePr(repo: String, number: Long): Written<Unit> = done().also { writes += "rebase $number" }
+
+    override suspend fun commandPr(
+        repo: String,
+        number: Long,
+        command: DependabotCommandBody.Command,
+        dependency: String?,
+    ): Written<Unit> = done().also { writes += "$command $number ${dependency ?: "this"}" }
+
+    override suspend fun defaultBranch(repo: String): String = branch()
+
+    override suspend fun create(request: CreateSessionRequest): Written<CreateSessionResult> {
+        created += request
+        return create.invoke()
+    }
 
     override suspend fun spawnHeld(id: String): Written<Session> = begin().also { writes += "spawn $id" }
 

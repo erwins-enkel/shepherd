@@ -11,9 +11,13 @@ import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
+import run.shepherd.android.api.models.CreateSessionRequest
+import run.shepherd.android.api.models.DependabotCommandBody
 import run.shepherd.android.api.models.IssueFilterSettingsPatch
 import run.shepherd.android.api.models.MergeConfirmation
 import run.shepherd.android.api.models.MergeMethod
+import run.shepherd.android.client.CreateSessionResult
+import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.client.shepherdApi
 import run.shepherd.android.herd.sessionJson
 import run.shepherd.android.queues.issue
@@ -139,6 +143,55 @@ class QueueApiTest {
             ServerProblem.ServerFailure(503),
             assertFailsWith<ServerProblemException> { call { syncPr("/a", 4) } }.problem,
         )
+    }
+
+    @Test
+    fun `a session that was to be created runs, waits, didn't start or may have`() {
+        val request = CreateSessionRequest("/a", "main", "land them", mergeTrainPrs = listOf(2, 3), planGateEnabled = false)
+        fun create() = call { create(request) }
+        server.on("POST /api/sessions", 201, sessionJson("s1"))
+        assertEquals("s1", assertIs<CreateSessionResult.Created>(assertIs<Written.Done<*>>(create()).value).session.id)
+        assertEquals(
+            ShepherdJson.parseToJsonElement(
+                """{"repoPath":"/a","baseBranch":"main","prompt":"land them","mergeTrainPrs":[2,3],"planGateEnabled":false}"""
+            ),
+            ShepherdJson.parseToJsonElement(last().body?.utf8().orEmpty()),
+        )
+        server.on("POST /api/sessions", 200, """{"held":true,"id":"h1","count":1}""")
+        assertIs<CreateSessionResult.Held>(assertIs<Written.Done<*>>(create()).value)
+        for (code in listOf(400, 409, 500)) {
+            server.on("POST /api/sessions", code, refusal("no"))
+            assertEquals(Written.Refused(null, "no"), create())
+        }
+        for (code in listOf("remote_dispatch_unknown", "dispatch_interrupted", "remote_dispatch_cancel_pending"))
+            for (status in listOf(409, 502)) {
+                server.on("POST /api/sessions", status, """{"error":"x","code":"$code"}""")
+                assertEquals(Written.Lost, create(), "$code $status")
+            }
+        server.on("POST /api/sessions", 502, "<html>")
+        assertEquals(Written.Lost, create())
+    }
+
+    @Test
+    fun `a command names its dependency only when there is one`() {
+        server.on("POST /api/prs/dependabot-command", 200, """{"ok":true}""")
+        assertEquals(Written.Done(Unit), call { commandPr("/a", 4, DependabotCommandBody.Command.recreate, null) })
+        assertEquals("""{"repo":"/a","number":4,"command":"recreate"}""", last().body?.utf8())
+        assertEquals(Written.Done(Unit), call { commandPr("/a", 4, DependabotCommandBody.Command.ignore_major, "@types/x") })
+        assertEquals("""{"repo":"/a","number":4,"command":"ignore_major","dependency":"@types/x"}""", last().body?.utf8())
+        server.on("POST /api/prs/dependabot-command", 400, refusal("invalid command"))
+        assertEquals(
+            Written.Refused(null, "invalid command"),
+            call { commandPr("/a", 4, DependabotCommandBody.Command.ignore_minor, "x") },
+        )
+    }
+
+    @Test
+    fun `an unreadable default branch is a failure`() {
+        server.on("GET /api/branches", 200, """{"branches":["a","trunk"],"current":"a","default":"trunk"}""")
+        assertEquals("trunk", call { defaultBranch("/a") })
+        server.on("GET /api/branches", 500, refusal("x"))
+        assertFailsWith<ServerProblemException> { call { defaultBranch("/a") } }
     }
 
     @Test

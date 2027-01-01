@@ -23,8 +23,7 @@
         "Sessions/IOSUpNextPrRows.swift",
         "Sessions/IOSUpNextPrSheet.swift"
       ],
-      "status": "partial",
-      "reason": "No merge train, no other Dependabot commands than a rebase and no count on the view's button. A review opens the New Task form instead of starting at once (#4838)."
+      "status": "done"
     }
   ]
 }

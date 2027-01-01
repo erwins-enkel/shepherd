@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -206,6 +207,7 @@ fun HerdScreen(
                         Controls(
                             state.controls,
                             repo?.name,
+                            connections.sumOf { it.queues.readyPrs },
                             onLens = model::pick,
                             onRepo = { pickingRepo = true },
                             onLayout = model::groupByRepo,
@@ -529,13 +531,17 @@ fun asOf(context: Context, time: Long): String {
 private fun Controls(
     controls: HerdControls,
     repo: String?,
+    readyPrs: Int,
     onLens: (HerdLens) -> Unit,
     onRepo: () -> Unit,
     onLayout: (byRepo: Boolean) -> Unit,
 ) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (lens in HerdLens.entries) {
-            Pick(stringResource(lens.label), controls.lens == lens, stringResource(lens.description)) { onLens(lens) }
+            val count = readyPrs.takeIf { lens == HerdLens.Next && it > 0 }
+            val ready = count?.let { stringResource(R.string.upnext_pr_ready_badge, it.toString()) }
+            val said = listOfNotNull(stringResource(lens.description), ready).joinToString()
+            Pick(stringResource(lens.label), controls.lens == lens, said, count = count) { onLens(lens) }
         }
         val name = repo ?: stringResource(R.string.repos_sheet_all)
         Pick("$name ▾", repo != null, "$name, ${stringResource(R.string.repo_switcher_label)}", onClick = onRepo)
@@ -548,13 +554,25 @@ private fun Controls(
     }
 }
 
+/** [description] has to say [count] too. */
 @Composable
-fun Pick(text: String, selected: Boolean, description: String, enabled: Boolean = true, onClick: () -> Unit) =
+fun Pick(
+    text: String,
+    selected: Boolean,
+    description: String,
+    enabled: Boolean = true,
+    count: Int? = null,
+    onClick: () -> Unit,
+) =
     FilterChip(
         selected = selected,
         onClick = onClick,
         enabled = enabled,
         label = { Text(text, Modifier.semantics { contentDescription = description }) },
+        trailingIcon =
+            count?.let {
+                { Text("$it", Modifier.clearAndSetSemantics {}, color = Palette.Green, style = MaterialTheme.typography.labelMedium) }
+            },
         colors =
             FilterChipDefaults.filterChipColors(
                 labelColor = Palette.Ink,

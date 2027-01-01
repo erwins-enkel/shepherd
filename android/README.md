@@ -389,6 +389,9 @@ what Claude does on the pull request (`ClaudeShip`).
 screen, and again when the server announces a change (`SessionFeed.news`) or the connection is back. A failed
 read keeps what was there and says so.
 
+- **Every view reads the recommendations**, because the button of Next counts the pull requests that can be
+  merged. That read is a `peek`. Only opening Next or pulling it down lets the server look for newer ones.
+
 - **"Not worked out yet" isn't "empty".** The server answers `null` while it has no recommendations. Loading,
   waiting, failed and empty are four states (`UpNextRules.phase`).
 - **A started issue leaves the list at once**, because the server takes a few seconds to drop it. If it is still
@@ -423,7 +426,7 @@ and OpenAPI Generator turns it into Kotlin during the build. The generated code 
 - **Unknown fields** are ignored. **Unknown enum values** decode to `unknown_default_open_api`, so
   handle that member in every `when` over a server enum.
 - **`createSession`** answers two different bodies. Use `createSessionResult`, which tells a created
-  session (201) from a held task (200).
+  session (201) from a held task (200). `createResult` is the same for `written`, with errors left in the response.
 - **Values with several shapes** (plan blocks, attention entries, …) arrive as `JsonElement`. Decode
   the generated model you need with `ShepherdJson.decodeFromJsonElement`.
 - **Optional request fields left unset are not sent.** The few patch fields where the server takes an

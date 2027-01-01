@@ -10846,7 +10846,6 @@
   "android_next_not_started": "#{number} wasn't started: {reason}",
   "android_next_issue_unread": "The issue's text couldn't be loaded, so it can't be opened in New Task. You can still start it.",
   "android_next_compose": "Open in New Task",
-  "android_next_review": "Review in New Task",
   "android_next_replace_draft": "Replace your draft?",
   "android_next_replace_draft_body": "New Task holds a draft you haven't started. If you go on, it is discarded.",
   "android_next_replace_draft_confirm": "Replace",

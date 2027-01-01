@@ -192,7 +192,7 @@ private fun Connected(
         if (quickActions.pending == null) return@LaunchedEffect
         searching = false
         // One that is open already goes on.
-        if (newTaskOn == null) newTaskOn = herd.taskServer(known.connections)
+        if (newTaskOn == null) newTaskOn = herd.newTaskServer(known.connections)
         quickActions.opened()
     }
     LaunchedEffect(newTaskOn == null) { if (newTaskOn == null) quickActions.closed() }
@@ -276,7 +276,7 @@ private fun Connected(
                     recap = null
                     epic = it
                 },
-                onNew = { newTaskOn = it ?: herd.taskServer(known.connections) },
+                onNew = { newTaskOn = it ?: herd.newTaskServer(known.connections) },
                 onSettings = { inSettings = true },
                 onRepo = { places = listOf(it) },
                 onSearch = { searching = true },
@@ -339,7 +339,7 @@ private fun Connected(
                         herd.pick(action.lens)
                         showList()
                     }
-                    CommandAction.NewTask -> newTaskOn = herd.taskServer(known.connections)
+                    CommandAction.NewTask -> newTaskOn = herd.newTaskServer(known.connections)
                     CommandAction.ManageServers -> inSettings = true
                 }
             },

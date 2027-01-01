@@ -183,6 +183,7 @@ class ServerConnection(
             io = Dispatchers.IO,
             now = System::currentTimeMillis,
             newId = { UUID.randomUUID().toString() },
+            instance = { identity.state.value?.instance },
         )
     }
 

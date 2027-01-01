@@ -42,10 +42,10 @@ class AttachmentsTest {
     private var clock = 1_000_000_000L
     private var ids = 0
 
-    private fun TestScope.attachments(from: List<Attachment> = emptyList()) =
+    private fun TestScope.attachments(from: List<Attachment> = emptyList(), dir: String = "files") =
         Attachments(
             saved = from,
-            dir = File(folder.root, "files"),
+            dir = File(folder.root, dir),
             upload = { file, name, _, onProgress -> Upload(file, name, onProgress).also(uploads::add).answer.await() },
             onChange = { saved = it },
             scope = backgroundScope,
@@ -64,7 +64,7 @@ class AttachmentsTest {
         runCurrent()
     }
 
-    private fun files() = File(folder.root, "files").list().orEmpty().sorted()
+    private fun files(dir: String = "files") = File(folder.root, dir).list().orEmpty().sorted()
 
     private fun Attachments.states() = rows.map { it.state }
 
@@ -215,5 +215,42 @@ class AttachmentsTest {
         assertFalse(all.renewStale())
         assertEquals("/s/new", saved.single().path)
         assertTrue(all.renewAll())
+    }
+
+    @Test
+    fun `files move to another server and are uploaded there`() = runTest {
+        val here = attachments()
+        here.add(listOf(Picked("a.txt", "aaaa"), Picked("b.txt"), Picked("big", size = Attachments.MAX_BYTES + 1)))
+        assertTrue(here.copying)
+        runCurrent()
+        assertFalse(here.copying)
+        finish()
+        val broken = uploads.last()
+        val there = attachments(dir = "there")
+        here.handTo(there)
+        runCurrent()
+        assertTrue(broken.answer.isActive, "nobody waits for it any more")
+        assertEquals(emptyList<AttachmentRow>() to emptyList(), here.rows to files())
+        assertEquals(listOf(UploadState.Uploading, UploadState.Queued, UploadState.Failed(UploadProblem.TooLarge)), there.states())
+        assertEquals(listOf("id1", "id2"), files("there"))
+        assertEquals("aaaa", uploads.last().file.readText())
+        assertNull(saved.first().path)
+        finish(path = "/there/a")
+        finish(path = "/there/b")
+        assertEquals(listOf("/there/a", "/there/b", null), saved.map { it.path })
+    }
+
+    @Test
+    fun `a file that is gone or was removed meanwhile doesn't move`() = runTest {
+        val here = attachments()
+        here.add(listOf(Picked("a"), Picked("b")))
+        runCurrent()
+        File(folder.root, "files/id1").delete()
+        val there = attachments(dir = "there")
+        here.handTo(there)
+        there.remove("id2")
+        runCurrent()
+        assertEquals(listOf<UploadState>(UploadState.Failed(UploadProblem.Unreadable)), there.states())
+        assertEquals(emptyList(), files("there") + files())
     }
 }

@@ -10919,5 +10919,6 @@
   "android_pr_check_no_result": "kein Ergebnis",
   "android_pr_created": "PR erstellt.",
   "android_pr_closed": "Pull Request geschlossen.",
-  "android_continue_machines_failed": "Konnte nicht prüfen, welche Rechner verbunden sind. Hier weiterführen geht trotzdem."
+  "android_continue_machines_failed": "Konnte nicht prüfen, welche Rechner verbunden sind. Hier weiterführen geht trotzdem.",
+  "android_newtask_replace_draft_body": "Auf {server} liegt noch ein anderer Entwurf. Wenn du fortfährst, wird er verworfen und durch diesen ersetzt."
 }

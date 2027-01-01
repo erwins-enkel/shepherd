@@ -562,6 +562,13 @@ class HerdViewModel(
             ?.id
     }
 
+    /** Where New Task opens: where a draft or a start waits, before [taskServer]. */
+    fun newTaskServer(connections: List<ServerConnection>, waits: (ServerConnection) -> Boolean = { it.newTask.holds }): UUID? {
+        val last = taskServer(connections)
+        val waiting = connections.filter(waits).map { it.profile.id }
+        return waiting.firstOrNull { it == last } ?: waiting.firstOrNull() ?: last
+    }
+
     fun toggleRepo(name: String) = arrange { it.copy(collapsedRepos = it.collapsedRepos.toggled(name)) }
 
     private fun arrange(change: (HerdLayout) -> HerdLayout) {

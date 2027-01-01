@@ -89,11 +89,13 @@ class NewTask(
     io: CoroutineDispatcher,
     private val now: () -> Long,
     private val newId: () -> String,
+    /** Which Shepherd the server is; null while that isn't known. */
+    instance: () -> String? = { null },
 ) {
     var draft by mutableStateOf(saved)
         private set
 
-    val runOn = RunOn(machines, scope)
+    val runOn = RunOn(machines, scope, instance)
 
     val shaping = Shaping(shapes, scope, now)
 
@@ -149,6 +151,9 @@ class NewTask(
         private set
 
     private var showing = false
+    /** The draft just came from another server, so it isn't an old one. */
+    private var arrived = false
+    private var reposLoading: Job? = null
     private var loading: Job? = null
     private var repoLoading: Job? = null
     private var issuesLoading: Job? = null
@@ -169,15 +174,15 @@ class NewTask(
     val run: RunSelection
         get() = RunConfig.resolve(defaults, RunPicks(draft.provider, draft.model, draft.effort))
 
-    /** Tells which repos were used lately. */
-    val knownSessions: List<Session>
-        get() = sessions()
-
     val mythosAvailable: Boolean
         get() = settings.value?.mythosAvailable == true
 
     val mode: TaskMode
         get() = draft.taskMode
+
+    /** Something here waits for the operator. A failure does only with its draft, which may be erased by now. */
+    val holds: Boolean
+        get() = draft.hasContent || starting != null || (outcome != null && outcome !is Outcome.Failed)
 
     /** What a round of shaping would be about now. Null while the engine isn't known. */
     private val shapeSubject: ShapeSubject?
@@ -239,7 +244,8 @@ class NewTask(
 
     fun enter() {
         showing = true
-        restored = draft.hasContent && starting == null
+        restored = draft.hasContent && starting == null && !arrived
+        arrived = false
         // Its session was already in the list when the operator came back.
         if (outcome is Outcome.Started) outcome = null
         follow()
@@ -264,9 +270,17 @@ class NewTask(
         if (settings.value == null && !settings.loading) scope.launch { settings = read { readSettings() } }
     }
 
+    /** For a screen that offers the repositories of other servers too. */
+    fun loadRepos() {
+        reposLoading?.cancel()
+        repos = Read(repos.value)
+        reposLoading = scope.launch { repos = read(repos.value) { server.repos() } }
+    }
+
     /** Reads everything the screen offers, again too after a failure. */
     fun load() {
         loading?.cancel()
+        reposLoading?.cancel()
         if (showing) runOn.resume()
         // What is there stays until the answer comes; a problem doesn't.
         settings = Read(settings.value)
@@ -325,8 +339,7 @@ class NewTask(
     }
 
     private fun moveTo(repo: String?, picked: Boolean) {
-        val written = draft.prompt.takeIf { it != draft.issue?.prompt }.orEmpty()
-        change { copy(repo = repo, repoPicked = picked, baseBranch = null, issue = null, prompt = written) }
+        change { unlinked().copy(repo = repo, repoPicked = picked, baseBranch = null) }
         issuesLoading?.cancel()
         issues = Read()
         issuesFailed = false
@@ -457,7 +470,26 @@ class NewTask(
         change { proposal.copy(repoPicked = true) }
     }
 
-    fun unlink() = change { copy(issue = null, prompt = prompt.takeIf { it != issue?.prompt }.orEmpty()) }
+    /**
+     * Moves the draft to [other], the new task of another server, which has the repository at [repo]. It replaces
+     * the draft there. False, and nothing moved, while a start is under way on either side or a picked file is
+     * being copied.
+     */
+    fun handTo(other: NewTask, repo: String, machine: SessionHost?, keepIssue: Boolean): Boolean {
+        if (starting != null || other.starting != null || attachments.copying) return false
+        val moving = (if (keepIssue) draft else draft.unlinked()).copy(attempt = null)
+        // It may have started a task. Its key is no good on another server, so the next start can be a second one.
+        val unsure = (outcome as? Outcome.Failed)?.problem.let { it == StartProblem.MayHaveStarted || it == StartProblem.Interrupted }
+        other.propose(moving.copy(repo = repo, baseBranch = null, target = machine, attachments = emptyList()))
+        if (unsure && moving.hasContent) other.outcome = Outcome.Failed(StartProblem.Interrupted)
+        other.arrived = true
+        other.leftOut = leftOut
+        attachments.handTo(other.attachments)
+        discard()
+        return true
+    }
+
+    fun unlink() = change { unlinked() }
 
     /** Another CLI has other models, so its default comes with it. */
     fun pickProvider(provider: AgentProvider) = change {
@@ -494,6 +526,7 @@ class NewTask(
 
     private fun clear() {
         attachments.clear()
+        leftOut = 0
         restored = false
         draft = TaskDraft(repo = draft.repo)
         save(draft)

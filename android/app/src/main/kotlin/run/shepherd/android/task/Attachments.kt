@@ -107,6 +107,10 @@ class Attachments(
         uploadNext()
     }
 
+    /** A picked file is readable only here and now, so nothing can move yet. */
+    val copying: Boolean
+        get() = rows.any { it.state == UploadState.Copying }
+
     val progress: UploadProgress?
         get() {
             val rows = rows
@@ -206,6 +210,44 @@ class Attachments(
     }
 
     fun clear() = drop(rows)
+
+    /** Moves all files to [other], whose server doesn't have them yet. Not while [copying]. */
+    fun handTo(other: Attachments) {
+        uploading?.cancel()
+        uploading = null
+        other.adopt(rows, dir)
+        rows = emptyList()
+        changed()
+    }
+
+    private fun adopt(files: List<AttachmentRow>, from: File) {
+        val moving =
+            files.map { old ->
+                // Its copy counts once it is here. One that never had a copy stays what it was.
+                val file = old.file.copy(copied = false, path = null, uploadedAt = 0)
+                AttachmentRow(file, if (old.file.copied) UploadState.Copying else old.state)
+            }
+        rows = rows + moving
+        changed()
+        scope.launch {
+            for (row in moving) {
+                if (row.state != UploadState.Copying) continue
+                val moved =
+                    withContext(io) {
+                        dir.mkdirs()
+                        val here = File(dir, row.id)
+                        val moved = File(from, row.id).renameTo(here)
+                        if (row.removed) here.delete()
+                        moved
+                    }
+                if (row.removed) continue
+                row.file = row.file.copy(copied = moved)
+                row.state = if (moved) UploadState.Queued else UploadState.Failed(UploadProblem.Unreadable)
+                changed()
+                uploadNext()
+            }
+        }
+    }
 
     private fun drop(gone: List<AttachmentRow>) {
         for (row in gone) {

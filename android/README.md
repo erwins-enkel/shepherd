@@ -193,7 +193,12 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
 - **Attachments are copied at once** into `noBackupFilesDir`, because access to a picked file ends with
   the process. Start stays blocked until every upload is done.
 - **Drafts** are stored per server (`SavedDrafts`) until the task starts, the draft is discarded or the
-  server is removed.
+  server is removed. New Task opens where one waits.
+- **With several servers** there is one repository list (`RepoChoices`): the same remote, or without one the same
+  name, is one entry. The choice decides which server the task goes to, and `NewTask.handTo` moves the draft there
+  with its files, which are uploaded again. Other servers that have the repository are choices under Run on.
+  Unlike on the iPhone, the same slug on another host is another repository, and a second checkout on one server has
+  an entry of its own.
 - **Models and efforts** in `RunConfig` mirror the server's lists. `bun run check:model-mirror` compares
   them.
 - **In the background** a submission goes on without any extra work: Android froze the app only about 75 seconds

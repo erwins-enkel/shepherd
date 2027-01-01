@@ -12,7 +12,9 @@ import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.Effort
+import run.shepherd.android.api.models.InstancePlatform
 import run.shepherd.android.api.models.IssueRef
+import run.shepherd.android.api.models.SessionHost
 import run.shepherd.android.client.ShepherdJson
 
 /** Only strings. */
@@ -170,5 +172,14 @@ class TaskDraftTest {
         val draft = ShepherdJson.decodeFromString<TaskDraft>(old)
         assertEquals("half a thought" to "k", draft.prompt to draft.attempt?.key)
         assertEquals(listOf(null, null, null, null), draft.run { listOf(mode, target, requirements, versions) })
+    }
+
+    @Test
+    fun `a machine of unknown platform survives saving`() {
+        val server = UUID.randomUUID()
+        val drafts = SavedDrafts(FakePreferences(), folder.root)
+        val draft = TaskDraft("do it", target = SessionHost("m1", "Studio", InstancePlatform.unknown_default_open_api))
+        drafts.save(server, draft)
+        assertEquals(draft, drafts.load(server))
     }
 }

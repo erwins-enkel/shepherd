@@ -49,7 +49,12 @@ data class TaskText(
  * the answer. Automatic names no machine, so the server chooses again when the task starts. Without a connected
  * machine, or on a server that doesn't know the choice, there is nothing to choose and nothing is sent.
  */
-class RunOn(private val server: MachineServer, private val scope: CoroutineScope) {
+class RunOn(
+    private val server: MachineServer,
+    private val scope: CoroutineScope,
+    /** Which Shepherd the server itself is, for as long as it doesn't list its machines. */
+    private val self: () -> String? = { null },
+) {
     /** What the operator chose and wrote. */
     private data class Input(
         val repo: String? = null,
@@ -109,7 +114,7 @@ class RunOn(private val server: MachineServer, private val scope: CoroutineScope
 
     /** The operator's machine; null is Automatic. It counts until the server says it can't be chosen. */
     val picked: SessionHost?
-        get() = input.target?.takeIf { pick -> here.let { it == null || it.machines.any { m -> m.instanceId == pick.instanceId } } }
+        get() = input.target?.let { pick -> here.let { if (it == null) pick else it.machines.firstOrNull { m -> m.instanceId == pick.instanceId } } }
 
     fun needsClone(machine: SessionHost): Boolean = machine.instanceId in here?.withoutCheckout.orEmpty()
 
@@ -132,7 +137,7 @@ class RunOn(private val server: MachineServer, private val scope: CoroutineScope
     /** The machine the task goes to, if it isn't the server itself. */
     val elsewhere: SessionHost?
         get() {
-            picked?.let { pick -> return pick.takeIf { it.instanceId != machines.firstOrNull()?.instanceId } }
+            picked?.let { pick -> return pick.takeIf { it.instanceId != (machines.firstOrNull()?.instanceId ?: self()) } }
             return preview?.placement?.takeIf { active && it.target.instanceId != it.by.instanceId }?.target
         }
 

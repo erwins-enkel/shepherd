@@ -96,7 +96,7 @@ data class TaskDraft(
 
     /** The only CLI that knows the command in the prompt. */
     val commandProvider: AgentProvider?
-        get() = command?.takeIf { it.token in prompt }?.provider
+        get() = command?.takeIf { it.token in prompt.split(Regex("""\s+""")) }?.provider
 
     val taskMode: TaskMode
         get() = mode ?: TaskMode.of(prompt)

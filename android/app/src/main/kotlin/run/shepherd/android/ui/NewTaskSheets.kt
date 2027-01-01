@@ -33,6 +33,7 @@ import run.shepherd.android.api.models.SandboxProfile
 import run.shepherd.android.dictation.WritingField
 import run.shepherd.android.queues.ServerQueues
 import run.shepherd.android.server.StartProblem
+import run.shepherd.android.task.Commands
 import run.shepherd.android.task.NewTask
 import run.shepherd.android.task.RepoChoice
 import run.shepherd.android.task.RepoChoices
@@ -40,13 +41,17 @@ import run.shepherd.android.task.RunConfig
 import run.shepherd.android.task.Sandbox
 import run.shepherd.android.task.modelName
 
-/** Changes one choice of the new task. [field] is its prompt. [onMove]: it belongs to another server. */
+/**
+ * Changes one choice of the new task. [field] is its prompt, [trigger] the symbol in it that opened the sheet, if one
+ * did. [onMove]: it belongs to another server.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewTaskSheet(
     sheet: NewTaskSheet,
     task: NewTask,
     field: WritingField,
+    trigger: Commands.Trigger?,
     queues: ServerQueues,
     places: TaskServers,
     onMove: (TaskMove) -> Unit,
@@ -56,8 +61,8 @@ fun NewTaskSheet(
         when (sheet) {
             NewTaskSheet.Repo -> RepoSheet(task, places, onMove, onDismiss)
             NewTaskSheet.Branch -> BranchSheet(task, onDismiss)
-            NewTaskSheet.Issue -> IssueSheet(task, field, queues, onDismiss)
-            NewTaskSheet.Commands -> CommandSheet(task, field, onDismiss)
+            NewTaskSheet.Issue -> IssueSheet(task, field, trigger, queues, onDismiss)
+            NewTaskSheet.Commands -> CommandSheet(task, field, trigger, onDismiss)
             NewTaskSheet.Engine -> EngineSheet(task)
             NewTaskSheet.Sandbox -> SandboxSheet(task, onDismiss)
             NewTaskSheet.RunOn -> RunOnSheet(task, places, onMove, onDismiss)

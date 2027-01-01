@@ -45,10 +45,9 @@ object Commands {
 
     /**
      * Puts [command] into [prompt]: for Claude at the front, where it has to be, for Codex at the cursor. It
-     * replaces the trigger there, and nothing else. Null when the command can't be written out.
+     * replaces the [trigger] that opened the list, and nothing else. Null when the command can't be written out.
      */
-    fun insert(command: SlashCommand, prompt: String, cursor: Int, current: AgentProvider): Insertion? {
-        val trigger = trigger(prompt, cursor)?.takeIf { it.symbol != '#' }
+    fun insert(command: SlashCommand, prompt: String, cursor: Int, trigger: Trigger?, current: AgentProvider): Insertion? {
         val known = (command.providers?.ifEmpty { null } ?: listOf(AgentProvider.claude)) - AgentProvider.unknown_default_open_api
         val wanted = provider(trigger, current)
         val provider = if (wanted in known) wanted else known.firstOrNull() ?: return null

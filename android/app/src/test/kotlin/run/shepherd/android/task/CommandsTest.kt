@@ -19,9 +19,12 @@ fun command(
 
 /** The trigger and command cases of `IssuePickerTests.swift`. */
 class CommandsTest {
-    /** `|` is the cursor. */
-    private fun insert(command: SlashCommand, text: String, current: AgentProvider = claude): Commands.Insertion? =
-        Commands.insert(command, text.replace("|", ""), text.indexOf('|'), current)
+    /** `|` is the cursor. What stands before it opened the list if it was [typed]. */
+    private fun insert(command: SlashCommand, text: String, current: AgentProvider = claude, typed: Boolean = true): Commands.Insertion? {
+        val prompt = text.replace("|", "")
+        val cursor = text.indexOf('|')
+        return Commands.insert(command, prompt, cursor, if (typed) Commands.trigger(prompt, cursor) else null, current)
+    }
 
     private fun Commands.Insertion.shown() = prompt.replaceRange(cursor, cursor, "|")
 
@@ -72,7 +75,11 @@ class CommandsTest {
     fun `without a trigger the prompt stays`() {
         assertEquals("/ship |fix the bug", insert(command("ship"), "fix| the bug")?.shown())
         assertEquals("fix \$ship |the bug", insert(command("ship"), "fix| the bug", codex)?.shown())
-        assertEquals("/ship |fix #41", insert(command("ship"), "fix #41|")?.shown())
+        assertEquals("/ship |fix #41", insert(command("ship"), "fix #41|", typed = false)?.shown())
+        // Opened with the button, so these are the operator's words.
+        assertEquals("/ship |Look at /etc/hosts", insert(command("ship"), "Look at /etc/hosts|", typed = false)?.shown())
+        assertEquals("/ship |The budget is \$5", insert(command("ship"), "The budget is \$5|", typed = false)?.shown())
+        assertEquals("Look at /etc/hosts \$ship |", insert(command("ship"), "Look at /etc/hosts|", codex, typed = false)?.shown())
         assertEquals("/ship |", insert(command("ship"), "|")?.shown())
     }
 

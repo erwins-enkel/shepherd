@@ -32,9 +32,9 @@ import run.shepherd.android.task.Commands
 import run.shepherd.android.task.IssueFilter
 import run.shepherd.android.task.NewTask
 
-/** Links an issue, one of those the operator's saved filter leaves. A `#` in the prompt that opened this goes again. */
+/** Links an issue, one of those the operator's saved filter leaves. The [trigger] that opened this goes again. */
 @Composable
-fun IssueSheet(task: NewTask, field: WritingField, queues: ServerQueues, onDismiss: () -> Unit) {
+fun IssueSheet(task: NewTask, field: WritingField, trigger: Commands.Trigger?, queues: ServerQueues, onDismiss: () -> Unit) {
     LaunchedEffect(task.draft.repo) { task.loadIssues() }
     DisposableEffect(queues) {
         queues.showFilter()
@@ -47,9 +47,8 @@ fun IssueSheet(task: NewTask, field: WritingField, queues: ServerQueues, onDismi
     val listing = task.issues.value
     val filter = queues.filter
     fun pick(issue: Issue) {
-        val cursor = field.value.selection.end
-        Commands.trigger(field.value.text, cursor)?.takeIf { it.symbol == '#' }?.let {
-            field.edit(TextFieldValue(field.value.text.removeRange(it.start, cursor), TextRange(it.start)))
+        trigger?.let {
+            field.edit(TextFieldValue(field.value.text.removeRange(it.start, field.value.selection.end), TextRange(it.start)))
         }
         task.link(issue, resources.getString(R.string.newtask_issue_prompt_template, issue.number.toString(), issue.title))
         onDismiss()
@@ -163,13 +162,13 @@ private fun Options(title: String, choices: @Composable () -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { choices() }
 }
 
-/** Puts a command into the prompt. */
+/** Puts a command into the prompt, in place of the [trigger] that opened this. */
 @Composable
-fun CommandSheet(task: NewTask, field: WritingField, onDismiss: () -> Unit) {
+fun CommandSheet(task: NewTask, field: WritingField, trigger: Commands.Trigger?, onDismiss: () -> Unit) {
     val current = task.run.provider ?: AgentProvider.claude
     val text = field.value.text
     val cursor = field.value.selection.end
-    val provider = Commands.provider(Commands.trigger(text, cursor), current)
+    val provider = Commands.provider(trigger, current)
     LaunchedEffect(task.draft.repo, provider) { task.loadCommands(provider) }
     val commands = task.commands(provider)
     Searchable("${stringResource(R.string.promptsources_commands_tab)} · ${stringResource(providerLabel(provider))}") { search ->
@@ -181,7 +180,7 @@ fun CommandSheet(task: NewTask, field: WritingField, onDismiss: () -> Unit) {
             else -> {
                 val found = Commands.matches(all, search)
                 items(found) { command ->
-                    val insertion = Commands.insert(command, text, cursor, current)
+                    val insertion = Commands.insert(command, text, cursor, trigger, current)
                     Choice(command.displayName ?: command.name, command.description.ifEmpty { null }, selected = false, enabled = insertion != null) {
                         insertion?.let {
                             task.insert(it)

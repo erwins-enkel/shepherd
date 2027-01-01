@@ -106,6 +106,8 @@ fun NewTaskScreen(
         }
     }
     var sheet by rememberSaveable { mutableStateOf<NewTaskSheet?>(null) }
+    // A symbol in the prompt opened it, not a button.
+    var sheetTyped by rememberSaveable { mutableStateOf(false) }
     var explanation by remember { mutableStateOf<Explanation?>(null) }
     val places = rememberTaskServers(connection, servers)
     var replacing by remember { mutableStateOf<TaskMove?>(null) }
@@ -153,7 +155,10 @@ fun NewTaskScreen(
                         Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Form(task, places, voice, onExplain = { explanation = it }) { sheet = it }
+                        Form(task, places, voice, onExplain = { explanation = it }) { opened, typed ->
+                            sheet = opened
+                            sheetTyped = typed
+                        }
                     }
                     HorizontalDivider()
                     Footer(connection.dictations, voice, task, quickActions) { explanation = it }
@@ -161,7 +166,11 @@ fun NewTaskScreen(
             }
         }
     }
-    sheet?.let { NewTaskSheet(it, task, voice.field, connection.queues, places, request) { sheet = null } }
+    sheet?.let {
+        val prompt = voice.field.value
+        val trigger = if (sheetTyped) Commands.trigger(prompt.text, prompt.selection.end)?.takeIf { it.query.isEmpty() } else null
+        NewTaskSheet(it, task, voice.field, trigger, connection.queues, places, request) { sheet = null }
+    }
     replacing?.let { to ->
         Confirmation(
             stringResource(R.string.android_next_replace_draft),
@@ -190,8 +199,9 @@ private fun Form(
     places: TaskServers,
     voice: Dictation,
     onExplain: (Explanation) -> Unit,
-    onSheet: (NewTaskSheet) -> Unit,
+    onOpen: (NewTaskSheet, typed: Boolean) -> Unit,
 ) {
+    val onSheet = { sheet: NewTaskSheet -> onOpen(sheet, false) }
     val draft = task.draft
     val editable = task.starting == null
     // These can take the draft to another server, and then nothing may still be on its way into it.
@@ -212,7 +222,7 @@ private fun Form(
         { next ->
             val typed = Commands.typed(voice.field.value.text, next.text, next.selection.end)
             voice.field.edit(next)
-            if (typed != null && draft.repo != null) onSheet(if (typed.symbol == '#') NewTaskSheet.Issue else NewTaskSheet.Commands)
+            if (typed != null && draft.repo != null) onOpen(if (typed.symbol == '#') NewTaskSheet.Issue else NewTaskSheet.Commands, true)
         },
         Modifier.fillMaxWidth(),
         enabled = editable,

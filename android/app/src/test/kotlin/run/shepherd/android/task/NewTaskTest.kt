@@ -439,6 +439,9 @@ class NewTaskTest {
         // One that both know doesn't free it.
         task.insert(Commands.Insertion("/review /ship it", 8, AgentProvider.claude, null))
         assertFalse(task.allows(AgentProvider.codex))
+        // Another command that only starts the same.
+        task.write("/ship-it now")
+        assertTrue(task.allows(AgentProvider.codex))
         task.write("do it")
         assertTrue(task.allows(AgentProvider.codex))
         task.pickProvider(AgentProvider.codex)

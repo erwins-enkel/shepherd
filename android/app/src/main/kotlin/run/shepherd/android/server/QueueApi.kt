@@ -7,6 +7,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.Response
 import run.shepherd.android.api.apis.DefaultApi
 import run.shepherd.android.api.models.BacklogMergeBody
+import run.shepherd.android.api.models.BranchListing
 import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.DependabotCommandBody
 import run.shepherd.android.api.models.DependabotRebaseBody
@@ -124,6 +125,11 @@ interface QueueServer {
     suspend fun create(request: CreateSessionRequest): Written<CreateSessionResult>
 
     suspend fun spawnHeld(id: String): Written<Session>
+
+    /** False when the task no longer waits. */
+    suspend fun updateHeld(id: String, request: CreateSessionRequest): Written<Boolean>
+
+    suspend fun branches(repo: String): BranchListing
 
     suspend fun discardHeld(id: String): Written<Unit>
 
@@ -247,6 +253,18 @@ internal constructor(
     }
 
     override suspend fun spawnHeld(id: String) = writing({ slow.spawnHeld(id, HeldSpawnRequest()) }, ::nothingDone)
+
+    override suspend fun updateHeld(id: String, request: CreateSessionRequest): Written<Boolean> =
+        writing({
+            val answer = once.updateHeld(id, request)
+            when {
+                answer.isSuccessful -> Response.success(true)
+                answer.code() == 404 && answer.shepherdError() != null -> Response.success(false)
+                else -> Response.error(answer.errorBody() ?: "".toResponseBody(), answer.raw())
+            }
+        })
+
+    override suspend fun branches(repo: String) = reading { read { api.listBranches(repo) } }
 
     override suspend fun discardHeld(id: String) = writing({ once.discardHeld(id) }) { it.ok }.map {}
 

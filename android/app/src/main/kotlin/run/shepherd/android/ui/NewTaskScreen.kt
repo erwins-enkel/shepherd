@@ -269,7 +269,7 @@ private fun engineText(task: NewTask): String {
 
 /** Something the operator can go on without. */
 @Composable
-private fun Unread(text: String, onRetry: () -> Unit) =
+fun Unread(text: String, onRetry: () -> Unit) =
     Column {
         StatusLine(text, Palette.Amber)
         TextButton(onRetry) { Text(stringResource(R.string.common_retry)) }

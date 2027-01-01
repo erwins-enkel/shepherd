@@ -129,6 +129,24 @@ class QueueApiTest {
     }
 
     @Test
+    fun `a held task is replaced, gone or stays as it was`() {
+        val request = CreateSessionRequest("/a", "main", "new", planGateEnabled = true, attachmentNames = listOf("a.png"))
+        fun update() = call { updateHeld("h1", request) }
+        server.on("PATCH /api/held/h1", 200, """{"id":"h1","repoPath":"/a","input":{"repoPath":"/a","baseBranch":"main","prompt":"new"},"createdAt":1}""")
+        assertEquals(Written.Done(true), update())
+        assertEquals(
+            ShepherdJson.parseToJsonElement("""{"repoPath":"/a","baseBranch":"main","prompt":"new","planGateEnabled":true,"attachmentNames":["a.png"]}"""),
+            ShepherdJson.parseToJsonElement(last().body?.utf8().orEmpty()),
+        )
+        server.on("PATCH /api/held/h1", 404, refusal("not found"))
+        assertEquals(Written.Done(false), update())
+        server.on("PATCH /api/held/h1", 404, "<html>")
+        assertEquals(Written.Lost, update(), "a foreign 404 says nothing about the task")
+        server.on("PATCH /api/held/h1", 400, refusal("no such branch"))
+        assertEquals(Written.Refused(null, "no such branch"), update())
+    }
+
+    @Test
     fun `a merge sends what was shown and tells its answers apart`() {
         fun merge(code: Int, body: String): Written<PrMergeAnswer> {
             server.on("POST /api/prs/merge", code, body)

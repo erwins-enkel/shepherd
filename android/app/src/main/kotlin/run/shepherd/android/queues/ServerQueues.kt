@@ -416,6 +416,46 @@ class ServerQueues(
         }
     }
 
+    /** The held task being changed. What was typed stays until it is saved or given up. */
+    var editing by mutableStateOf<HeldEdit?>(null)
+        private set
+
+    private var setAside: HeldEdit? = null
+
+    fun edit(entry: HeldQueueEntry) {
+        if (holding.busy) return
+        holding.feedback = null
+        editing = setAside?.takeIf { it.entry.id == entry.id } ?: HeldEdit(entry, server, scope)
+        setAside = null
+    }
+
+    /** Closes the sheet, and keeps what was typed for when the same task is opened again. */
+    fun leaveEdit() {
+        if (holding.busy) return
+        setAside = editing
+        editing = null
+    }
+
+    fun giveUpEdit() {
+        if (!holding.busy) editing = null
+    }
+
+    fun saveEdit() {
+        val edit = editing ?: return
+        if (!live || holding.busy || !HeldRules.canSave(edit.draft)) return
+        // What the sheet doesn't show may have changed meanwhile.
+        val now = held.value.firstOrNull { it.id == edit.entry.id } ?: edit.entry
+        holding.run {
+            val failed = { refusal: Written.Refused -> words(R.string.native_actions_failed, refusal.reason) }
+            val saved =
+                holding.take(server.updateHeld(edit.entry.id, HeldRules.editRequest(now.input, edit.draft)), refused = failed)
+                    ?: return@run
+            editing = null
+            if (!saved) holding.warn(words(R.string.android_held_gone))
+            held.read()
+        }
+    }
+
     // The filter.
 
     val filtering = lane(savedFilter)

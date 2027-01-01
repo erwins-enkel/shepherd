@@ -37,6 +37,7 @@ import run.shepherd.android.herd.words
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.Versioned
 import run.shepherd.android.server.Written
+import run.shepherd.android.task.repo
 
 /** The queue cases of `QueuesModelCoreTests.swift`, `UpNextTests.swift`, `HeldQueueTests.swift` and `DonePanelTests.swift`. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -597,6 +598,74 @@ class ServerQueuesTest {
         runCurrent()
         assertEquals(words(R.string.topbar_held_spawn_failed), queues.holding.feedback?.text)
         assertEquals(listOf(entry), queues.held.value)
+    }
+
+    @Test
+    fun `an edited task is sent whole, and read again`() = test { queues ->
+        server.held = listOf(entry)
+        show(queues, HerdLens.Next)
+        queues.edit(entry)
+        runCurrent()
+        assertEquals(listOf("main", "trunk"), queues.editing?.branches?.branches)
+        queues.editing!!.let { it.change(it.draft.copy(prompt = "do it well")) }
+        // Something else changed it meanwhile.
+        server.held = listOf(entry.copy(input = entry.input.copy(images = listOf("/new.png"))))
+        announce("held:changed")
+        server.reads.clear()
+        queues.saveEdit()
+        runCurrent()
+        assertEquals(listOf(CreateSessionRequest("/a", "main", "do it well", images = listOf("/new.png"))), server.updated)
+        assertNull(queues.editing)
+        assertNull(queues.holding.feedback)
+        assertEquals(listOf("held"), server.reads)
+    }
+
+    @Test
+    fun `an edit that fails keeps what was typed, one that comes too late says so`() = test { queues ->
+        server.held = listOf(entry)
+        show(queues, HerdLens.Next)
+        queues.edit(entry)
+        queues.editing!!.let { it.change(it.draft.copy(prompt = "typed")) }
+        for (answer in listOf(Written.Refused(null, "no"), Written.Offline, Written.Lost)) {
+            server.update = { answer }
+            queues.saveEdit()
+            runCurrent()
+            assertEquals("typed", queues.editing?.draft?.prompt)
+            assertNotNull(queues.holding.feedback)
+        }
+        queues.leaveEdit()
+        assertNull(queues.editing)
+        queues.edit(entry)
+        assertEquals("typed", queues.editing?.draft?.prompt, "closing the sheet isn't giving up")
+        server.held = emptyList()
+        server.update = { Written.Done(false) }
+        queues.saveEdit()
+        runCurrent()
+        assertNull(queues.editing)
+        assertEquals(Feedback(words(R.string.android_held_gone), Feedback.Tone.Warning), queues.holding.feedback)
+        assertEquals(emptyList(), queues.held.value)
+        queues.edit(entry)
+        queues.editing!!.let { it.change(it.draft.copy(prompt = "typed")) }
+        queues.giveUpEdit()
+        queues.edit(entry)
+        assertEquals("do it", queues.editing?.draft?.prompt)
+    }
+
+    @Test
+    fun `another repository starts from its own default branch`() = test { queues ->
+        queues.edit(entry)
+        runCurrent()
+        val edit = queues.editing!!
+        assertEquals("main", edit.draft.branch, "the task's own, not the default")
+        edit.pick(repo("b"))
+        assertEquals("/repos/b" to "", edit.draft.let { it.repo to it.branch })
+        runCurrent()
+        assertEquals("trunk", edit.draft.branch)
+        server.branches = { offline() }
+        edit.pick(repo("x").copy(path = "/link", realPath = "/a"))
+        runCurrent()
+        assertEquals("/a" to "main", edit.draft.let { it.repo to it.branch }, "its own, written in another way")
+        assertTrue(edit.branchesFailed)
     }
 
     // The filter.

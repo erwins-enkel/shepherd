@@ -412,7 +412,7 @@ fun HerdScreen(
                 queues.pullRequest.close()
                 onNew(server)
             }
-            if (lens == HerdLens.Next) UpNextSheets(queues, model.start, connection.steers, propose)
+            if (lens == HerdLens.Next) UpNextSheets(queues, model.start, connection.steers, connection.repos.list, propose)
             merged.question?.let {
                 ClearMergedDialog(it, !merged.busy && state.freshness(server) == Freshness.Live, merged::confirm, merged::cancel)
             }

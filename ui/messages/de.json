@@ -10924,5 +10924,8 @@
   "android_remote_epic_run": "Dieser Lauf wird auf {machine} gesteuert. Hier kannst du ihn nur verfolgen.",
   "android_remote_epic_gone": "Dieses Epic läuft nicht mehr auf {machine}.",
   "android_next_default_engine": "Standard überlässt Modell und Aufwand den Einstellungen des jeweiligen Repos.",
-  "android_next_readiness_unread": "Ob die CLIs bereit sind, ließ sich nicht lesen. Solange sind Schnellstarts aus."
+  "android_next_readiness_unread": "Ob die CLIs bereit sind, ließ sich nicht lesen. Solange sind Schnellstarts aus.",
+  "android_held_branches_failed": "Die Branches konnten nicht geladen werden.",
+  "android_held_gone": "Diese Aufgabe wartet nicht mehr: Sie wurde gestartet oder verworfen. Geändert wurde nichts.",
+  "android_held_issue_dropped": "Ein anderes Repo löst die Verknüpfung mit Issue #{number}."
 }

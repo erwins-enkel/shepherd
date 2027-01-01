@@ -102,16 +102,17 @@ private fun repoDetail(choice: RepoChoice, places: TaskServers): String {
 }
 
 @Composable
-private fun BranchSheet(task: NewTask, onDismiss: () -> Unit) {
-    val branches = task.branches.value?.branches.orEmpty()
+private fun BranchSheet(task: NewTask, onDismiss: () -> Unit) =
+    BranchChoices(task.branches.value?.branches.orEmpty(), task.baseBranch) {
+        task.pickBaseBranch(it)
+        onDismiss()
+    }
+
+@Composable
+fun BranchChoices(branches: List<String>, selected: String?, onPick: (String) -> Unit) =
     Searchable(stringResource(R.string.newtask_branch_label)) { search ->
         val found = branches.filter { it.contains(search.trim(), ignoreCase = true) }
-        items(found, key = { it }) { branch ->
-            Choice(branch, null, branch == task.baseBranch) {
-                task.pickBaseBranch(branch)
-                onDismiss()
-            }
-        }
+        items(found, key = { it }) { branch -> Choice(branch, null, branch == selected) { onPick(branch) } }
         if (found.isEmpty())
             item("none") {
                 Hint(
@@ -121,7 +122,6 @@ private fun BranchSheet(task: NewTask, onDismiss: () -> Unit) {
                 )
             }
     }
-}
 
 @Composable
 private fun IssueSheet(task: NewTask, onDismiss: () -> Unit) {

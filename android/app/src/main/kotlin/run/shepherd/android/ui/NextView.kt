@@ -121,6 +121,7 @@ private fun HeldTask(entry: HeldQueueEntry, source: QueueSource) = Card {
     source.name?.let { ServerName(it) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton({ queues.spawn(entry) }, enabled = enabled) { Text(stringResource(R.string.topbar_held_spawn_now)) }
+        TextButton({ queues.edit(entry) }, enabled = enabled) { Text(stringResource(R.string.topbar_held_edit)) }
         TextButton({ discarding = true }, enabled = enabled) {
             Text(stringResource(R.string.topbar_held_discard), color = if (enabled) Palette.Red else Palette.Muted)
         }

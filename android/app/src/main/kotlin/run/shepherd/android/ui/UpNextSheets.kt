@@ -62,12 +62,13 @@ import run.shepherd.android.steers.ServerSteers
 import run.shepherd.android.steers.title
 import run.shepherd.android.task.TaskDraft
 
-/** The issue, the pull request or the merge train that is open. [onCompose] prepares a task in the New Task form. */
+/** The issue, the pull request, the merge train or the held task that is open. [onCompose] prepares a task in the New Task form. */
 @Composable
-fun UpNextSheets(queues: ServerQueues, start: BatchStart, steers: ServerSteers, onCompose: (TaskDraft) -> Unit) {
+fun UpNextSheets(queues: ServerQueues, start: BatchStart, steers: ServerSteers, repos: RepoState<List<Repo>>, onCompose: (TaskDraft) -> Unit) {
     if (queues.issue.item != null) IssueSheet(queues, start, steers, onCompose)
     if (queues.pullRequest.pr != null) PrSheet(queues)
     queues.train?.let { TrainSheet(queues, it) }
+    queues.editing?.let { HeldEditSheet(queues, it, repos) }
 }
 
 @Composable

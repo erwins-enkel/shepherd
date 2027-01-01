@@ -1,5 +1,6 @@
 package run.shepherd.android.queues
 
+import run.shepherd.android.api.models.BranchListing
 import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.DependabotCommandBody
 import run.shepherd.android.api.models.HeldQueueEntry
@@ -129,6 +130,18 @@ class FakeQueues : QueueServer {
     }
 
     override suspend fun spawnHeld(id: String): Written<Session> = begin().also { writes += "spawn $id" }
+
+    var update: suspend () -> Written<Boolean> = { Written.Done(true) }
+    val updated = mutableListOf<CreateSessionRequest>()
+    var branches: suspend (String) -> BranchListing = { BranchListing(listOf("main", "trunk"), "main", "trunk") }
+
+    override suspend fun updateHeld(id: String, request: CreateSessionRequest): Written<Boolean> {
+        writes += "update $id"
+        updated += request
+        return update()
+    }
+
+    override suspend fun branches(repo: String): BranchListing = branches.invoke(repo)
 
     override suspend fun discardHeld(id: String): Written<Unit> = done().also { writes += "discard $id" }
 

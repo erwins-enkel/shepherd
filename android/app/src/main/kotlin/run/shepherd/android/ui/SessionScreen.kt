@@ -4,15 +4,19 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
@@ -28,6 +32,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -120,7 +126,6 @@ fun SessionScreen(
                 val situation = ActionSituation.of(feed, id, System.currentTimeMillis())
                 if (situation != null) ActionMenu(actions, situation, menuOpen) { menuOpen = it }
             }
-            session?.providerHandoff?.let { HandoffStrip(it) }
             // The error below says the same with more detail.
             if (feed.loaded || problem == null) ConnectionLine(connection.profile.name, freshness(feed))
             // An open menu or sheet shows it itself.
@@ -130,13 +135,16 @@ fun SessionScreen(
                 session != null -> {
                     val host = session.host?.instanceId
                     val chat = remember(connection, id, host) { connection.chats.of(id, host) }
-                    machine?.let { MachineLine(it) }
-                    QueueBar(connection, id)
-                    // While something is being typed, the conversation needs the space.
-                    if (pullRequest != null && !WindowInsets.isImeVisible) PullRequestBar(actions, pullRequest, chat::show)
-                    if (pullRequest != null && !WindowInsets.isImeVisible) PulseStrip(actions, pullRequest, herd)
-                    if (!WindowInsets.isImeVisible)
-                        CodexSpeedStrip(connection, session, herd.activity[id]?.codexSpeedObserved, feed.live)
+                    Strips {
+                        session.providerHandoff?.let { HandoffStrip(it) }
+                        machine?.let { MachineLine(it) }
+                        QueueBar(connection, id)
+                        // While something is being typed, the conversation needs the space.
+                        if (pullRequest != null && !WindowInsets.isImeVisible) PullRequestBar(actions, pullRequest, chat::show)
+                        if (pullRequest != null && !WindowInsets.isImeVisible) PulseStrip(actions, pullRequest, herd)
+                        if (!WindowInsets.isImeVisible)
+                            CodexSpeedStrip(connection, session, herd.activity[id]?.codexSpeedObserved, feed.live)
+                    }
                     Tabs(connection, chat, actions, session, herd, onOpen)
                 }
                 feed.loaded ->
@@ -150,6 +158,14 @@ fun SessionScreen(
         }
     }
     if (session != null && machine == null) ActionSheets(actions, session, pullRequest)
+}
+
+/** What is said about the session above its tabs. It scrolls before it takes the conversation's place, sooner with a large font. */
+@Composable
+private fun Strips(content: @Composable ColumnScope.() -> Unit) {
+    val density = LocalDensity.current
+    val window = LocalWindowInfo.current.containerDpSize.height
+    Column(Modifier.heightIn(max = window * 0.4f / density.fontScale.coerceIn(1f, 2f)).verticalScroll(rememberScrollState()), content = content)
 }
 
 @Composable

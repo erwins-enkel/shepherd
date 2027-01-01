@@ -13,9 +13,10 @@
     replySession,
     resumeQuota,
     reviewPlan,
-    getPlanDraft,
+    getSessionPlan,
     isPlanReviewError,
     planReviewStarted,
+    type PlanGoRefusal,
     type PlanReviewError,
   } from "#lib/api.js";
   import {
@@ -42,6 +43,7 @@
   import PlanVerdictCard from "./plan-panel/PlanVerdictCard.svelte";
   import PlanDelivery from "./plan-panel/PlanDelivery.svelte";
   import PlanDocument from "./plan-panel/PlanDocument.svelte";
+  import { readsLivePlan, shownPlan, type PlanRead } from "./plan-panel/plan-version";
 
   let { session, onclose }: { session: Session; onclose: () => void } = $props();
 
@@ -53,37 +55,52 @@
   // view there is no diff and no recap model, so that caveat is false and confusing here —
   // strip the flag so the badge doesn't render in this context (it still shows in recaps).
   const planBlocks = $derived(
-    (gate?.blocks ?? []).map((b) =>
-      "inferred" in b && b.inferred ? { ...b, inferred: false } : b,
-    ),
+    (gate?.blocks ?? [])
+      // The other blocks describe the plan that was approved, not the edited one on screen.
+      .filter((b) => shown.state !== "changed" || b.type === "question-form")
+      .map((b) => ("inferred" in b && b.inferred ? { ...b, inferred: false } : b)),
   );
   const reviewing = $derived(planGates.isReviewing(session.id));
-  let draft = $state<string | null>(null);
-  let draftStatus = $state<"loading" | "missing" | "loaded" | "error">("loading");
-  let draftRevision = $state(0);
+  let planRead = $state.raw<PlanRead | null>(null);
+  let readRevision = $state(0);
+  const readGateHash = $derived(gate?.planHash ?? null);
+  const readsLive = $derived(readsLivePlan(session, gate));
   $effect(() => {
-    const id = session.id;
-    // Opening, session switches, review signals and manual attempts each refresh the artifact.
+    const read = { sessionId: session.id, gateHash: readGateHash };
+    // Opening, session switches, review signals, verdicts, edits seen by the server and manual
+    // attempts each read the file again. The last read stays on screen until the new one is in.
     void reviewing;
-    void draftRevision;
-    draft = null;
-    if (session.planPhase !== "planning" || session.status === "archived" || gate) return;
-    draftStatus = "loading";
+    void gate?.livePlanHash;
+    void readRevision;
+    if (!readsLive) return;
     let alive = true;
-    getPlanDraft(id, ...(remotePlan ? [remotePlan] : []))
-      .then((text) => {
-        if (!alive) return;
-        draft = text;
-        draftStatus = text === null ? "missing" : "loaded";
+    getSessionPlan(read.sessionId, ...(remotePlan ? [remotePlan] : []))
+      .then((plan) => {
+        if (alive) planRead = { ...read, result: plan ?? "missing" };
       })
       .catch(() => {
-        if (alive) draftStatus = "error";
+        if (alive) planRead = { ...read, result: "failed" };
       });
     return () => {
       alive = false;
     };
   });
-  const planText = $derived(gate?.plan ?? draft ?? "");
+  // What the document shows and Go releases are one value, so Go can never start unread text.
+  const shown = $derived(shownPlan(session, gate, planRead));
+  const planText = $derived(shown.text);
+  // The version the operator has in front of them: the first one shown, then each one they opened
+  // through the notice. Another text can arrive while the panel is open; Go waits until it is read.
+  let readVersion = $state.raw<{ sessionId: string; hash: string } | null>(null);
+  $effect(() => {
+    if (shown.hash !== null && readVersion?.sessionId !== session.id)
+      readVersion = { sessionId: session.id, hash: shown.hash };
+  });
+  function readCurrent() {
+    if (shown.hash === null) return;
+    readVersion = { sessionId: session.id, hash: shown.hash };
+    if (goRefusal === "plan_changed") goRefusal = null;
+    bodyEl?.scrollTo({ top: 0 });
+  }
   // Both texts are agent-authored and untrusted: they render only through MarkdownBody, i.e. the
   // shared sanitizer (#lib/sanitize-html), never as raw HTML.
   const outline = $derived(planOutline(planText));
@@ -114,11 +131,11 @@
     if (bodyEl) planAnchorTarget(bodyEl, anchor, outline)?.scrollIntoView({ block: "start" });
   }
   const emptyPlanLabel = $derived(
-    gate || session.planPhase !== "planning"
+    !readsLive || (gate && shown.live !== "loading")
       ? m.planpanel_empty()
-      : draftStatus === "error"
+      : shown.live === "failed"
         ? m.planpanel_draft_load_failed()
-        : draftStatus === "missing"
+        : shown.live === "missing"
           ? remotePlan
             ? m.planpanel_empty()
             : m.planpanel_plan_unavailable()
@@ -126,6 +143,12 @@
   );
   const chip = $derived(planGateChip(session, gate, reviewing));
   const releasable = $derived(canRelease(session, gate));
+  const unreadVersion = $derived(
+    releasable &&
+      shown.hash !== null &&
+      readVersion?.sessionId === session.id &&
+      readVersion.hash !== shown.hash,
+  );
   const planning = $derived(session.planPhase === "planning");
   // Manual re-review: always available while planning; during execution ONLY for a plan edited
   // after approval (#2224), whose re-review can re-gate the session.
@@ -133,9 +156,9 @@
   // During execution the plan is viewable read-only — hide Go (issue #809). Not the Review control:
   // an edited plan is exactly what an executing operator needs to act on.
   const readonly = $derived(!planning);
-  // The live plan no longer matches what was approved — what the panel renders below is the
-  // APPROVED snapshot, not what the agent is working from.
-  const edited = $derived(planEdited(gate));
+  // The live plan no longer matches what was approved. While planning the panel shows the live text
+  // (`shown.state === "changed"`); otherwise, or when it can't be read, the APPROVED snapshot.
+  const edited = $derived(planEdited(shown.gate));
   // question-form answers steer back to the PLANNING agent — only while planning (the gate + its
   // questions persist past approval), with submit locked while a review is in flight.
   const planAnswerCtx = $derived(
@@ -170,7 +193,7 @@
   // Only an UNEDITED `approved` gate renders the Review control inert: `force` re-reviews an
   // unchanged plan, and since #2224 an EDITED approved one, so only that state dead no-ops. (The
   // `reviewing` case is handled by the in-flight spinner path.)
-  const planReviewBlock = $derived(canTriggerPlanReview(session, gate, reviewing));
+  const planReviewBlock = $derived(canTriggerPlanReview(session, shown.gate, reviewing));
   // The control's inert state, resolved once here rather than re-tested per attribute: the template
   // stays declarative and its synthetic complexity stays under the Tier-1 Svelte bar (.fallowrc.jsonc).
   const reviewInert = $derived(planReviewBlock === "approved");
@@ -295,7 +318,7 @@
 
   // A Go the server withheld (#3434): its 409 code bridges until the gate update carrying the same
   // `effortSwitchError` arrives over WS. Any other refusal gets the generic failure note.
-  let goRefusal = $state<"busy" | "unconfirmed" | "error" | null>(null);
+  let goRefusal = $state<PlanGoRefusal | "error" | null>(null);
   const effortSwitch = $derived(
     effortSwitchState(
       session,
@@ -304,19 +327,30 @@
     ),
   );
 
+  const goNote = $derived(
+    shown.live === "failed" && (edited || unreadVersion || goRefusal === "plan_changed")
+      ? m.planpanel_current_failed()
+      : unreadVersion || goRefusal === "plan_changed"
+        ? m.planpanel_plan_changed()
+        : goRefusal === "error"
+          ? m.hold_cta_go_failed()
+          : null,
+  );
+
   async function go(skipEffortSwitch = false) {
-    if (inFlight || quotaBusy || !releasable) return;
+    const planHash = shown.hash;
+    if (inFlight || quotaBusy || !releasable || unreadVersion || planHash === null) return;
     busy = true;
     goRefusal = null;
     try {
-      const res = skipEffortSwitch
-        ? await releasePlanGate(session.id, {
-            skipEffortSwitch: true,
-            ...(remotePlan && { owner: remotePlan }),
-          })
-        : await releasePlanGate(session.id, ...(remotePlan ? [{ owner: remotePlan }] : []));
-      if (res.ok) onclose();
-      else goRefusal = res.code ?? "error";
+      const res = await releasePlanGate(session.id, {
+        planHash,
+        ...(skipEffortSwitch && { skipEffortSwitch: true }),
+        ...(remotePlan && { owner: remotePlan }),
+      });
+      if (res.ok) return onclose();
+      goRefusal = res.code ?? "error";
+      if (res.code === "plan_changed") readRevision++;
     } catch {
       goRefusal = "error";
     } finally {
@@ -350,7 +384,7 @@
       outcome = "error-spawn";
     } finally {
       busy = false;
-      draftRevision++;
+      readRevision++;
     }
   }
 
@@ -432,7 +466,9 @@
   const describedBy = $derived(statusNote ? statusNoteId : undefined);
   const reviewAriaDisabled = $derived(reviewInert ? "true" : undefined);
   const reviewDisabled = $derived(inFlight || !!quotaBusy);
-  const goDisabled = $derived(inFlight || !!quotaBusy || !releasable);
+  const goDisabled = $derived(
+    inFlight || !!quotaBusy || !releasable || unreadVersion || shown.hash === null,
+  );
 
   function planStatusNote(currentChip: typeof chip, stalledActionsVisible: boolean): string | null {
     switch (currentChip.kind) {
@@ -545,10 +581,10 @@
           {outline}
           bytes={planBytes}
           agent={agentName}
-          asOf={gate ? gate.updatedAt : null}
+          asOf={shown.state === "reviewed" ? (gate?.updatedAt ?? null) : null}
           blocks={planBlocks}
           answerCtx={planAnswerCtx}
-          unreviewed={!gate && !!draft}
+          version={shown.state}
           {edited}
           emptyLabel={emptyPlanLabel}
         />
@@ -708,9 +744,19 @@
   {/if}
 
   {#if effortSwitch}
-    <EffortSwitchNotice state={effortSwitch} {busy} ongo={(skip) => void go(skip)} />
-  {:else if goRefusal === "error"}
-    <p class="note err" role="alert">{m.hold_cta_go_failed()}</p>
+    <EffortSwitchNotice
+      state={effortSwitch}
+      busy={busy || goDisabled}
+      ongo={(skip) => void go(skip)}
+    />
+  {/if}
+  {#if goNote}
+    <p class="note err" role="alert">{goNote}</p>
+  {/if}
+  {#if unreadVersion}
+    <button type="button" class="quota-btn" onclick={readCurrent}>
+      {m.planpanel_read_current()}
+    </button>
   {/if}
 
   {#if quotaOutcome === "unreachable"}

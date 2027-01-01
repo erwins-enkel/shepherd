@@ -39,7 +39,7 @@ private struct PlanTabInstance: View {
 
     var body: some View {
         PlanTabBody(actions: actions, answerWriter: answerWriter)
-            .task(id: actions.gate == nil) { await actions.loadDraft() }
+            .task(id: actions.readKey) { await actions.loadPlan() }
             .onChange(of: session) { _, value in actions.session = value; actions.reconcile() }
             .onChange(of: actions.reviewing, initial: true) { _, _ in actions.reconcile() }
             .onChange(of: actions.gate) { _, _ in actions.reconcile() }
@@ -53,37 +53,48 @@ struct PlanTabBody: View {
     var answerWriter: QuestionFormWriter?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                environments
-                if PlanGateChip.edited(actions.gate) {
-                    Text(L.t("planpanel_edited_note")).foregroundStyle(.orange)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    environments.id("plan-top")
+                    if actions.shown.state == .changed {
+                        Text(L.t("planpanel_current_unreviewed")).foregroundStyle(.orange)
+                            .accessibilityIdentifier("plan-current-unreviewed")
+                    } else if actions.edited {
+                        Text(L.t("planpanel_edited_note")).foregroundStyle(.orange)
+                    }
+                    plan
+                    if let gate = actions.gate { verdict(gate) }
+                    if let note = actions.chip.statusNote(stalled: actions.stalled) { Text(verbatim: note) }
+                    if actions.heldAtCap {
+                        Text(actions.stalled ? L.t("planpanel_review_at_cap") : L.t("planpanel_review_at_cap_no_resume"))
+                    }
+                    if actions.planUnavailable { Text(L.t("planpanel_review_plan_unavailable")) }
+                    if let key = actions.outcome { Text(verbatim: L.t(key)).accessibilityIdentifier("plan-review-outcome") }
+                    if actions.stalled { stallActions }
+                    if let key = actions.quotaOutcome { Text(verbatim: L.t(key)) }
+                    footer
+                    if let key = actions.planNote ?? actions.releaseNote {
+                        Text(verbatim: L.t(key)).foregroundStyle(.orange)
+                            .accessibilityIdentifier("plan-release-note")
+                    }
+                    if actions.unread {
+                        Button(L.t("planpanel_read_current")) {
+                            actions.readCurrent()
+                            proxy.scrollTo("plan-top", anchor: .top)
+                        }.accessibilityIdentifier("plan-read-current")
+                    }
                 }
-                plan
-                if let gate = actions.gate { verdict(gate) }
-                if let note = actions.chip.statusNote(stalled: actions.stalled) { Text(verbatim: note) }
-                if actions.heldAtCap {
-                    Text(actions.stalled ? L.t("planpanel_review_at_cap") : L.t("planpanel_review_at_cap_no_resume"))
-                }
-                if actions.planUnavailable { Text(L.t("planpanel_review_plan_unavailable")) }
-                if let key = actions.outcome { Text(verbatim: L.t(key)).accessibilityIdentifier("plan-review-outcome") }
-                if actions.stalled { stallActions }
-                if let key = actions.quotaOutcome { Text(verbatim: L.t(key)) }
-                footer
-                if let key = actions.releaseNote {
-                    Text(verbatim: L.t(key)).foregroundStyle(.orange)
-                        .accessibilityIdentifier("plan-release-note")
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-        }
-        .accessibilityIdentifier("detail-tab-plan")
-        .confirmationDialog(L.t("planpanel_go"), isPresented: $actions.confirming, titleVisibility: .visible) {
-            Button(L.t("planpanel_go")) { Task { await actions.release() } }
-            Button(L.t("common_cancel"), role: .cancel) { actions.cancelConfirmation() }
-        } message: {
-            Text(verbatim: actions.confirmationMessage)
+            .accessibilityIdentifier("detail-tab-plan")
+            .confirmationDialog(L.t("planpanel_go"), isPresented: $actions.confirming, titleVisibility: .visible) {
+                Button(L.t("planpanel_go")) { Task { await actions.release() } }
+                Button(L.t("common_cancel"), role: .cancel) { actions.cancelConfirmation() }
+            } message: {
+                Text(verbatim: actions.confirmationMessage)
+            }
         }
     }
 
@@ -100,24 +111,19 @@ struct PlanTabBody: View {
     }
 
     @ViewBuilder private var plan: some View {
-        if let blocks = actions.gate?.blocks, !blocks.isEmpty {
+        // The other blocks describe the plan that was approved, not the edited one on screen.
+        let changed = actions.shown.state == .changed
+        let blocks = (actions.gate?.blocks ?? []).filter { !changed || $0.value13 != nil }
+        if !blocks.isEmpty {
             Text(L.t("planpanel_proposed_caption")).font(.caption)
             VisualBlocksView(blocks: blocks, answerContext: actions.answerContext, answerWriter: answerWriter)
         }
-        // Blocks supplement the reviewed plan (often with questions); they do not replace
-        // its full text. Match PlanPanel so Go never hides the plan it will release.
-        if let markdown = actions.gate?.plan, !markdown.isEmpty {
-            PlanMarkdownView(source: markdown)
-        } else if actions.gate == nil {
-            switch actions.draft {
-            case .loaded(let text):
-                Text(L.t("planpanel_draft_unreviewed")).font(.caption)
-                PlanMarkdownView(source: text)
-            case .loading: Text(L.t("planpanel_draft_loading"))
-            case .failed: Text(L.t("planpanel_draft_load_failed"))
-            case .missing: Text(L.t("planpanel_empty"))
-            }
-        } else { Text(L.t("planpanel_empty")) }
+        // Blocks supplement the plan (often with questions); they do not replace its full text.
+        // Match PlanPanel so Go never hides the plan it will release.
+        if actions.shown.state == .draft { Text(L.t("planpanel_draft_unreviewed")).font(.caption) }
+        if !actions.shown.text.isEmpty {
+            PlanMarkdownView(source: actions.shown.text)
+        } else { Text(verbatim: L.t(actions.emptyPlanKey)) }
     }
 
     private func verdict(_ gate: PlanGate) -> some View {
@@ -176,7 +182,7 @@ struct PlanTabBody: View {
                 }
                 if actions.canRelease {
                     Button(L.t("planpanel_go")) { actions.requestConfirmation() }
-                        .disabled(actions.inFlight || actions.quotaBusy != nil)
+                        .disabled(actions.inFlight || actions.quotaBusy != nil || actions.holdsGo)
                         .accessibilityIdentifier("plan-go")
                 }
             }

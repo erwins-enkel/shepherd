@@ -69,6 +69,9 @@ goal typed in the terminal while the agent plans is paused until then. If the pl
 it was approved, Shepherd marks it as edited and offers a re-review — during
 execution too; a re-review that requests changes returns the session to the
 planning phase and stops the agent implementing until the revised plan is approved.
+Your Go in the plan panel starts only the version you read: if the plan changed since,
+nothing starts until you have read the current one. `shepherd go` checks this only
+when you pass `--plan-hash`.
 
 ### Autopilot
 

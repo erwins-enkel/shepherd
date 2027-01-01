@@ -1,6 +1,7 @@
 import Foundation
 
 // Short names for the plan schemas. The contract remains the only payload type source.
+public typealias PlanSnapshot = Components.Schemas.PlanSnapshot
 public typealias PlanDecision = Components.Schemas.PlanDecision
 public typealias PlanDecisionKnown = Components.Schemas.PlanDecisionKnown
 public typealias PlanSummaryCode = Components.Schemas.PlanSummaryCode
@@ -50,9 +51,11 @@ public typealias SessionPlanGateEvent = Components.Schemas.SessionPlanGateEvent
 public typealias SessionPlanGateReviewingEvent = Components.Schemas.SessionPlanGateReviewingEvent
 public typealias SessionPlanGateActivityEvent = Components.Schemas.SessionPlanGateActivityEvent
 
-/// Outcome of a Go click (#3434). `refused(nil)` is the plain "not approved / not in planning" 409.
+/// Outcome of a Go click (#3434). `planChanged`: the live plan is not the one the hash names (#4814).
+/// `refused(nil)` is the plain "not approved / not in planning" 409.
 public enum PlanGoResult: Sendable, Equatable {
   case started
+  case planChanged
   case refused(PlanGoRefusal?)
 }
 
@@ -80,11 +83,12 @@ public func isVersionedPlanQuestionID(_ id: String) -> Bool {
 }
 
 extension ShepherdClient {
-  /// Only a no_plan response means there is no draft. A hidden or unknown session is an error.
-  public func planDraft(sessionID: String) async throws -> String? {
+  /// The live plan file and its hash. Only a no_plan response means that none is written yet; a
+  /// hidden or unknown session is an error.
+  public func sessionPlan(sessionID: String) async throws -> PlanSnapshot? {
     do {
       switch try await generated.getSessionPlan(.init(path: .init(id: sessionID))) {
-      case .ok(let response): return try response.body.json.plan
+      case .ok(let response): return try response.body.json
       case .notFound(let response):
         guard try response.body.json.code == "no_plan" else { throw ShepherdError.notFound }
         return nil
@@ -124,22 +128,25 @@ extension ShepherdClient {
 
   /// `POST /api/sessions/{id}/go`. Reports whether execution actually started.
   /// A refusal is an ordinary false outcome, including when the session id is unknown.
+  /// Names no plan, so the server starts whatever the plan file says.
   public func releasePlanGate(sessionID: String) async throws -> Bool {
-    try await goPlanGate(sessionID: sessionID) == .started
+    try await goPlanGate(sessionID: sessionID, planHash: nil) == .started
   }
 
-  /// `POST /api/sessions/{id}/go` with the refusal cause (#3434). `skipEffortSwitch` asks the
-  /// server to clear the execution effort and Go at planning effort; without it no body is sent,
-  /// so an older server sees the same request as before.
-  public func goPlanGate(sessionID: String, skipEffortSwitch: Bool = false) async throws -> PlanGoResult {
+  /// `POST /api/sessions/{id}/go` with the refusal cause (#3434). `planHash` names the plan the
+  /// operator was shown; the server starts no other one (an older server ignores it).
+  /// `skipEffortSwitch` asks the server to clear the execution effort and Go at planning effort.
+  public func goPlanGate(
+    sessionID: String, planHash: String?, skipEffortSwitch: Bool = false
+  ) async throws -> PlanGoResult {
     do {
-      let body: Operations.ReleasePlanGate.Input.Body? =
-        skipEffortSwitch ? .json(.init(skipEffortSwitch: true)) : nil
+      let body = Operations.ReleasePlanGate.Input.Body.json(
+        .init(skipEffortSwitch: skipEffortSwitch ? true : nil, planHash: planHash))
       switch try await generated.releasePlanGate(.init(path: .init(id: sessionID), body: body)) {
       case .ok: return .started
       case .conflict(let conflict):
         let code = (try? conflict.body.json)?.code
-        return .refused(PlanGoRefusal(rawValue: code ?? ""))
+        return code == "plan_changed" ? .planChanged : .refused(PlanGoRefusal(rawValue: code ?? ""))
       case .unauthorized: throw ShepherdError.unauthenticated
       case .undocumented(let status, let payload):
         throw await ShepherdError.fromUndocumented(statusCode: status, payload: payload, route: "releasePlanGate")

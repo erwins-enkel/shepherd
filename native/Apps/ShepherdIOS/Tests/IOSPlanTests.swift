@@ -70,6 +70,15 @@ final class IOSPlanTests: XCTestCase {
         XCTAssertFalse(IOSPlanPresentation.opensPlan(session: s, gate: nil, questionsUnanswered: false))
     }
 
+    func testChangedPlanKeepsOnlyFormsAtTheirOwnIndex() throws {
+        let note = VisualBlock(value1: .init(_type: .richText, id: "why", markdown: "Approved reasoning"))
+        let blocks = [note, VisualBlock(value13: block())]
+        XCTAssertEqual(IOSVisualBlocksView.shown(blocks, formsOnly: false).map(\.offset), [0, 1])
+        let forms = IOSVisualBlocksView.shown(blocks, formsOnly: true)
+        XCTAssertEqual(forms.map(\.offset), [1])
+        XCTAssertNotNil(try XCTUnwrap(forms.first).element.value13)
+    }
+
     func testGoalChipNamesConditionAndWhatGoDoes() {
         var s = session()
         s.goalCondition = " tests pass "
@@ -516,6 +525,14 @@ final class IOSPlanTests: XCTestCase {
         p.update()
         await p.actions.release()
         XCTAssertEqual(fake.releases, 1, "Changing verdict cancels old consent")
+        p.actions.requestConfirmation()
+        XCTAssertFalse(p.actions.confirming, "Go waits until the replaced plan is read")
+        p.update(active: false)
+        p.update(active: true)
+        XCTAssertTrue(p.actions.holdsGo, "Coming back from the background is not reading it")
+        p.update(visible: false)
+        p.update(visible: true)
+        XCTAssertFalse(p.actions.holdsGo, "A tab opened again shows the current plan from the start")
         fake.hold = true
         p.actions.requestConfirmation()
         let send = Task { await p.actions.release() }

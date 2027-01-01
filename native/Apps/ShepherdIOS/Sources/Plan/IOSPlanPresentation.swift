@@ -70,7 +70,10 @@ final class IOSPlanPresentation {
 
     func update(session: Session? = nil, visible: Bool? = nil, active: Bool? = nil) {
         if let session { actions.session = session }
-        if let visible { access.visible = visible }
+        if let visible {
+            if visible, !access.visible { actions.opened() }
+            access.visible = visible
+        }
         if let active { access.active = active }
         if wasAllowed && !access.allowed { suspendPresentation() }
         wasAllowed = access.allowed

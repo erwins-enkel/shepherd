@@ -303,6 +303,7 @@ async fn dispatch(cli: Cli, io: &mut Io) -> Result<i32> {
             paths,
         } => commands::worktree::diff(&mut ctx, &session, stat, &paths).await,
         Command::Cat { session, path } => commands::worktree::cat(&mut ctx, &session, &path).await,
+        Command::Plan { session } => commands::read::plan(&mut ctx, &session).await,
         Command::Reviews => commands::read::reviews(&mut ctx).await,
         Command::Messages {
             session,
@@ -329,7 +330,9 @@ async fn dispatch(cli: Cli, io: &mut Io) -> Result<i32> {
         Command::Held(cmd) => commands::intake::held(&mut ctx, cmd).await,
         Command::ReviewPr { session } => commands::merge::review_pr(&mut ctx, &session).await,
         Command::ReviewPlan { session } => commands::merge::review_plan(&mut ctx, &session).await,
-        Command::Go { session } => commands::control::go(&mut ctx, &session).await,
+        Command::Go { session, plan_hash } => {
+            commands::control::go(&mut ctx, &session, plan_hash).await
+        }
         Command::Halt { yes } => commands::control::halt(&mut ctx, yes).await,
         Command::Retry { sessions, text } => {
             commands::control::retry(&mut ctx, &sessions, text).await

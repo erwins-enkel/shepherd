@@ -7,16 +7,22 @@ struct IOSVisualBlocksView: View {
     let blocks: [VisualBlock]
     var presentation: IOSPlanPresentation? = nil
     var fixture = false
+    /// Hides every other block. The index stays the block's own: the presentation finds its forms by it.
+    var formsOnly = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+            ForEach(Self.shown(blocks, formsOnly: formsOnly), id: \.offset) { index, block in
                 content(block, index: index)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("plan-visual-block-\(index)")
             }
         }
+    }
+
+    static func shown(_ blocks: [VisualBlock], formsOnly: Bool) -> [(offset: Int, element: VisualBlock)] {
+        blocks.enumerated().filter { !formsOnly || $0.element.value13 != nil }
     }
 
     @ViewBuilder private func content(_ block: VisualBlock, index: Int) -> some View {

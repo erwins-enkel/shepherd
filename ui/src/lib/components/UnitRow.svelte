@@ -595,17 +595,23 @@
 
   async function doGo(skipEffortSwitch = false) {
     if (ctaBusy) return;
+    // The row shows no plan, so it releases only the approved one (#4814). An edited plan has to be
+    // read in the panel first.
+    if (!planGate) return openPlanPanel();
     ctaBusy = true;
     try {
       // !ok on 409, no throw; rejects on network error. A withheld Go (#3434) names its cause.
-      const res = skipEffortSwitch
-        ? await releasePlanGate(session.id, { skipEffortSwitch: true })
-        : await releasePlanGate(session.id);
-      if (!res.ok)
+      const res = await releasePlanGate(session.id, {
+        planHash: planGate.planHash,
+        ...(skipEffortSwitch && { skipEffortSwitch: true }),
+      });
+      if (!res.ok) {
         toasts.info(goFailedMessage(res.code), {
           alert: true,
           key: `hold-cta:go:${session.id}`,
         });
+        if (res.code === "plan_changed") openPlanPanel();
+      }
       // No optimistic hide: the CTA disappears only when the WS gate/planPhase update arrives.
     } catch {
       toasts.info(m.hold_cta_go_failed(), {

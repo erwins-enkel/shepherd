@@ -935,6 +935,50 @@ async fn go_releases_the_plan_gate() {
 }
 
 #[tokio::test]
+async fn go_sends_the_plan_hash_only_when_given() {
+    for (args, body) in [
+        (vec!["go", "TASK-07"], json!({})),
+        (
+            vec!["go", "TASK-07", "--plan-hash", "abc"],
+            json!({"planHash": "abc"}),
+        ),
+    ] {
+        let s = server().await;
+        Mock::given(method("POST"))
+            .and(path("/api/sessions/id-7/go"))
+            .and(body_json(body))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"ok": true})))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let uri = s.uri();
+        let h = Harness::new();
+        let mut argv = vec!["--url", uri.as_str()];
+        argv.extend(args.iter());
+        assert_eq!(h.run(&argv).await, 0, "{args:?}: {}", h.err.text());
+    }
+}
+
+#[tokio::test]
+async fn go_on_a_changed_plan_is_refused_and_names_the_plan_command() {
+    let s = server().await;
+    Mock::given(method("POST"))
+        .and(path("/api/sessions/id-7/go"))
+        .respond_with(ResponseTemplate::new(409).set_body_json(
+            json!({"error": "the plan changed since it was read", "code": "plan_changed"}),
+        ))
+        .mount(&s)
+        .await;
+    let h = Harness::new();
+    let uri = s.uri();
+    let args = ["--url", &uri, "go", "TASK-07", "--plan-hash", "old"];
+    assert_eq!(h.run(&args).await, 6);
+    let err = h.err.text();
+    assert!(err.contains("the plan changed since it was read"), "{err}");
+    assert!(err.contains("`shepherd plan TASK-07`"), "{err}");
+}
+
+#[tokio::test]
 async fn go_not_releasable_is_refused() {
     let s = server().await;
     Mock::given(method("POST"))

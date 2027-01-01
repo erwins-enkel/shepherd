@@ -207,6 +207,9 @@ components:
         skipEffortSwitch:
           type: boolean
           description: "Go at planning effort (#3434): clear the session's execution effort, then Go without a switch."
+        planHash:
+          type: string
+          description: "Hash of the plan the operator read (PlanSnapshot.planHash or PlanGate.planHash). Go is refused with 409 `plan_changed` when the live plan is no longer that one. Absent: no check."
     Error:
       type: object
       additionalProperties: true
@@ -18297,7 +18300,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "409":
-          description: error is "plan not approved or not in planning phase" (also the answer for an unknown id), or — with `code` busy | unconfirmed — the execution-effort switch was not confirmed and Go was withheld (#3434).
+          description: error is "plan not approved or not in planning phase" (also the answer for an unknown id), or — with `code` busy | unconfirmed — the execution-effort switch was not confirmed and Go was withheld (#3434), or — with `code` plan_changed — the plan is not the one `planHash` names. Nothing was started.
           content:
             application/json:
               schema:

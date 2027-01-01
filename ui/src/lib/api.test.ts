@@ -8,7 +8,7 @@ import {
   fetchCodexReleaseNotes,
   getBuildQueues,
   getCommands,
-  getPlanDraft,
+  getSessionPlan,
   releasePlanGate,
   resolvePlanDelivery,
   approveBuildQueue,
@@ -50,42 +50,65 @@ describe("answerPlanQuestions", () => {
   );
 });
 
-describe("getPlanDraft", () => {
+describe("getSessionPlan", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("downloads only the session's plan file as text", async () => {
-    const fetchMock = vi.fn(async () => new Response("# Plan\n\nSteps"));
+  it("reads the session's live plan with its hash", async () => {
+    const plan = { plan: "# Plan\n\nSteps", planHash: "h", revision: null };
+    const fetchMock = vi.fn(async () => Response.json(plan));
     vi.stubGlobal("fetch", fetchMock);
-    await expect(getPlanDraft("s1")).resolves.toBe("# Plan\n\nSteps");
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/sessions/s1/worktree/download?path=.shepherd-plan.md",
-    );
+    await expect(getSessionPlan("s1")).resolves.toEqual(plan);
+    expect(fetchMock).toHaveBeenCalledWith("/api/sessions/s1/plan");
   });
 
-  it.each([new Response("missing", { status: 404 }), new Response(" \n")])(
-    "returns null for a missing or blank plan",
-    async (response) => {
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(async () => response),
-      );
-      await expect(getPlanDraft("s1")).resolves.toBeNull();
-    },
-  );
+  it("returns null only when no plan is written", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ code: "no_plan" }, { status: 404 }))
+        .mockResolvedValueOnce(Response.json({ error: "not found" }, { status: 404 })),
+    );
+    await expect(getSessionPlan("s1")).resolves.toBeNull();
+    await expect(getSessionPlan("s1")).rejects.toThrow("not found");
+  });
 
   it("preserves HTTP errors and network failures", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => Response.json({ error: "denied" }, { status: 403 })),
     );
-    await expect(getPlanDraft("s1")).rejects.toThrow("denied");
+    await expect(getSessionPlan("s1")).rejects.toThrow("denied");
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
         throw new Error("offline");
       }),
     );
-    await expect(getPlanDraft("s1")).rejects.toThrow("offline");
+    await expect(getSessionPlan("s1")).rejects.toThrow("offline");
+  });
+});
+
+describe("releasePlanGate", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("sends the hash of the shown plan and names the refusal", async () => {
+    const fetchMock = vi
+      .fn<(url: string, init: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(Response.json({ code: "plan_changed" }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ code: "busy" }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ error: "not approved" }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    const go = (skipEffortSwitch?: boolean) =>
+      releasePlanGate("s1", { planHash: "h", skipEffortSwitch });
+    expect(await go()).toEqual({ ok: false, code: "plan_changed" });
+    expect(await go()).toEqual({ ok: false, code: "busy" });
+    expect(await go()).toEqual({ ok: false, code: null });
+    expect(await go(true)).toEqual({ ok: true });
+    const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body as string));
+    expect(bodies[0]).toEqual({ planHash: "h" });
+    expect(bodies[3]).toEqual({ planHash: "h", skipEffortSwitch: true });
   });
 });
 
@@ -302,7 +325,7 @@ describe("mirrored plan requests", () => {
       Response.json({ ok: true }),
     );
     vi.stubGlobal("fetch", calls);
-    await releasePlanGate("id", { owner });
+    await releasePlanGate("id", { planHash: "h", owner });
     await approveBuildQueue("id", owner);
     await replySession("id", "plan only", { owner });
     await answerPlanQuestions(
@@ -325,13 +348,13 @@ describe("mirrored plan requests", () => {
         .mockResolvedValueOnce(Response.json({ error: "unknown" }, { status: 404 }))
         .mockResolvedValueOnce(Response.json({ code: "remote_owner_changed" }, { status: 409 })),
     );
-    expect(await getPlanDraft("id", owner)).toBeNull();
-    await expect(getPlanDraft("id", owner)).rejects.toThrow();
-    expect((await releasePlanGate("id", { owner })).ok).toBe(false);
+    expect(await getSessionPlan("id", owner)).toBeNull();
+    await expect(getSessionPlan("id", owner)).rejects.toThrow();
+    expect((await releasePlanGate("id", { planHash: "h", owner })).ok).toBe(false);
     expect(owner.invalidate).toHaveBeenCalledOnce();
     expect(owner.invalidate).toHaveBeenCalledWith("owner");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 502 })));
-    expect((await releasePlanGate("id", { owner })).ok).toBe(false);
+    expect((await releasePlanGate("id", { planHash: "h", owner })).ok).toBe(false);
     expect(owner.invalidate).toHaveBeenLastCalledWith("unavailable");
   });
 });

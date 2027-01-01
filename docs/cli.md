@@ -136,12 +136,12 @@ scope, `6` for other refusals, and `7` for an unreachable backend.
 
 A token's scope, set when it is minted, limits what the CLI can do:
 
-| Scope    | Commands                                                                                                                                                                                                                                                                                                                                                                                                     |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `read`   | `sessions list`, `sessions show` (active sessions), `status`, `holds`, `attention`, `question`, `git` (all sessions), `reviews`, `events tail`, `wait` (active sessions), `login`                                                                                                                                                                                                                            |
-| `answer` | everything `read` can, plus `answer` and `answer-receipt`                                                                                                                                                                                                                                                                                                                                                    |
-| `submit` | everything `read` can, plus `new`, `project start`, `held list\|spawn\|discard` and `train launch`                                                                                                                                                                                                                                                                                                           |
-| `full`   | everything else, including `project create`, `steer`, `interrupt`, `archive`, `resume`, `merge`, `merge-pr`, `go`, `halt`, `retry`, `epics`, `schedule`, `drain`, `up-next`, `settings`, `repo-config`, `diagnose`, `messages`, `git <session>`, `diff`, `cat`, `sessions list --all`, `sessions show` or `wait` of an archived session, and the `awaitingInput`/`pendingQuestion` fields of `sessions show` |
+| Scope    | Commands                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read`   | `sessions list`, `sessions show` (active sessions), `status`, `holds`, `attention`, `question`, `git` (all sessions), `reviews`, `events tail`, `wait` (active sessions), `login`                                                                                                                                                                                                                                    |
+| `answer` | everything `read` can, plus `answer` and `answer-receipt`                                                                                                                                                                                                                                                                                                                                                            |
+| `submit` | everything `read` can, plus `new`, `project start`, `held list\|spawn\|discard` and `train launch`                                                                                                                                                                                                                                                                                                                   |
+| `full`   | everything else, including `project create`, `steer`, `interrupt`, `archive`, `resume`, `merge`, `merge-pr`, `go`, `halt`, `retry`, `epics`, `schedule`, `drain`, `up-next`, `settings`, `repo-config`, `diagnose`, `messages`, `git <session>`, `diff`, `cat`, `plan`, `sessions list --all`, `sessions show` or `wait` of an archived session, and the `awaitingInput`/`pendingQuestion` fields of `sessions show` |
 
 The server's `403` doesn't say which scope was missing. The CLI names it for you, for example:
 ``error: `shepherd steer` needs a 'full' token; this token's scope does not include it.``
@@ -201,6 +201,7 @@ finds an archived session by its designation, with `archivedAt` set.
 | `shepherd git <session>`           | Its cached PR state plus the live worktree state (needs a `full` token)          |
 | `shepherd diff <session>`          | The worktree against its fork point from the base (needs a `full` token)         |
 | `shepherd cat <session> <path>`    | One file from the worktree (needs a `full` token)                                |
+| `shepherd plan <session>`          | The session's current plan and its hash (needs a `full` token)                   |
 | `shepherd reviews`                 | Critic reviews running right now, with the provider, model and effort of each    |
 | `shepherd messages <session>`      | The agent's last messages, and the question it waits on (needs a `full` token)   |
 
@@ -609,12 +610,23 @@ Exit 5 means the answer never reached the server. Sending it again with the **sa
 | `shepherd interrupt <session>`         | `POST /api/sessions/:id/interrupt`                        | `full`   |
 | `shepherd archive <session>`           | `DELETE /api/sessions/:id`                                | `full`   |
 | `shepherd resume <session> [--force]`  | `POST /api/sessions/:id/resume`                           | `full`   |
-| `shepherd go <session>`                | `POST /api/sessions/:id/go`                               | `full`   |
+| `shepherd go <session> [--plan-hash]`  | `POST /api/sessions/:id/go`                               | `full`   |
 | `shepherd halt --yes`                  | `POST /api/halt`                                          | `full`   |
 | `shepherd retry [<session>…] [--text]` | `POST /api/retry`                                         | `full`   |
 
 `go` releases an approved plan gate and starts execution. The server refuses (exit `6`) when the
 session isn't in the planning phase or its plan isn't approved.
+
+Plain `go` starts whatever the plan file says at that moment, even if the agent changed it after you
+read it. To start only the version you read, pass the hash that `shepherd plan` printed. If the plan
+is a different one by then, nothing starts and the CLI exits `6`:
+
+```bash
+shepherd plan TASK-07                      # "plan hash: <hash>", then the plan
+shepherd go TASK-07 --plan-hash <hash>
+```
+
+Servers before 2.14.0 ignore the hash and start the plan unchecked.
 
 `halt` interrupts every live working agent at once, the fleet-wide emergency stop. It needs
 `--yes`; without it the CLI exits `2` and sends nothing.

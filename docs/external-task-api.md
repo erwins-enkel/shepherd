@@ -360,7 +360,10 @@ Start with `GET /api/me`, then discover permitted repositories and sessions. A
 **Full** token can coordinate multiple existing and newly created sessions in its
 granted repositories: read individual status, send `/reply` with `{ "text": "…" }`,
 interrupt, relaunch, and use the session's plan, queue, review and Git/PR actions.
-Follow the plan and review gates before `/go`. Do not submit the example task merely
+Follow the plan and review gates before `/go`. To start only the plan you read, send
+the `planHash` from `GET /api/sessions/:id/plan` in the `/go` body: if the plan has
+changed since, the answer is `409` with `code: "plan_changed"` and nothing starts.
+Without `planHash` the plan is not checked. Do not submit the example task merely
 because the connection instructions were pasted. After an ambiguous create timeout,
 inspect sessions and held tasks before retrying to avoid duplicate work.
 

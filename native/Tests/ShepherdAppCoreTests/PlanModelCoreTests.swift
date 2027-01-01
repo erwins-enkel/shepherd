@@ -444,7 +444,7 @@ struct PlanTabTests {
         var calls: [Bool] = []
         var results: [PlanGoResult] = [.refused(.busy), .refused(.unconfirmed), .started]
         var writer = writer()
-        writer.go = { _, skip in calls.append(skip); return results.removeFirst() }
+        writer.go = { _, _, skip in calls.append(skip); return results.removeFirst() }
         let actions = PlanTabActions(session: session, model: model, writer: writer)
         defer { actions.teardown(); model.teardown() }
         #expect(actions.effortSwitch == nil)
@@ -483,6 +483,185 @@ struct PlanTabTests {
         #expect(EffortSwitchState.resolve(session: session, gate: gate) == .notRestored(effort: L.t("effort_label_high")))
         gate.effortSwitchError = .init(unknown: "newer_code")
         #expect(EffortSwitchState.resolve(session: session, gate: gate) == nil)
+    }
+
+    private func live(_ text: String, hash: String) -> PlanSnapshot {
+        .init(plan: text, planHash: hash, revision: nil)
+    }
+
+    /// #4814: nothing is shown until its own read is in; without a readable file it is the reviewed one.
+    @Test func shownPlanFollowsOnlyACurrentRead() async throws {
+        let (model, session) = await fixture(approved: true)
+        defer { model.teardown() }
+        let gate = try #require(model.gates[session.id])
+        func shown(_ read: PlanVersion.Read?, gate: PlanGate?, session: Session) -> PlanVersion {
+            PlanVersion.shown(session: session, gate: gate, read: read)
+        }
+        let edit = PlanVersion.Read(gateHash: "hash", result: .loaded(live("# Edited", hash: "edited")))
+        let changed = shown(edit, gate: gate, session: session)
+        #expect(changed.state == .changed && changed.text == "# Edited" && changed.hash == "edited")
+        let stale = PlanVersion.Read(gateHash: "earlier", result: .loaded(live("# Edited", hash: "edited")))
+        let same = PlanVersion.Read(gateHash: "hash", result: .loaded(live("# Deployment\n", hash: "hash")))
+        let reads: [PlanVersion.Read?] = [
+            same, PlanVersion.Read(gateHash: "hash", result: .missing),
+            PlanVersion.Read(gateHash: "hash", result: .failed),
+        ]
+        for read in reads {
+            let version = shown(read, gate: gate, session: session)
+            #expect(version.state == .reviewed && version.text == "# Deployment" && version.hash == "hash")
+        }
+        for read in [nil, stale] {
+            let version = shown(read, gate: gate, session: session)
+            #expect(version.state == .none && version.hash == nil && version.live == .loading)
+        }
+        var executing = session
+        executing.planPhase = .init(known: .executing)
+        #expect(shown(edit, gate: gate, session: executing).state == .reviewed)
+        #expect(shown(nil, gate: gate, session: executing).state == .reviewed)
+        let draft = PlanVersion.Read(gateHash: nil, result: .loaded(live("# Draft", hash: "draft")))
+        #expect(shown(draft, gate: nil, session: session).state == .draft)
+        #expect(shown(nil, gate: nil, session: session).hash == nil)
+    }
+
+    @Test func goSendsTheShownHashAndAChangedPlanIsReadAgain() async throws {
+        let (model, session) = await fixture(approved: true)
+        var plans = [live("# First edit", hash: "first"), live("# Second edit", hash: "second")]
+        var results: [PlanGoResult] = [.planChanged, .started]
+        var hashes: [String] = []
+        var writer = writer()
+        writer.plan = { _ in plans.removeFirst() }
+        writer.go = { _, hash, _ in hashes.append(hash); return results.removeFirst() }
+        let actions = PlanTabActions(session: session, model: model, writer: writer)
+        defer { actions.teardown(); model.teardown() }
+        #expect(actions.holdsGo && actions.reviewBlock == .approved)
+        #expect(L.t(actions.emptyPlanKey) == L.t("planpanel_draft_loading"))
+        actions.requestConfirmation()
+        #expect(!actions.confirming, "there is no text to confirm yet")
+        await actions.loadPlan()
+        #expect(actions.shown.state == .changed && actions.edited)
+        #expect(actions.reviewBlock == nil, "the read knows of the edit before the gate does")
+        actions.requestConfirmation()
+        await actions.release()
+        #expect(hashes == ["first"] && actions.canRelease)
+        #expect(actions.planNote.map { L.t($0) } == L.t("planpanel_plan_changed"))
+        #expect(actions.shown.text == "# Second edit")
+        actions.readCurrent()
+        actions.requestConfirmation()
+        await actions.release()
+        #expect(hashes == ["first", "second"] && !actions.canRelease)
+        #expect(actions.planNote == nil)
+    }
+
+    @Test func consentIsForTheTextThatWasOnScreen() async throws {
+        let (model, session) = await fixture(approved: true)
+        var hashes: [String] = []
+        var writer = writer()
+        var plans = [live("# Deployment", hash: "hash"), live("# Edited", hash: "edited")]
+        writer.plan = { _ in plans.removeFirst() }
+        writer.go = { _, hash, _ in hashes.append(hash); return .started }
+        let actions = PlanTabActions(session: session, model: model, writer: writer)
+        defer { actions.teardown(); model.teardown() }
+        await actions.loadPlan()
+        actions.requestConfirmation()
+        #expect(actions.confirming)
+        await actions.loadPlan()
+        #expect(!actions.confirming)
+        #expect(actions.planNote.map { L.t($0) } == L.t("planpanel_plan_changed"))
+        await actions.release()
+        #expect(hashes.isEmpty)
+    }
+
+    /// An edit that arrives in the open tab, with no question open, holds Go until it is read.
+    @Test func editArrivingInTheOpenTabHoldsGoUntilItIsRead() async throws {
+        let (model, session) = await fixture(approved: true)
+        var plans = [live("# First edit", hash: "first"), live("# Second edit", hash: "second")]
+        var hashes: [String] = []
+        var writer = writer()
+        writer.plan = { _ in plans.removeFirst() }
+        writer.go = { _, hash, _ in hashes.append(hash); return .started }
+        let actions = PlanTabActions(session: session, model: model, writer: writer)
+        defer { actions.teardown(); model.teardown() }
+        await actions.loadPlan()
+        #expect(!actions.unread && !actions.holdsGo && actions.planNote == nil)
+        await actions.loadPlan()
+        #expect(actions.shown.text == "# Second edit" && actions.unread && actions.holdsGo)
+        #expect(actions.planNote.map { L.t($0) } == L.t("planpanel_plan_changed"))
+        actions.requestConfirmation()
+        #expect(!actions.confirming)
+        await actions.release()
+        #expect(hashes.isEmpty)
+        actions.readCurrent()
+        #expect(!actions.holdsGo && actions.planNote == nil)
+        actions.requestConfirmation()
+        await actions.release()
+        #expect(hashes == ["second"] && !actions.canRelease)
+    }
+
+    /// An edit that lands between a withheld Go and its retry has to be read and confirmed.
+    @Test(arguments: [false, true])
+    func retryOfAWithheldGoAsksAgainForAChangedPlan(skipEffortSwitch: Bool) async throws {
+        let (model, session) = await fixture(approved: true)
+        var results: [PlanGoResult] = [.refused(.busy), .started]
+        var hashes: [String] = []
+        var skips: [Bool] = []
+        var writer = writer()
+        var plans = [live("# Deployment", hash: "hash"), live("# Edited", hash: "edited")]
+        writer.plan = { _ in plans.removeFirst() }
+        writer.go = { _, hash, skip in
+            hashes.append(hash)
+            skips.append(skip)
+            return results.removeFirst()
+        }
+        let actions = PlanTabActions(session: session, model: model, writer: writer)
+        defer { actions.teardown(); model.teardown() }
+        await actions.loadPlan()
+        actions.requestConfirmation()
+        await actions.release()
+        #expect(hashes == ["hash"] && actions.effortSwitch?.isWithheld == true)
+        await actions.loadPlan()
+        #expect(actions.shown.hash == "edited")
+        await actions.retryWithheldGo(skipEffortSwitch: skipEffortSwitch)
+        #expect(!actions.confirming, "the new text has to be read first")
+        #expect(actions.planNote.map { L.t($0) } == L.t("planpanel_plan_changed"))
+        actions.readCurrent()
+        await actions.retryWithheldGo(skipEffortSwitch: skipEffortSwitch)
+        #expect(hashes == ["hash"], "the confirmation was for the earlier text")
+        #expect(actions.confirming)
+        await actions.release()
+        #expect(hashes == ["hash", "edited"])
+        #expect(skips == [false, skipEffortSwitch], "the confirmed retry keeps its choice")
+        #expect(!actions.canRelease)
+    }
+
+    @Test func failedReadSaysSoOnlyForAKnownEditAndLateReadsAreIgnored() async throws {
+        let (model, session) = await fixture(approved: true)
+        let latch = PlanReadLatch()
+        var fails = true
+        var writer = writer()
+        let edit = live("# Late", hash: "late")
+        writer.plan = { _ in
+            if fails { throw ShepherdError.notFound }
+            await latch.enter()
+            return edit
+        }
+        writer.go = { _, _, _ in .planChanged }
+        let actions = PlanTabActions(session: session, model: model, writer: writer)
+        defer { actions.teardown(); model.teardown() }
+        await actions.loadPlan()
+        #expect(actions.shown.hash == "hash" && actions.planNote == nil)
+        actions.requestConfirmation()
+        await actions.release()
+        #expect(actions.planNote.map { L.t($0) } == L.t("planpanel_current_failed"))
+        #expect(actions.canRelease, "Go stays available: it checks and reads again")
+        fails = false
+        let late = Task { await actions.loadPlan() }
+        let deadline = ContinuousClock.now + .seconds(10)
+        while await latch.count == 0, ContinuousClock.now < deadline { await Task.yield() }
+        fails = true
+        await actions.loadPlan()
+        await latch.open()
+        await late.value
+        #expect(actions.shown.text == "# Deployment", "the newest read wins")
     }
 
     @Test func changedGateAndCancelledConsentNeverRelease() async throws {

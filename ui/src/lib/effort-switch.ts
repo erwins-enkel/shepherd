@@ -1,5 +1,6 @@
 import { m } from "#lib/paraglide/messages.js";
 import { effortLabel } from "#lib/effort-guidance.js";
+import type { PlanGoRefusal } from "./api.js";
 import type { TooltipExplanation } from "#lib/tooltips/content.js";
 import type { EffortSwitchError, PlanGate, Session } from "#lib/types.js";
 
@@ -50,7 +51,8 @@ export function effortSwitchLine(state: EffortSwitchState): string {
 }
 
 /** Toast copy for a refused Go click: names the withheld cause when the server gave one. */
-export function goFailedMessage(code: "busy" | "unconfirmed" | null): string {
+export function goFailedMessage(code: PlanGoRefusal | null): string {
+  if (code === "plan_changed") return m.planpanel_plan_changed();
   if (code === "busy") return m.effort_switch_go_busy_toast();
   if (code === "unconfirmed") return m.effort_switch_go_unconfirmed_toast();
   return m.hold_cta_go_failed();

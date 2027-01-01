@@ -21,18 +21,20 @@ private struct IOSPlanInstance: View {
     let presentation: IOSPlanPresentation
 
     var body: some View {
-        ScrollView { IOSPlanBody(presentation: presentation) }
-            .accessibilityIdentifier("detail-tab-plan")
-            .task(id: presentation.actions.gate == nil) { await presentation.actions.loadDraft() }
-            .onAppear { presentation.update(session: session, visible: true, active: scenePhase == .active) }
-            .onChange(of: scenePhase) { _, phase in presentation.update(active: phase == .active) }
-            .onChange(of: session) { _, value in presentation.update(session: value) }
-            .onChange(of: presentation.actions.gate) { _, _ in presentation.update() }
-            .onChange(of: presentation.actions.reviewing) { _, _ in presentation.update() }
-            .onChange(of: presentation.actions.inFlight) { _, _ in presentation.update() }
-            .onChange(of: presentation.actions.quotaBusy) { _, _ in presentation.update() }
-            .onChange(of: presentation.access.allowed) { _, _ in presentation.update() }
-            .onDisappear { presentation.disappear() }
+        ScrollViewReader { proxy in
+            ScrollView { IOSPlanBody(presentation: presentation, scrollToTop: { proxy.scrollTo(IOSPlanBody.topID, anchor: .top) }) }
+                .accessibilityIdentifier("detail-tab-plan")
+                .task(id: presentation.actions.readKey) { await presentation.actions.loadPlan() }
+                .onAppear { presentation.update(session: session, visible: true, active: scenePhase == .active) }
+                .onChange(of: scenePhase) { _, phase in presentation.update(active: phase == .active) }
+                .onChange(of: session) { _, value in presentation.update(session: value) }
+                .onChange(of: presentation.actions.gate) { _, _ in presentation.update() }
+                .onChange(of: presentation.actions.reviewing) { _, _ in presentation.update() }
+                .onChange(of: presentation.actions.inFlight) { _, _ in presentation.update() }
+                .onChange(of: presentation.actions.quotaBusy) { _, _ in presentation.update() }
+                .onChange(of: presentation.access.allowed) { _, _ in presentation.update() }
+                .onDisappear { presentation.disappear() }
+        }
     }
 }
 
@@ -40,6 +42,8 @@ private struct IOSPlanInstance: View {
 struct IOSPlanBody: View {
     let presentation: IOSPlanPresentation
     var fixture = false
+    var scrollToTop: () -> Void = {}
+    static let topID = "plan-top"
     private var actions: PlanTabActions { presentation.actions }
     var body: some View {
         @Bindable var actions = presentation.actions
@@ -60,27 +64,26 @@ struct IOSPlanBody: View {
                 Text(verbatim: L.t("native_ios_plan_readonly")).foregroundStyle(SessionListStyle.muted)
                     .accessibilityIdentifier("plan-readonly")
             }
-            environments
-            if PlanGateChip.edited(actions.gate) {
+            environments.id(Self.topID)
+            if actions.shown.state == .changed {
+                Text(verbatim: L.t("planpanel_current_unreviewed")).foregroundStyle(SessionListStyle.amber)
+                    .accessibilityIdentifier("plan-current-unreviewed")
+            } else if actions.edited {
                 Text(verbatim: L.t("planpanel_edited_note")).foregroundStyle(SessionListStyle.amber)
             }
-            if let blocks = actions.gate?.blocks, !blocks.isEmpty {
+            // The other blocks describe the plan that was approved, not the edited one on screen.
+            let formsOnly = actions.shown.state == .changed
+            if let blocks = actions.gate?.blocks, blocks.contains(where: { !formsOnly || $0.value13 != nil }) {
                 Text(verbatim: L.t("planpanel_proposed_caption")).sessionFont(label: true)
                     .foregroundStyle(SessionListStyle.muted)
-                IOSVisualBlocksView(blocks: blocks, presentation: presentation, fixture: fixture)
+                IOSVisualBlocksView(blocks: blocks, presentation: presentation, fixture: fixture, formsOnly: formsOnly)
             }
-            if let source = actions.gate?.plan, !source.isEmpty {
-                IOSPlanMarkdownView(source: source, fixture: fixture)
-            } else if actions.gate == nil {
-                switch actions.draft {
-                case .loaded(let text):
-                    Text(verbatim: L.t("planpanel_draft_unreviewed")).sessionFont(label: true)
-                    IOSPlanMarkdownView(source: text, fixture: fixture)
-                case .loading: Text(verbatim: L.t("planpanel_draft_loading"))
-                case .failed: Text(verbatim: L.t("planpanel_draft_load_failed"))
-                case .missing: Text(verbatim: L.t("planpanel_empty"))
-                }
-            } else { Text(verbatim: L.t("planpanel_empty")) }
+            if actions.shown.state == .draft {
+                Text(verbatim: L.t("planpanel_draft_unreviewed")).sessionFont(label: true)
+            }
+            if !actions.shown.text.isEmpty {
+                IOSPlanMarkdownView(source: actions.shown.text, fixture: fixture)
+            } else { Text(verbatim: L.t(actions.emptyPlanKey)) }
             if let gate = actions.gate { verdict(gate) }
             if actions.heldAtCap {
                 Text(verbatim: L.t(actions.stalled ? "planpanel_review_at_cap" : "planpanel_review_at_cap_no_resume"))
@@ -104,8 +107,12 @@ struct IOSPlanBody: View {
             if let effortSwitch = actions.effortSwitch { effortSwitchNotice(effortSwitch) }
             footer
             // The withheld notice above already names why Go was refused (#3434).
-            if let key = actions.releaseNote, actions.effortSwitch?.isWithheld != true {
+            if let key = actions.planNote ?? (actions.effortSwitch?.isWithheld == true ? nil : actions.releaseNote) {
                 Text(verbatim: L.t(key)).foregroundStyle(SessionListStyle.amber).accessibilityIdentifier("plan-release-note")
+            }
+            if actions.unread {
+                Button(L.t("planpanel_read_current")) { actions.readCurrent(); scrollToTop() }
+                    .accessibilityIdentifier("plan-read-current")
             }
         }
         .sessionFont().foregroundStyle(SessionListStyle.ink).padding(16)
@@ -144,7 +151,7 @@ struct IOSPlanBody: View {
                     .accessibilityHint(L.t("effort_switch_go_planning_body"))
                     .accessibilityIdentifier("plan-effort-go-planning")
             }
-            .disabled(!presentation.allowsActions || actions.inFlight || actions.quotaBusy != nil)
+            .disabled(!presentation.allowsActions || actions.inFlight || actions.quotaBusy != nil || actions.holdsGo)
             .padding(12).frame(maxWidth: .infinity, alignment: .leading)
             .overlay { Rectangle().stroke(SessionListStyle.amber) }
             .accessibilityElement(children: .contain)
@@ -205,7 +212,7 @@ struct IOSPlanBody: View {
             }
             if actions.canRelease {
                 Button(L.t("planpanel_go")) { actions.requestConfirmation() }
-                    .disabled(!presentation.allowsActions || actions.inFlight || actions.quotaBusy != nil)
+                    .disabled(!presentation.allowsActions || actions.inFlight || actions.quotaBusy != nil || actions.holdsGo)
                     .accessibilityIdentifier("plan-go")
             }
             if actions.reviewBlock == .approved { Text(verbatim: L.t("planpanel_review_already_approved")).foregroundStyle(SessionListStyle.muted) }

@@ -136,6 +136,21 @@ struct ShepherdClientPlanTests {
     #expect(try await makeClient(server).releasePlanGate(sessionID: "s1"))
   }
 
+  @Test("go names the shown plan and tells a changed one from other refusals", .timeLimit(.minutes(1)))
+  func goNamesTheShownPlan() async throws {
+    let server = FakeShepherdServer()
+    defer { server.tearDown() }
+    server.stub(
+      "POST", "/api/sessions/s1/go", status: 409,
+      json: Data(#"{"error":"the plan changed since it was read","code":"plan_changed"}"#.utf8))
+    let result = try await makeClient(server).goPlanGate(sessionID: "s1", planHash: "abc")
+    #expect(result == .planChanged)
+    let body = try #require(server.requests().last?.body)
+    let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+    #expect(json["planHash"] as? String == "abc")
+    #expect(json["skipEffortSwitch"] == nil)
+  }
+
   @Test("unversioned plan answers cannot reach the server", .timeLimit(.minutes(1)))
   func legacyPlanAnswers() async throws {
     let server = FakeShepherdServer()

@@ -347,7 +347,7 @@ fun HerdScreen(
             val server = connection.profile.id
             val queues = connection.queues
             val merged = connection.actions.merged
-            if (filtering == server) queues.filter?.let { UpNextFilterSheet(queues, it) { filtering = null } }
+            if (filtering == server) queues.filter?.let { UpNextFilterSheet(queues, it, connection.repos.list) { filtering = null } }
             val propose = taskProposal(connection) {
                 queues.issue.close()
                 queues.pullRequest.close()

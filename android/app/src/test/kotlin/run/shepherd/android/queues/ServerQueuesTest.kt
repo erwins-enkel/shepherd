@@ -539,6 +539,28 @@ class ServerQueuesTest {
     }
 
     @Test
+    fun `a changed exception shows at once and ends as the server has it`() = test { queues ->
+        val before = filter.copy(repoOverrides = mapOf("/b" to "all"))
+        server.filter = before
+        show(queues, HerdLens.Next)
+        val hidden = before.copy(repoOverrides = mapOf("/b" to "all", "/a" to "hide"))
+        val answer = CompletableDeferred<Written<IssueFilterSettings?>>()
+        server.save = { answer.await() }
+        queues.filter(hidden)
+        runCurrent()
+        assertEquals(hidden, queues.filter)
+        answer.complete(Written.Refused(null, "no"))
+        runCurrent()
+        assertEquals(before, queues.filter)
+        assertEquals(words(R.string.upnext_filter_save_failed), queues.filtering.feedback?.text)
+        val stored = before.copy(repoOverrides = mapOf("/b" to "all", "/real/a" to "hide"))
+        server.save = { Written.Done(stored) }
+        queues.filter(hidden)
+        runCurrent()
+        assertEquals(stored, queues.filter)
+    }
+
+    @Test
     fun `a server without the filter offers none`() = test { queues ->
         show(queues, HerdLens.Next)
         assertNull(queues.filter)

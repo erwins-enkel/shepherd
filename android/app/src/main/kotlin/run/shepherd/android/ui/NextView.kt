@@ -68,15 +68,13 @@ private fun offers(sources: List<QueueSource>) = sources.map { Offer(it, it.queu
  */
 fun LazyListScope.nextView(sources: List<QueueSource>, picks: NextPicks) {
     for (at in sources)
-        item(at.key("next outcome")) {
-            SourceOutcome(at, at.queues.next) {
-                at.queues.started?.let { id ->
-                    TextButton({
-                        at.queues.started = null
-                        picks.onOpenSession(SessionKey(at.server, id))
-                    }) {
-                        Text(stringResource(R.string.ctxmenu_open_session))
-                    }
+        outcome(at, "next", at.queues.next) {
+            at.queues.started?.let { id ->
+                TextButton({
+                    at.queues.started = null
+                    picks.onOpenSession(SessionKey(at.server, id))
+                }) {
+                    Text(stringResource(R.string.ctxmenu_open_session))
                 }
             }
         }
@@ -91,7 +89,7 @@ private fun LazyListScope.held(sources: List<QueueSource>) {
     val tasks = sources.flatMap { at -> at.queues.held.value.filter { at.shows(it.repoPath) }.map { From(at, it) } }
     for (at in sources) problem(at.key("held"), at.queues.held, at.name)
     if (tasks.isNotEmpty()) item("held title") { Title(stringResource(R.string.topbar_held_title)) }
-    for (at in sources) item(at.key("held outcome")) { SourceOutcome(at, at.queues.holding) }
+    for (at in sources) outcome(at, "held", at.queues.holding)
     items(tasks, key = { it.source.key("held ${it.value.id}") }) { HeldTask(it.value, it.source) }
 }
 

@@ -44,14 +44,17 @@ fun LaneOutcome(lane: ActionLane) {
 
 fun QueueSource.asked(list: Shown<*>) = Asked(name, list, ::key)
 
-/** What became of the last action on that server. */
-@Composable
-fun SourceOutcome(source: QueueSource, lane: ActionLane, more: @Composable () -> Unit = {}) =
-    Column {
-        if (source.name != null && (lane.busy || lane.feedback != null)) ServerName(source.name)
-        LaneOutcome(lane)
-        more()
+/** What became of the last action on that server. An empty row would leave a gap. */
+fun LazyListScope.outcome(source: QueueSource, key: String, lane: ActionLane, more: @Composable () -> Unit = {}) {
+    if (!lane.busy && lane.feedback == null) return
+    item(source.key("$key outcome")) {
+        Column {
+            source.name?.let { ServerName(it) }
+            LaneOutcome(lane)
+            more()
+        }
     }
+}
 
 /** Which server a row is from. */
 @Composable

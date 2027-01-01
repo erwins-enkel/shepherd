@@ -38,7 +38,7 @@ fun LazyListScope.doneView(
         MergedQueues.finished(
             sources.flatMap { at -> DoneRules.finished(at.queues.finished.value, at.paths, origin).map { From(at, it) } }
         )
-    for (at in sources) item(at.key("done outcome")) { SourceOutcome(at, at.queues.restoring) }
+    for (at in sources) outcome(at, "done", at.queues.restoring)
     rows(
         "done",
         sources.map { it.asked(it.queues.finished) },

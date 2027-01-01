@@ -31,7 +31,7 @@ fun LazyListScope.openView(
     val records = MergedQueues.owed(sources.flatMap { at -> at.queues.records.filter { at.shows(it.repoPath) }.map { From(at, it) } })
     for (at in sources)
         if (records.none { it.source == at && it.value.sessionId == at.queues.handled })
-            item(at.key("owed outcome")) { SourceOutcome(at, at.queues.settling) }
+            outcome(at, "owed", at.queues.settling)
     rows(
         "owed",
         sources.map { it.asked(it.queues.owed) },

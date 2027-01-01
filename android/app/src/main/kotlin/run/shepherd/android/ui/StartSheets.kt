@@ -6,9 +6,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -47,7 +51,7 @@ fun BatchBar(start: BatchStart, batch: Batch) {
             TextButton({ start.request(batch, queue = true) }, enabled = free) { Text(stringResource(R.string.upnext_queue_selected, count.toString())) }
             TextButton({ start.request(batch, ask = true) }, enabled = free && BatchStart.asks(batch)) { Text(stringResource(R.string.upnext_start_ellipsis)) }
             TextButton({ start.request(batch) }, enabled = free) {
-                Text(stringResource(R.string.upnext_batch_start_issues, count.toString()), color = if (free) Palette.Green else Palette.Muted)
+                Text(stringResource(R.string.upnext_batch_start_issues, count.toString()), color = if (free) Palette.Green else Color.Unspecified)
             }
         }
     }
@@ -69,16 +73,19 @@ fun StartSheets(start: BatchStart) {
     start.question?.let { ChoiceSheet(it, start.queueing, start::choose, start::dismiss) }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChoiceSheet(question: StartQuestion, queueing: Boolean, onChoose: (StartChoice) -> Unit, onDismiss: () -> Unit) {
     var provider by rememberSaveable { mutableStateOf(question.suggested) }
     var model by rememberSaveable { mutableStateOf(DEFAULT) }
     var effort by rememberSaveable { mutableStateOf(DEFAULT) }
-    HeldSheet(busy = false, onDismiss) {
-        SheetTitle(stringResource(R.string.upnext_picker_title))
-        Line(stringResource(R.string.android_next_default_engine), Palette.Muted, small = true)
-        WideButton(stringResource(if (queueing) R.string.upnext_queue else R.string.upnext_picker_confirm), color = Palette.Green) {
-            onChoose(StartChoice(provider, model.takeIf { it != DEFAULT }, effort.takeIf { it != DEFAULT }))
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Palette.Panel) {
+        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SheetTitle(stringResource(R.string.upnext_picker_title))
+            Line(stringResource(R.string.android_next_default_engine), Palette.Muted, small = true)
+            WideButton(stringResource(if (queueing) R.string.upnext_queue else R.string.upnext_picker_confirm), color = Palette.Green) {
+                onChoose(StartChoice(provider, model.takeIf { it != DEFAULT }, effort.takeIf { it != DEFAULT }))
+            }
         }
         LazyColumn(Modifier.fillMaxWidth()) {
             engine(

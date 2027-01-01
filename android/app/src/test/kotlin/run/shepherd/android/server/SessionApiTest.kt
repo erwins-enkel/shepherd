@@ -13,6 +13,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import run.shepherd.android.api.models.PlanQuotaStatus
+import run.shepherd.android.api.models.PrState
 import run.shepherd.android.api.models.RawAnswer
 import run.shepherd.android.api.models.RepoAccess
 import run.shepherd.android.api.models.SharedRepoRequest
@@ -41,6 +42,26 @@ class SessionApiTest {
         assertNull(reply())
         val request = server.requests().single().second
         assertEquals("""{"text":"go on","resume":true}""", request.body?.utf8())
+    }
+
+    @Test
+    fun `git and recap are read from the session's machine`() {
+        val http = http.expecting("mac")
+        val api = SessionApi(shepherdApi(server.url, http), shepherdApi(server.url, http), shepherdApi(server.url, http)) { expired++ }
+        server.on("GET /api/sessions/s1/git", 200, """{"state":"none","checks":"none","deployConfigured":false}""")
+        assertEquals(PrState.none, runBlocking { api.git("s1") }?.state)
+        val recap = """{"sessionId":"s1","state":"ready","headline":"Done","body":"","openItems":[],"updatedAt":1,"blocks":[{"type":"mermaid"}]}"""
+        server.on("GET /api/sessions/s1/recap", 200, recap)
+        assertEquals(1, runBlocking { api.recap("s1") }?.blocks?.size)
+        assertEquals(listOf("mac", "mac"), server.requests().map { it.second.headers["X-Shepherd-Expected-Host"] })
+
+        server.on("GET /api/sessions/s1/git", 404, refusal("no forge for this repo"))
+        server.on("GET /api/sessions/s1/recap", 404, refusal("not found"))
+        assertNull(runBlocking { api.git("s1") })
+        assertNull(runBlocking { api.recap("s1") })
+        for (route in listOf("git", "recap")) server.on("GET /api/sessions/s1/$route", 404, "<html>")
+        assertFailsWith<ServerProblemException> { runBlocking { api.git("s1") } }
+        assertFailsWith<ServerProblemException> { runBlocking { api.recap("s1") } }
     }
 
     @Test

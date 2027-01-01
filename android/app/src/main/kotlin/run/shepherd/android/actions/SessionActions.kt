@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import run.shepherd.android.R
+import run.shepherd.android.api.models.GitState
 import run.shepherd.android.api.models.RelaunchRequest
 import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.RepoConfig
@@ -72,6 +73,7 @@ class SessionActions(
     pullRequest: () -> PrSituation?,
     /** Types into the agent's prompt. See [PrFollowUp] for when the server starts the agent for it. */
     steer: suspend (text: String) -> SendProblem?,
+    readGit: suspend () -> GitState?,
     now: () -> Long,
 ) {
     private val lane = ActionLane(current, refresh, scope)
@@ -86,6 +88,7 @@ class SessionActions(
     val continueWith = ContinueWith(id, server, lane, newId)
     val merge = PrMerge(id, server, lane, pullRequest) { depart(Departure.Ended) }
     val followUp = PrFollowUp(id, server, steer, lane, pullRequest)
+    val panel = PullRequestPanel(id, server, lane, pullRequest, readGit)
     val pulse = SessionPulse(id, server, lane, pullRequest, { autopilot?.on == true }, now)
 
     val busy: Boolean
@@ -212,6 +215,8 @@ class SessionActions(
                 ActionSheet.End,
                 ActionSheet.Merge,
                 ActionSheet.Comments,
+                ActionSheet.ClosePr,
+                ActionSheet.RequestReview,
                 null -> false
             }
 
@@ -232,6 +237,8 @@ class SessionActions(
             ActionSheet.End,
             ActionSheet.Merge,
             ActionSheet.Comments,
+            ActionSheet.ClosePr,
+            ActionSheet.RequestReview,
             null -> Unit
         }
     }
@@ -344,6 +351,8 @@ class ServerActions(
     private val now: () -> Long,
     private val newId: () -> String,
     private val steer: suspend (id: String, text: String) -> SendProblem?,
+    /** From the machine that runs the session. */
+    private val readGit: suspend (id: String) -> GitState?,
 ) {
     private val sessions = mutableMapOf<String, SessionActions>()
 
@@ -364,6 +373,7 @@ class ServerActions(
                 newId,
                 { PrSituation.of(feed.state.value, id, now()) },
                 { steer(id, it) },
+                { readGit(id) },
                 now,
             )
         }

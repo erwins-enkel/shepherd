@@ -10915,5 +10915,8 @@
   "feat_android_sdk_label_title": "Android-Aufgaben finden den passenden Rechner",
   "feat_android_sdk_label_body": "Gib einem Issue oder Epic das Label requires-android-sdk, dann startet der Auto-Drain es nur auf einem Rechner mit Android SDK. Hat es keiner, wartet der Drain und sagt das.",
   "android_chat_camera_denied": "Erlaube den Kamerazugriff in den Einstellungen, um ein Foto aufzunehmen.",
-  "android_chat_camera_missing": "Es konnte keine Kamera-App geöffnet werden."
+  "android_chat_camera_missing": "Es konnte keine Kamera-App geöffnet werden.",
+  "android_pr_check_no_result": "kein Ergebnis",
+  "android_pr_created": "PR erstellt.",
+  "android_pr_closed": "Pull Request geschlossen."
 }

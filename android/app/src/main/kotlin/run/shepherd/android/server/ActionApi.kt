@@ -1,6 +1,7 @@
 package run.shepherd.android.server
 
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.encodeToString
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.Response
 import run.shepherd.android.api.apis.DefaultApi
@@ -13,12 +14,15 @@ import run.shepherd.android.api.models.ClearMergedResult
 import run.shepherd.android.api.models.ComposeLeftovers
 import run.shepherd.android.api.models.ComposeReplaceRequest
 import run.shepherd.android.api.models.DismissReviewFeedbackRequest
+import run.shepherd.android.api.models.Error
 import run.shepherd.android.api.models.GitState
 import run.shepherd.android.api.models.ManualStepToggle
 import run.shepherd.android.api.models.MergeConfirmation
 import run.shepherd.android.api.models.MergeMethod
 import run.shepherd.android.api.models.MergePrBody
+import run.shepherd.android.api.models.OpenPrBody
 import run.shepherd.android.api.models.PrReviewTrigger
+import run.shepherd.android.api.models.PrReviewerOptions
 import run.shepherd.android.api.models.ReadyRequest
 import run.shepherd.android.api.models.RecapRegenerateStatus
 import run.shepherd.android.api.models.RelaunchRequest
@@ -29,7 +33,9 @@ import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.RepoConfig
 import run.shepherd.android.api.models.RestartSessionCiJobRequest
 import run.shepherd.android.api.models.ResumeRequest
+import run.shepherd.android.api.models.ReviewCodeError
 import run.shepherd.android.api.models.ReviewFeedbackSendResult
+import run.shepherd.android.api.models.ReviewRequestBody
 import run.shepherd.android.api.models.SendReviewFeedbackRequest
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SignoffProtectedPathsRequest
@@ -45,6 +51,14 @@ sealed interface MergeStep {
 
     /** It failed with [reason], in the forge's own words. That may have been after the merge. */
     data class Unclear(val reason: String) : MergeStep
+}
+
+/** Who may be asked for a review. */
+sealed interface ReviewerList {
+    data class Listed(val options: PrReviewerOptions) : ReviewerList
+
+    /** Nobody can be asked, for the reason behind the server's [code]. */
+    data class Refused(val code: String) : ReviewerList
 }
 
 /** The code of a sign-off for a head that isn't the pull request's any more. */
@@ -101,7 +115,17 @@ interface ActionServer {
 
     suspend fun hideArtifacts(id: String): Written<Unit>
 
+    /** Opens a pull request for the session's branch. The server writes its title and text. */
+    suspend fun openPr(id: String): Written<Unit>
+
+    suspend fun setDraft(id: String, draft: Boolean): Written<Unit>
+
     suspend fun close(id: String): Written<Unit>
+
+    suspend fun reviewers(id: String): ReviewerList
+
+    /** Asks [reviewer] to review pull request [number]. */
+    suspend fun requestReview(id: String, number: Long, reviewer: String): Written<Unit>
 
     /** Ends the session and the processes with these keys. */
     suspend fun archive(id: String, reap: List<String>?): Written<Unit>
@@ -232,7 +256,42 @@ internal constructor(
 
     override suspend fun hideArtifacts(id: String) = writing({ once.hideSessionArtifacts(id) }) { it.id == id }.map {}
 
+    override suspend fun openPr(id: String) = writing({ slow.openPullRequest(id, OpenPrBody()) }).map {}
+
+    override suspend fun setDraft(id: String, draft: Boolean) =
+        writing({ if (draft) slow.setPullRequestDraft(id) else slow.setPullRequestReady(id) }).map {}
+
     override suspend fun close(id: String) = writing({ slow.closePullRequest(id) }).map {}
+
+    override suspend fun reviewers(id: String): ReviewerList = reading {
+        val response = answer { api.getPullRequestReviewers(id) }.readingCode()
+        val code = if (response.isSuccessful || response.code() == 401) null else response.refusal()?.code
+        if (code != null) ReviewerList.Refused(code) else ReviewerList.Listed(read { response })
+    }
+
+    override suspend fun requestReview(id: String, number: Long, reviewer: String) =
+        writing(
+                { slow.requestPullRequestReview(id, ReviewRequestBody(number, reviewer)).readingCode() },
+                // Asking somebody twice does nothing, so that it failed is all there is to say.
+                { e -> nothingDone(e).takeIf { e.code == REVIEW_FAILED } },
+            ) {
+                it.ok
+            }
+            .map {}
+
+    /** A refusal about a review has a code and often nothing else. */
+    private fun <T> Response<T>.readingCode(): Response<T> {
+        if (isSuccessful) return this
+        val body = errorBody()?.string().orEmpty()
+        val known =
+            try {
+                val refusal = ShepherdJson.decodeFromString<ReviewCodeError>(body)
+                ShepherdJson.encodeToString(Error(refusal.error ?: refusal.code, refusal.code))
+            } catch (_: SerializationException) {
+                body
+            }
+        return Response.error(known.toResponseBody(), raw())
+    }
 
     override suspend fun archive(id: String, reap: List<String>?) =
         writing({ slow.archiveSession(id, ArchiveSessionRequest(reap)) }, ::nothingDone) { it.ok }.map {}
@@ -244,13 +303,7 @@ internal constructor(
 
     override suspend fun leftovers(id: String) = reading { read { api.sessionLeftovers(id) } }
 
-    override suspend fun git(id: String): GitState? = reading {
-        val response = answer { api.getSessionGit(id) }
-        // The error can be read only once, and a 404 of any other kind is a failure as well.
-        if (response.code() != 404) read { response }
-        else if (response.shepherdError() == NO_FORGE) null
-        else throw ServerProblemException(ServerProblem.NotShepherd)
-    }
+    override suspend fun git(id: String): GitState? = reading { api.readGit(id) }
 
     override suspend fun worktree(id: String) = reading { read { api.getSessionWorktreeStatus(id) } }
 
@@ -283,7 +336,7 @@ internal constructor(
     private fun nothingDone(error: Refusal): Written.Refused = Written.Refused(error.code, error.error)
 
     private companion object {
-        const val NO_FORGE = "no forge for this repo"
+        const val REVIEW_FAILED = "review_request_failed"
         const val OTHER_HEAD = "headSha is not the PR's current head"
     }
 }

@@ -254,6 +254,7 @@ class ServerConnection(
             System::currentTimeMillis,
             newId = { UUID.randomUUID().toString() },
             steer = { id, text -> sessions.reply(id, text, resume = false) },
+            readGit = { id -> sessionsOn(feed.state.value.session(id)?.host?.instanceId).git(id) },
         )
     }
 

@@ -8,7 +8,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.OkHttpClient
 import retrofit2.Response
+import run.shepherd.android.api.apis.DefaultApi
 import run.shepherd.android.api.models.Error
+import run.shepherd.android.api.models.GitState
+import run.shepherd.android.api.models.Recap
 import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.machines.MachineRefusal
 
@@ -59,6 +62,26 @@ internal suspend fun <T> read(request: suspend () -> Response<T>): T {
     if (response.code() == 401 && response.shepherdError() != null) throw SignInExpiredException()
     return response.body()?.takeIf { response.isSuccessful } ?: throw ServerProblemException(ServerProblem.NotShepherd)
 }
+
+/** The session's pull request, or null when its repository has no forge. It throws like [read]. */
+internal suspend fun DefaultApi.readGit(id: String): GitState? {
+    val response = answer { getSessionGit(id) }
+    // The error can be read only once, and a 404 of any other kind is a failure as well.
+    return if (response.code() != 404) read { response }
+    else if (response.shepherdError() == NO_FORGE) null
+    else throw ServerProblemException(ServerProblem.NotShepherd)
+}
+
+/** The session's recap with everything in it, or null when it has none. It throws like [read]. */
+internal suspend fun DefaultApi.readRecap(id: String): Recap? {
+    val response = answer { getSessionRecap(id) }
+    // A 404 that isn't Shepherd's says nothing about the recap.
+    return if (response.code() != 404) read { response }
+    else if (response.shepherdError() != null) null
+    else throw ServerProblemException(ServerProblem.NotShepherd)
+}
+
+private const val NO_FORGE = "no forge for this repo"
 
 /** The `error` of a refusal, or null when it isn't one of Shepherd's. */
 internal fun Response<*>.shepherdError(): String? = refusal()?.error

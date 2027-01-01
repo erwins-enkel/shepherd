@@ -16,9 +16,11 @@ import run.shepherd.android.api.models.AnswerAskResult
 import run.shepherd.android.api.models.AnswerPromptRequest
 import run.shepherd.android.api.models.AnswerPromptResult
 import run.shepherd.android.api.models.GhPermissionAnswer
+import run.shepherd.android.api.models.GitState
 import run.shepherd.android.api.models.Ok
 import run.shepherd.android.api.models.PlanQuotaStatus
 import run.shepherd.android.api.models.RawAnswer
+import run.shepherd.android.api.models.Recap
 import run.shepherd.android.api.models.ReplyRequest
 import run.shepherd.android.api.models.RepoAccess
 import run.shepherd.android.api.models.SessionMessages
@@ -137,15 +139,21 @@ internal constructor(
 ) : GrantServer {
     /** @throws ServerProblemException */
     suspend fun messages(id: String): SessionMessages = reading {
-        api.getSessionMessages(id, limit = 50, includeUser = true, includeTools = true)
+        read { api.getSessionMessages(id, limit = 50, includeUser = true, includeTools = true) }
     }
 
     /** Oldest first. The server answers an unreadable transcript with an empty list. @throws ServerProblemException */
-    suspend fun activity(id: String): List<ActivityEntry> = reading { api.getSessionActivity(id) }
+    suspend fun activity(id: String): List<ActivityEntry> = reading { read { api.getSessionActivity(id) } }
 
-    private suspend fun <T> reading(request: suspend () -> Response<T>): T =
+    /** Null when the repository has no forge, and so no pull requests. @throws ServerProblemException */
+    suspend fun git(id: String): GitState? = reading { api.readGit(id) }
+
+    /** With its visual blocks, which the list leaves out. Null when there is none. @throws ServerProblemException */
+    suspend fun recap(id: String): Recap? = reading { api.readRecap(id) }
+
+    private suspend fun <T> reading(request: suspend () -> T): T =
         try {
-            read(request)
+            request()
         } catch (_: SignInExpiredException) {
             onSignInExpired()
             throw ServerProblemException(ServerProblem.NotShepherd)

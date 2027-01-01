@@ -5,8 +5,7 @@
       "id": "detail",
       "feature": "Session detail with tabs, header and info",
       "ios": ["Sessions/SessionDetailView.swift", "Actions/IOSSessionChromeActions.swift"],
-      "status": "partial",
-      "reason": "The pull request tab and the recap's visual blocks are missing (#4840)."
+      "status": "done"
     },
     {
       "id": "chat",

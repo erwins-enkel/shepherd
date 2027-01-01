@@ -10,11 +10,11 @@ import run.shepherd.android.plan.planning
 class SessionTabTest {
     @Test
     fun `only a session with a plan has the plan tab`() {
-        assertEquals(listOf(SessionTab.Chat, SessionTab.Activity, SessionTab.Info), SessionTab.of(session(), null))
+        assertEquals(listOf(SessionTab.Chat, SessionTab.Activity, SessionTab.PullRequest, SessionTab.Info), SessionTab.of(session(), null))
         assertEquals(SessionTab.entries.toList(), SessionTab.of(planning(), null))
         assertEquals(SessionTab.entries.toList(), SessionTab.of(session(), gate()))
         val shell = session().copy(terminal = true)
-        assertEquals(listOf(SessionTab.Activity, SessionTab.Info), SessionTab.of(shell, null))
+        assertEquals(listOf(SessionTab.Activity, SessionTab.PullRequest, SessionTab.Info), SessionTab.of(shell, null))
     }
 
     @Test

@@ -69,7 +69,7 @@ class IssuePreview(private val server: QueueServer, private val scope: Coroutine
 }
 
 /** The recap the operator reads, with everything in it. Used on the main thread. */
-class RecapPreview(private val server: QueueServer, private val scope: CoroutineScope) {
+class RecapPreview(private val source: suspend (id: String) -> Recap?, private val scope: CoroutineScope) {
     private var id: String? = null
 
     /** Null when there is none, or until it was read. */
@@ -82,22 +82,31 @@ class RecapPreview(private val server: QueueServer, private val scope: Coroutine
     var problem by mutableStateOf<ServerProblem?>(null)
         private set
 
+    /** The answer was older than what the list says, so it isn't shown. */
+    var outdated by mutableStateOf(false)
+        private set
+
     private var reading: Job? = null
 
-    /** Also when it changed. What is shown stays until the answer comes. */
-    fun read(id: String) {
+    /** Also when it changed. What is shown stays until the answer comes. [since]: when the recap in the list was written. */
+    fun read(id: String, since: Long? = null) {
         if (id != this.id) {
             this.id = id
             recap = null
             loaded = false
         }
         problem = null
+        outdated = false
         reading?.cancel()
         reading =
             scope.launch {
                 try {
-                    recap = server.recap(id)
-                    loaded = true
+                    val answer = source(id)
+                    if (since != null && (answer == null || answer.updatedAt < since)) outdated = true
+                    else {
+                        recap = answer
+                        loaded = true
+                    }
                 } catch (e: ServerProblemException) {
                     problem = e.problem
                 }

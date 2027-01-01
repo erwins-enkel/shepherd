@@ -29,6 +29,7 @@ import run.shepherd.android.herd.git
 import run.shepherd.android.herd.session
 import run.shepherd.android.server.ActionServer
 import run.shepherd.android.server.MergeStep
+import run.shepherd.android.server.ReviewerList
 import run.shepherd.android.server.SendProblem
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServerProblemException
@@ -65,11 +66,15 @@ class FakeActions : ActionServer {
     var reviewed: Written<PrReviewTrigger> = Written.Done(PrReviewTrigger.started)
     var merged: Written<MergeStep> = Written.Done(MergeStep.Merged)
     var closed: Written<Unit> = Written.Done(Unit)
+
+    /** What the other steps of a pull request answer. */
+    var stepped: Written<Unit> = Written.Done(Unit)
     var archived: Written<Unit> = Written.Done(Unit)
     var cleared: Written<ClearMergedResult> = Written.Done(ClearMergedResult(emptyList(), 0))
 
     /** A null here fails the read. */
     var leftovers: ComposeLeftovers? = leftovers()
+    var reviewers: ReviewerList? = null
     var worktree: WorktreeStatus? = worktree()
     var preview: ClearMergedPreview? = null
     var config: RepoConfig? = null
@@ -139,6 +144,15 @@ class FakeActions : ActionServer {
 
     override suspend fun hideArtifacts(id: String) = write("hide") { plain }
 
+    override suspend fun openPr(id: String) = write("open") { stepped.also { gitAfter?.invoke() } }
+
+    override suspend fun setDraft(id: String, draft: Boolean) = write("draft $draft") { stepped.also { gitAfter?.invoke() } }
+
+    override suspend fun reviewers(id: String) = read(reviewers)
+
+    override suspend fun requestReview(id: String, number: Long, reviewer: String) =
+        write("request $number $reviewer") { stepped.also { gitAfter?.invoke() } }
+
     override suspend fun close(id: String) = write("close") { closed.also { gitAfter?.invoke() } }
 
     override suspend fun archive(id: String, reap: List<String>?) =
@@ -168,6 +182,9 @@ class Bench(scope: CoroutineScope, var now: ActionSituation? = situation(), val 
     var refreshes = 0
     var ids = 0
 
+    /** How often the pull request tab read the state. */
+    var reads = 0
+
     /** What the list says about the pull request. */
     var pr: PrSituation? = null
     var clock = NOW
@@ -185,6 +202,10 @@ class Bench(scope: CoroutineScope, var now: ActionSituation? = situation(), val 
             { "request ${++ids}" },
             { pr },
             { text -> steered.also { steers += text } },
+            {
+                reads++
+                server.git("s1")
+            },
             { clock },
         )
 

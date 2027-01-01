@@ -180,6 +180,66 @@ class ActionApiTest {
     }
 
     @Test
+    fun `the steps of a pull request send only what is meant`() {
+        server.on("POST $s1/git/pr", 200, git)
+        assertEquals(Written.Done(Unit), call { openPr("s1") })
+        assertEquals("{}", body())
+        server.on("POST $s1/git/pr", 409, refusal("no commits to merge"))
+        assertEquals(Written.Refused(null, "no commits to merge"), call { openPr("s1") })
+        server.on("POST $s1/git/pr", 502, refusal("boom"))
+        assertEquals(Written.Lost, call { openPr("s1") }, "it may have been opened")
+        server.on("POST $s1/git/draft", 200, git)
+        assertEquals(Written.Done(Unit), call { setDraft("s1", true) })
+        server.on("POST $s1/git/ready", 409, """{"error":"wait","code":"draft_awaiting_signoff"}""")
+        assertEquals(Written.Refused("draft_awaiting_signoff", "wait"), call { setDraft("s1", false) })
+    }
+
+    @Test
+    fun `a refused review request says why, although it has only a code`() {
+        val route = "POST $s1/git/request-review"
+        fun ask(code: Int, body: String): Written<Unit> {
+            server.on(route, code, body)
+            return call { requestReview("s1", 42, "grace") }
+        }
+        assertEquals(Written.Done(Unit), ask(200, """{"ok":true,"refreshPending":true}"""))
+        assertEquals("""{"prNumber":42,"reviewer":"grace"}""", body())
+        val codes =
+            mapOf(
+                400 to "review_request_unsupported",
+                403 to "review_request_forbidden",
+                409 to "review_request_stale",
+                422 to "review_request_invalid_reviewer",
+                502 to "review_request_failed",
+            )
+        for ((status, code) in codes) assertEquals(Written.Refused(code, code), ask(status, """{"code":"$code"}"""))
+        assertEquals(Written.Refused(null, "not found"), ask(404, refusal("not found")))
+        for ((status, body) in listOf(403 to "<html/>", 502 to refusal("boom"), 502 to "<html/>"))
+            assertEquals(Written.Lost, ask(status, body))
+        assertEquals(0, expired)
+        assertEquals(Written.Refused(null, "unauthorized"), ask(401, refusal("unauthorized")))
+        assertEquals(1, expired)
+    }
+
+    @Test
+    fun `a list of reviewers is told from a refusal and a failure`() {
+        val route = "GET $s1/git/reviewers"
+        val options =
+            """{"logins":["ada"],"unavailable":false,"prNumber":42,"repoSlug":null,"isFork":false,"requestedReviewers":[],
+                "authorLogin":null,"defaultReviewer":null,"isDraft":false}"""
+        server.on(route, 200, options)
+        assertEquals(listOf("ada"), (call { reviewers("s1") } as ReviewerList.Listed).options.logins)
+        server.on(route, 409, """{"code":"review_request_stale"}""")
+        assertEquals(ReviewerList.Refused("review_request_stale"), call { reviewers("s1") })
+        for ((status, body) in listOf(404 to refusal("not found"), 502 to """{"code":"review_request_failed"}""", 200 to "<html/>")) {
+            server.on(route, status, body)
+            assertFailsWith<ServerProblemException> { call { reviewers("s1") } }
+        }
+        server.on(route, 401, refusal("unauthorized"))
+        assertFailsWith<ServerProblemException> { call { reviewers("s1") } }
+        assertEquals(1, expired)
+    }
+
+    @Test
     fun `a lost answer isn't asked for again`() {
         server.on("DELETE $s1") { MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build() }
         assertEquals(Written.Lost, call { archive("s1", null) })

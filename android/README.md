@@ -383,6 +383,11 @@ were read once, the card says that details are missing.
 (`ClaudeHold`), and the strip above the conversation doesn't repeat it. A tap on the Claude Ship line explains
 what Claude does on the pull request (`ClaudeShip`).
 
+**The PR tab** lists every check and does the rest: create, draft or ready, request a review, close.
+`PullRequestRules` decides what it offers. A session without a branch has no pull request and isn't asked
+about one: the server may answer with somebody else's. `PullRequestPanel` shows the state from the session
+list and reads once per visit; a read that failed never counts as "no pull request".
+
 ## Next, Done and Owed
 
 `ServerQueues` holds what a server has beside its running sessions. A view reads only while it is on the

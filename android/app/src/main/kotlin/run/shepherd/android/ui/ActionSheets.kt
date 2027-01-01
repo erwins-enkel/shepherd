@@ -65,6 +65,8 @@ fun ActionSheets(actions: SessionActions, session: Session, pullRequest: PrSitua
             ActionSheet.End -> DecommissionSheet(actions, session)
             ActionSheet.Merge -> MergeSheet(actions, session, pullRequest)
             ActionSheet.Comments -> ReviewFeedbackSheet(actions, pullRequest)
+            ActionSheet.ClosePr -> ClosePrSheet(actions)
+            ActionSheet.RequestReview -> RequestReviewSheet(actions)
         }
     }
 }

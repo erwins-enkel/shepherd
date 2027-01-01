@@ -404,7 +404,7 @@ class ServerQueues(
 
     // What is finished.
 
-    val recap = RecapPreview(server, scope)
+    val recap = RecapPreview(server::recap, scope)
 
     val restoring = lane(finished)
 

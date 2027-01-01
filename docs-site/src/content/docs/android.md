@@ -49,7 +49,9 @@ phone need it.
   steers.
 - **Questions and prompts:** answer an agent's questions and permission prompts with buttons.
 - **Plans and epics:** review and approve plans, edit the build queue, start and steer epics.
-- **Pull requests:** see what CI and the reviews say, then merge.
+- **Pull requests:** see what CI and the reviews say, then merge. A session's PR tab lists every
+  check; from there you create or close the pull request, change its draft state or request a review.
+- **Recaps:** open a session's recap with its visual blocks and changed files. Diagrams show as text.
 - **New tasks:** start them with options and attachments, here or on a connected machine.
 - **Settings:** repository settings, usage, and updates of the server and its tools.
 

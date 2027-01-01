@@ -168,13 +168,7 @@ internal constructor(
 
     override suspend fun recaps() = reading { read { api.listRecaps() } }
 
-    override suspend fun recap(id: String): Recap? = reading {
-        val response = answer { api.getSessionRecap(id) }
-        // A 404 that isn't Shepherd's says nothing about the recap.
-        if (response.code() != 404) read { response }
-        else if (response.shepherdError() != null) null
-        else throw ServerProblemException(ServerProblem.NotShepherd)
-    }
+    override suspend fun recap(id: String): Recap? = reading { api.readRecap(id) }
 
     override suspend fun owed() = reading { read { api.listOutstandingManualSteps() } }
 

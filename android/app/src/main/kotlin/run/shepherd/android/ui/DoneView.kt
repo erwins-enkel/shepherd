@@ -18,7 +18,6 @@ import run.shepherd.android.api.models.Session
 import run.shepherd.android.herd.HerdLens
 import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.SessionOrigin
-import run.shepherd.android.plan.PlanBlock
 import run.shepherd.android.queues.DoneRules
 import run.shepherd.android.queues.ServerQueues
 import run.shepherd.android.server.ServerConnection
@@ -106,18 +105,12 @@ fun RecapScreen(connection: ServerConnection, id: String, onBack: () -> Unit) {
 private fun Contents(queues: ServerQueues, session: Session) {
     val page = queues.recap
     val recap = page.recap
-    val open = rememberLinkOpener()
     page.problem?.let { Failure(it) { page.read(session.id) } }
     val missing = DoneRules.missing(session, recap)
     when {
         recap == null && !page.loaded -> if (page.problem == null) Loading()
         missing != null -> Line(stringResource(missing), Palette.Muted)
-        recap != null -> {
-            RecapView(recap)
-            val blocks = remember(recap) { PlanBlock.of(recap.blocks) }
-            // The questions of a plan were answered long ago.
-            for (block in blocks) PlanBlockView(block, open) { Line(stringResource(R.string.vblock_native_not_rendered), Palette.Muted) }
-        }
+        recap != null -> FullRecap(recap)
     }
 }
 

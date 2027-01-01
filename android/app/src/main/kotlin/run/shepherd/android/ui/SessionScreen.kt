@@ -64,6 +64,7 @@ enum class SessionTab(@StringRes val title: Int) {
     Chat(R.string.viewport_chat_tab),
     Plan(R.string.planpanel_env_plan),
     Activity(R.string.native_detail_tab_activity),
+    PullRequest(R.string.native_detail_tab_git),
     Info(R.string.native_ios_detail_info);
 
     companion object {
@@ -252,6 +253,7 @@ private fun Tabs(
         }
         SessionTab.Plan -> PlanView(connection, session.id, onOpen)
         SessionTab.Activity -> ActivityView(connection, session.id, session.host?.instanceId, chat::show)
+        SessionTab.PullRequest -> PullRequestView(actions.panel, session, herd.git[session.id])
         SessionTab.Info -> InfoView(connection, session, herd)
     }
 }

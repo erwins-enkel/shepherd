@@ -22,14 +22,14 @@
       "feature": "Continue with another agent or in a new session",
       "ios": ["Actions/IOSContinueWithSheet.swift"],
       "status": "partial",
-      "reason": "Another CLI, model and effort work. Moving to another machine comes with the paired machines (#4792, #4793)."
+      "reason": "Another CLI, model and effort work. Moving to another machine is missing (#4835)."
     },
     {
       "id": "pulse",
       "feature": "Suggested next actions",
       "ios": ["Actions/IOSPulseActions.swift", "Actions/IOSPulseActionStrip.swift"],
       "status": "partial",
-      "reason": "Not for sessions of connected machines: the iPhone app shows them what it found, without the actions"
+      "reason": "Not for sessions of connected machines: the iPhone app shows them what it found, without the actions (#4839)."
     },
     {
       "id": "progress",
@@ -46,7 +46,7 @@
         "Steers/IOSSteerViews.swift"
       ],
       "status": "partial",
-      "reason": "Icon-only chips are missing. The terminal keys of the panel are left out with the terminal."
+      "reason": "Icon-only chips are missing. The terminal keys of the panel are left out with the terminal (#4845)."
     }
   ]
 }

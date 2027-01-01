@@ -11,6 +11,7 @@ import run.shepherd.android.herd.Words
 import run.shepherd.android.herd.words
 import run.shepherd.android.merge.ManualSteps
 import run.shepherd.android.merge.MergeRowRules
+import run.shepherd.android.merge.NextAction
 import run.shepherd.android.merge.NextStep
 import run.shepherd.android.merge.ReviewComments
 import run.shepherd.android.server.ActionServer
@@ -41,9 +42,12 @@ class PrFollowUp(
     fun nextStep(at: PrSituation, autopilot: Boolean): NextStep? {
         val git = at.git ?: return null
         val step = MergeRowRules.nextStep(at.kind(git), autopilot, at.reviewing, at.agentLive)
-        return if (step.mode == NextStep.Mode.Button && at.prompting && MergeRowRules.steer(step.action, git, at.base) != null)
-            step.copy(mode = NextStep.Mode.Locked, reason = words(R.string.android_plan_steer_waiting))
-        else step
+        if (step.mode != NextStep.Mode.Button || MergeRowRules.steer(step.action, git, at.base) == null) return step
+        val lock =
+            at.steerLock
+                // A running critic locks it, so it must be known that none runs.
+                ?: R.string.native_merge_load_failed.takeIf { step.action == NextAction.FixCi && !at.reviewKnown }
+        return if (lock == null) step else step.copy(mode = NextStep.Mode.Locked, reason = words(lock))
     }
 
     /** Asks the agent to do the next step. */
@@ -72,6 +76,7 @@ class PrFollowUp(
                         else R.string.android_chat_unconfirmed
                     )
                 )
+            problem is SendProblem.Machine -> lane.fail(problem.why.words(problem.machine))
             problem is SendProblem.Refused -> lane.fail(words(R.string.native_actions_failed, problem.reason))
             problem == SendProblem.Server(ServerProblem.Unreachable) ->
                 lane.fail(words(R.string.native_actions_failed, words(R.string.native_error_offline)))

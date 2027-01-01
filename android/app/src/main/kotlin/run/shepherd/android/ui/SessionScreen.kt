@@ -73,8 +73,7 @@ enum class SessionTab(@StringRes val title: Int) {
             entries.filter {
                 when (it) {
                     Chat -> session.terminal != true
-                    // A server doesn't pass on the plans of its machines.
-                    Plan -> session.host == null && (session.planPhase != null || gate != null)
+                    Plan -> session.planPhase != null || gate != null
                     else -> true
                 }
             }
@@ -106,7 +105,10 @@ fun SessionScreen(
         connection.push.opened(id, instance)
         onPauseOrDispose { connection.push.closed(id) }
     }
-    val actions = remember(connection, id) { connection.actions.of(id) }
+    // Once the session has ended the list doesn't say any more where it was, and its actions still say what became of it.
+    val lastHost = remember(connection, id) { arrayOfNulls<String>(1) }
+    if (session != null) lastHost[0] = session.host?.instanceId
+    val actions = connection.actions.of(id, lastHost[0])
     LaunchedEffect(actions) { actions.enter() }
     OnLeave(actions, actions::leave)
     val pullRequest = remember(feed, id) { PrSituation.of(feed, id, System.currentTimeMillis()) }
@@ -123,7 +125,6 @@ fun SessionScreen(
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {
             Header(session, herd, onBack) {
-                machine?.let { MirroredMenu(it) }
                 val situation = ActionSituation.of(feed, id, System.currentTimeMillis())
                 if (situation != null) ActionMenu(actions, situation, menuOpen) { menuOpen = it }
             }
@@ -158,7 +159,7 @@ fun SessionScreen(
             }
         }
     }
-    if (session != null && machine == null) ActionSheets(actions, session, pullRequest)
+    if (session != null) ActionSheets(actions, session, pullRequest)
 }
 
 /** What is said about the session above its tabs. It scrolls before it takes the conversation's place, sooner with a large font. */

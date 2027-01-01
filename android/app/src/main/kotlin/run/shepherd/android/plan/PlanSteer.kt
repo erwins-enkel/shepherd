@@ -56,7 +56,7 @@ class PlanSteer(
 
     fun canSend(now: PlanSituation): Boolean =
         now.writable &&
-            !now.prompting &&
+            now.steerLock == null &&
             !lock.holds(now) &&
             offered(now) &&
             isOpen(now) &&

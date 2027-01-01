@@ -60,7 +60,7 @@ class SessionQueue(
     }
 
     fun canStart(now: PlanSituation, rules: QueueRules): Boolean =
-        rules.canStart && !busy && !now.prompting && started != rules.queue
+        rules.canStart && !busy && now.steerLock == null && started != rules.queue
 
     fun write(step: BuildStep?) {
         writing++
@@ -131,7 +131,7 @@ class SessionQueue(
                 }
                 is Written.Refused,
                 Written.Offline -> {
-                    notice = words(R.string.android_queue_not_saved)
+                    notice = (result as? Written.Refused)?.notPassedOn ?: words(R.string.android_queue_not_saved)
                     refresh()
                 }
                 Written.Lost -> {

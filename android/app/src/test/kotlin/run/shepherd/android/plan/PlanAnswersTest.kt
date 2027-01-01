@@ -350,6 +350,7 @@ class PlanAnswersTest {
         for (now in
             listOf(
                 stalled.copy(prompting = true),
+                stalled.copy(promptKnown = false),
                 stalled.copy(writable = false),
                 stalled.copy(reviewer = Reviewer()),
                 stalled.copy(session = planning(run.shepherd.android.api.models.SessionStatus.running)),

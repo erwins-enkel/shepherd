@@ -11,6 +11,7 @@ import run.shepherd.android.api.models.CompletedEpicClearedEvent
 import run.shepherd.android.api.models.DrainStatus
 import run.shepherd.android.api.models.Epic
 import run.shepherd.android.api.models.RemoteDispatch
+import run.shepherd.android.api.models.RemoteEpic
 import run.shepherd.android.api.models.ReviewFeedbackPending
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.client.ShepherdJson
@@ -25,6 +26,8 @@ data class FeedState(
     val herd: HerdData = HerdData(),
     /** The sessions of connected machines, by instance id. Nothing that decides about [herd] looks at them. */
     val machines: Map<String, MachineHerd> = emptyMap(),
+    /** The epics connected machines lead, by instance id. They run there: this server only passes them on. */
+    val remoteEpics: Map<String, List<RemoteEpic>> = emptyMap(),
     /** False until the sessions were read once: [herd] says nothing yet. */
     val loaded: Boolean = false,
     /** The socket is open and everything was read since it opened. */
@@ -44,6 +47,9 @@ data class FeedState(
 
     /** What is known about session [id] and those beside it, wherever it runs. */
     fun herdOf(id: String): HerdData = machineOf(id)?.herd ?: herd
+
+    /** What is shown about session [id] is current, and the session can be reached. */
+    fun reaches(id: String): Boolean = live && machineOf(id)?.disconnected != true
 
     fun session(id: String): Session? = herdOf(id).sessions.firstOrNull { it.id == id }
 }

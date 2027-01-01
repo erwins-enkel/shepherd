@@ -15,8 +15,10 @@ import run.shepherd.android.merge.ManualSteps
 import run.shepherd.android.merge.MergeKind
 import run.shepherd.android.merge.MergeRowRules
 import run.shepherd.android.merge.ProgressStrip
+import run.shepherd.android.prompts.steerLock
 import run.shepherd.android.prompts.takesEnter
 import run.shepherd.android.server.FeedState
+import run.shepherd.android.server.MachinePart
 
 /** What the session list says about one session's pull request right now. */
 data class PrSituation(
@@ -30,8 +32,12 @@ data class PrSituation(
     val alive: Boolean? = null,
     /** The agent waits at a question or prompt. */
     val prompting: Boolean = false,
-    /** The list is current and the session still there. Without that nothing is sent. */
+    /** It is known whether the agent waits at one. */
+    val promptKnown: Boolean = true,
+    /** The list is current, and the session still there and within reach. Without that nothing is sent. */
     val writable: Boolean = true,
+    /** It is known whether the critic is at it. */
+    val reviewKnown: Boolean = true,
     val comments: List<ReviewFeedbackItem> = emptyList(),
     /** The server stopped sending comments by itself for a while. */
     val commentsPaused: Boolean = false,
@@ -52,14 +58,18 @@ data class PrSituation(
     fun kind(git: GitState): MergeKind =
         MergeRowRules.kind(git, merging, reviewing, MergeRowRules.criticRetry(verdict, git.headSha) != null)
 
+    val steerLock: Int?
+        get() = steerLock(prompting, promptKnown)
+
     val agentLive: Boolean
         get() = MergeRowRules.agentLive(session, alive)
 
     companion object {
         /** Null when the session isn't listed. */
         fun of(feed: FeedState, id: String, now: Long): PrSituation? {
-            val herd = feed.herd
-            val session = herd.sessions.firstOrNull { it.id == id } ?: return null
+            val session = feed.session(id) ?: return null
+            val herd = feed.herdOf(id)
+            val machine = feed.machineOf(id)
             val comments = herd.reviewComments?.get(id)
             val git = herd.git[id]
             return PrSituation(
@@ -70,7 +80,9 @@ data class PrSituation(
                 merging = HerdPartition.isMerging(session, now),
                 alive = herd.agentAlive?.get(id),
                 prompting = herd.blocks[id].takesEnter(),
-                writable = feed.live && session.archivedAt == null && session.status != SessionStatus.archived,
+                promptKnown = machine?.current(MachinePart.Blocks) != false,
+                writable = feed.reaches(id) && session.archivedAt == null && session.status != SessionStatus.archived,
+                reviewKnown = machine?.current(MachinePart.Verdicts, MachinePart.CriticRunning) != false,
                 comments = comments?.items.orEmpty(),
                 commentsPaused = comments?.autoPaused == true,
                 signOff =
@@ -83,10 +95,12 @@ data class PrSituation(
                 owed = ManualSteps.owed(herd.owedSteps?.get(id)),
                 restartFailure = herd.restartFailures[id],
                 complete =
-                    herd.reviewComments != null &&
+                    // A machine doesn't pass on who waits for a sign-off or what is owed after the merge.
+                    machine?.current(MachinePart.Verdicts, MachinePart.CriticRunning, MachinePart.ReviewComments, MachinePart.AgentAlive)
+                        ?: (herd.reviewComments != null &&
                         herd.autoMerge != null &&
                         herd.agentAlive != null &&
-                        herd.owedSteps != null,
+                        herd.owedSteps != null),
             )
         }
     }

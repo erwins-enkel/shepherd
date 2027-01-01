@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -27,10 +28,13 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import run.shepherd.android.R
+import run.shepherd.android.api.models.Epic
 import run.shepherd.android.api.models.EpicChild
 import run.shepherd.android.api.models.EpicRunPatch
 import run.shepherd.android.api.models.EpicRunStatus
+import run.shepherd.android.api.models.RemoteEpic
 import run.shepherd.android.api.models.Session
+import run.shepherd.android.epics.EpicAutoFix
 import run.shepherd.android.epics.EpicControl
 import run.shepherd.android.epics.EpicDigest
 import run.shepherd.android.epics.EpicEntry
@@ -40,9 +44,14 @@ import run.shepherd.android.epics.EpicKey
 import run.shepherd.android.epics.EpicRules
 import run.shepherd.android.epics.EpicSettings
 import run.shepherd.android.epics.EpicText
+import run.shepherd.android.epics.disconnected
+import run.shepherd.android.epics.epic
+import run.shepherd.android.epics.hold
 import run.shepherd.android.epics.isInFlight
 import run.shepherd.android.epics.isMerged
 import run.shepherd.android.epics.isReady
+import run.shepherd.android.epics.remoteEpic
+import run.shepherd.android.epics.repoName
 import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.words
 import run.shepherd.android.server.FeedState
@@ -66,7 +75,8 @@ fun EpicScreen(connection: ServerConnection, key: EpicKey, onBack: () -> Unit, o
     val digest = remember(entry?.epic) { entry?.epic?.let(::EpicDigest) }
     var child by rememberSaveable { mutableStateOf<Long?>(null) }
     var settings by rememberSaveable { mutableStateOf(false) }
-    val sessions = feed.herd.sessions
+    val identity by connection.identity.state.collectAsStateWithLifecycle()
+    val sessionOf = { step: EpicChild -> EpicRules.session(step, key.repo, feed, identity?.instance, host = null) }
     val propose = taskProposal(connection) {
         child = null
         onCompose()
@@ -83,37 +93,98 @@ fun EpicScreen(connection: ServerConnection, key: EpicKey, onBack: () -> Unit, o
             Notice(stringResource(R.string.native_ios_epic_load_failed))
             TextButton({ epics.directory.read(key) }) { Text(stringResource(R.string.common_retry)) }
         }
-        Progress(digest, key)
+        Progress(digest, HerdPartition.repoName(key.repo))
         RunCard(control, digest, entry, feed, { settings = true }, onOpenSession)
-        val steps = digest.flow.stages.flatMap { it.children }
-        val open = { step: EpicChild ->
-            val session = EpicRules.session(step, key.repo, sessions).takeIf { step.isInFlight }
-            if (session != null) onOpenSession(session.id) else child = step.number
-        }
-        Steps(R.string.native_ios_epic_now, steps.filter { it.isInFlight }, key, sessions, open)
-        Steps(R.string.native_ios_epic_next, steps.filter { it.isReady }, key, sessions, open)
-        Steps(R.string.native_ios_epic_waiting, steps.filter(::waits), key, sessions, open)
-        Steps(R.string.native_ios_epic_done, steps.filter { it.isMerged }, key, sessions, open)
-        val link = rememberLinkOpener()
-        EpicRules.parentUrl(digest.epic)?.let { url ->
-            WideButton(stringResource(R.string.native_ios_epic_parent_link, key.parent.toString()), color = Palette.Muted) { link(url) }
-        }
+        AllSteps(digest, sessionOf, onOpenSession) { child = it }
     }
     // Also before the epic is there: the list beside it leaves the question to this screen.
     control.takeover?.let { TakeoverQuestion(key.parent, it, control) }
     if (digest == null) return
     digest.epic.children.firstOrNull { it.number == child }?.let { step ->
-        ChildSheet(digest, step, EpicRules.session(step, key.repo, sessions), feed.live, { child = null }, onOpenSession, propose)
+        ChildSheet(digest, step, sessionOf(step), feed.live, { child = null }, onOpenSession, propose)
     }
     if (settings) EpicSettingsSheet(connection, control, digest.epic, feed.live) { settings = false }
+}
+
+/**
+ * An epic that the machine [host] leads. [connection] only passes on what it says, so here it can be followed, and its
+ * sessions opened, but not controlled.
+ */
+@Composable
+fun RemoteEpicScreen(connection: ServerConnection, host: String, key: EpicKey, onBack: () -> Unit, onOpenSession: (String) -> Unit) {
+    val feed by connection.feed.state.collectAsStateWithLifecycle()
+    val identity by connection.identity.state.collectAsStateWithLifecycle()
+    val remote = feed.remoteEpic(host, key)
+    // Still said when the epic is gone.
+    var machine by rememberSaveable { mutableStateOf(host.take(8)) }
+    if (remote != null) SideEffect { machine = remote.host.name }
+    var child by rememberSaveable { mutableStateOf<Long?>(null) }
+    val digest = remember(remote) { remote?.let { EpicDigest(it.epic) } }
+    val sessionOf = { step: EpicChild -> EpicRules.session(step, key.repo, feed, identity?.instance, host) }
+    Page(stringResource(R.string.integrated_epics_identity, key.parent.toString())) {
+        TextButton(onBack) { Text(stringResource(R.string.settings_back_aria)) }
+        ConnectionLine(connection.profile.name, freshness(feed))
+        if (remote == null || digest == null) {
+            val problem = feed.problem
+            when {
+                // Without a current list nobody knows whether it is gone.
+                feed.live && feed.incomplete -> Notice(stringResource(R.string.android_details_missing))
+                feed.live -> StatusLine(stringResource(R.string.android_remote_epic_gone, machine), Palette.Muted)
+                problem != null -> Failure(problem, retry = connection.feed::refresh.takeUnless { feed.refreshing })
+                else -> Loading()
+            }
+            return@Page
+        }
+        Progress(digest, remote.repoName)
+        RemoteRun(remote, digest, { id -> feed.session(id)?.host?.instanceId == host }, onOpenSession)
+        AllSteps(digest, sessionOf, onOpenSession) { child = it }
+    }
+    if (digest == null) return
+    digest.epic.children.firstOrNull { it.number == child }?.let { step ->
+        ChildSheet(digest, step, sessionOf(step), feed.live, { child = null }, onOpenSession, onStart = null)
+    }
+}
+
+/** How a machine's epic runs, as far as that can be seen from here. */
+@Composable
+private fun RemoteRun(remote: RemoteEpic, digest: EpicDigest, listed: (session: String) -> Boolean, onOpenSession: (String) -> Unit) = Card {
+    val hold = remote.hold(listed)
+    val halt = EpicHalt.of(remote.drain, remote.parentIssueNumber)
+    RunTitle(digest.epic, held = halt != null || hold?.tone == EpicHold.Tone.Halt)
+    Line(stringResource(R.string.android_remote_epic_run, remote.host.name), small = true)
+    if (remote.disconnected)
+        StatusLine(stringResource(R.string.remote_disconnected_line, asOf(LocalContext.current, remote.connection.since)), Palette.Red)
+    hold?.let { HoldCard(it, true, false, false, {}, onOpenSession) }
+    EpicAutoFix.short(halt, null)?.let { Line(text(it), Palette.Red, small = true) }
+    RunTimes(digest.epic)
+    Line("${stringResource(R.string.native_ios_epic_agent)}: ${agentText(EpicSettings(digest.epic.run))}", Palette.Muted, small = true)
+}
+
+/** The epic's steps by where they stand. One that is being worked on opens its session, any other [onChild]. */
+@Composable
+private fun AllSteps(digest: EpicDigest, sessionOf: (EpicChild) -> Session?, onOpenSession: (String) -> Unit, onChild: (Long) -> Unit) {
+    val parent = digest.epic.parentIssueNumber
+    val steps = digest.flow.stages.flatMap { it.children }
+    val open = { step: EpicChild ->
+        val session = sessionOf(step).takeIf { step.isInFlight }
+        if (session != null) onOpenSession(session.id) else onChild(step.number)
+    }
+    Steps(R.string.native_ios_epic_now, steps.filter { it.isInFlight }, parent, sessionOf, open)
+    Steps(R.string.native_ios_epic_next, steps.filter { it.isReady }, parent, sessionOf, open)
+    Steps(R.string.native_ios_epic_waiting, steps.filter(::waits), parent, sessionOf, open)
+    Steps(R.string.native_ios_epic_done, steps.filter { it.isMerged }, parent, sessionOf, open)
+    val link = rememberLinkOpener()
+    EpicRules.parentUrl(digest.epic)?.let { url ->
+        WideButton(stringResource(R.string.native_ios_epic_parent_link, parent.toString()), color = Palette.Muted) { link(url) }
+    }
 }
 
 private fun waits(child: EpicChild) = !child.isMerged && !child.isReady && !child.isInFlight
 
 @Composable
-private fun Progress(digest: EpicDigest, key: EpicKey) =
+private fun Progress(digest: EpicDigest, repo: String) =
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Line(HerdPartition.repoName(key.repo), Palette.Muted, small = true)
+        Line(repo, Palette.Muted, small = true)
         Title(EpicText.title(digest.epic.parentTitle))
         Meter(digest.meter)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -140,15 +211,7 @@ private fun RunCard(
     val halt = EpicHalt.of(drain, control.key.parent)
     val held = halt != null || hold?.tone == EpicHold.Tone.Halt
     var stopping by rememberSaveable { mutableStateOf(false) }
-    val now by
-        produceState(System.currentTimeMillis()) {
-            while (true) {
-                delay(CLOCK_MS)
-                value = System.currentTimeMillis()
-            }
-        }
-    val context = LocalContext.current
-    Title("${stringResource(R.string.epic_run_label)} · ${text(EpicText.run(epic, held) ?: words(R.string.native_ios_epic_idle))}")
+    RunTitle(epic, held)
     if (control.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     val canApprove = EpicRules.Action.Approve in EpicRules.actions(epic)
     hold?.let {
@@ -157,8 +220,7 @@ private fun RunCard(
         HoldCard(shown, true, enabled, control.canApproveHold(entry), control::resolve, onOpenSession)
     }
     AutoFixCard(control, halt, enabled)
-    EpicText.clock(epic, now)?.let { Line(text(it), Palette.Muted, small = true) }
-    EpicText.forecast(epic) { asOf(context, it) }?.let { Line(text(it), Palette.Muted, small = true) }
+    RunTimes(epic)
     val settings = EpicSettings(epic.run)
     ModePicks(settings.mode, enabled) {
         control.update(settings.copy(mode = it).patch(epic.run, start = false, running = epic.run.status == EpicRunStatus.running))
@@ -177,14 +239,7 @@ private fun RunCard(
         EpicRunStatus.paused -> WideButton(stringResource(R.string.native_ios_epic_stop), enabled, Palette.Red) { stopping = true }
         EpicRunStatus.unknown_default_open_api -> Unit
     }
-    val agent =
-        listOf(
-                settings.provider?.let { EpicText.cli(it) }?.let { text(it) } ?: stringResource(R.string.epic_provider_inherit),
-                settings.model?.let { modelText(it, details = false) } ?: stringResource(R.string.newtask_model_default),
-                effortText(settings.effort ?: "default"),
-            )
-            .joinToString(" · ")
-    Setting(stringResource(R.string.native_ios_epic_agent), agent, enabled, onSettings)
+    Setting(stringResource(R.string.native_ios_epic_agent), agentText(settings), enabled, onSettings)
     control.feedback?.let { FeedbackLine(it, control::clearFeedback) }
     if (stopping)
         Confirmation(
@@ -197,6 +252,34 @@ private fun RunCard(
 }
 
 @Composable
+private fun RunTitle(epic: Epic, held: Boolean) =
+    Title("${stringResource(R.string.epic_run_label)} · ${text(EpicText.run(epic, held) ?: words(R.string.native_ios_epic_idle))}")
+
+/** How long it has been running, and when it may be done. */
+@Composable
+private fun RunTimes(epic: Epic) {
+    val now by
+        produceState(System.currentTimeMillis()) {
+            while (true) {
+                delay(CLOCK_MS)
+                value = System.currentTimeMillis()
+            }
+        }
+    val context = LocalContext.current
+    EpicText.clock(epic, now)?.let { Line(text(it), Palette.Muted, small = true) }
+    EpicText.forecast(epic) { asOf(context, it) }?.let { Line(text(it), Palette.Muted, small = true) }
+}
+
+@Composable
+private fun agentText(settings: EpicSettings): String =
+    listOf(
+            settings.provider?.let { EpicText.cli(it) }?.let { text(it) } ?: stringResource(R.string.epic_provider_inherit),
+            settings.model?.let { modelText(it, details = false) } ?: stringResource(R.string.newtask_model_default),
+            effortText(settings.effort ?: "default"),
+        )
+        .joinToString(" · ")
+
+@Composable
 fun ModePicks(mode: EpicRunPatch.Mode, enabled: Boolean, onPick: (EpicRunPatch.Mode) -> Unit) =
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((option, label) in
@@ -207,7 +290,7 @@ fun ModePicks(mode: EpicRunPatch.Mode, enabled: Boolean, onPick: (EpicRunPatch.M
     }
 
 @Composable
-private fun Steps(title: Int, steps: List<EpicChild>, key: EpicKey, sessions: List<Session>, onOpen: (EpicChild) -> Unit) {
+private fun Steps(title: Int, steps: List<EpicChild>, parent: Long, sessionOf: (EpicChild) -> Session?, onOpen: (EpicChild) -> Unit) {
     if (steps.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Title(stringResource(title))
@@ -216,11 +299,11 @@ private fun Steps(title: Int, steps: List<EpicChild>, key: EpicKey, sessions: Li
                 Card {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         StateDot(step)
-                        Line("#${step.number} ${EpicText.step(step.title, key.parent)}", if (step.isMerged) Palette.Muted else Palette.Bright)
+                        Line("#${step.number} ${EpicText.step(step.title, parent)}", if (step.isMerged) Palette.Muted else Palette.Bright)
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Label(stringResource(EpicText.state(step)))
-                        EpicRules.session(step, key.repo, sessions)?.let { EpicRules.task(step, it) }?.let { Label(it, Palette.Amber) }
+                        sessionOf(step)?.let { EpicRules.task(step, it) }?.let { Label(it, Palette.Amber) }
                         step.elsewhere?.let { Label(it.host.name, Palette.Blue) }
                         if (waits(step) && step.blockedBy.isNotEmpty())
                             Label(stringResource(R.string.native_ios_epic_waits_on, EpicText.numbers(step.blockedBy)))

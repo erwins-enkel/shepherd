@@ -148,7 +148,7 @@ data class EpicHold(
             }
         }
 
-        /** The session on this server the drain calls [desig]. */
+        /** The session the drain calls [desig], on the server or machine whose drain it is. */
         private fun session(drain: DrainStatus, desig: String): String? {
             val summary = drain.runSummary?.takeIf { desig.isNotEmpty() } ?: return null
             return (summary.slots.holders + summary.landingRepairs.orEmpty())

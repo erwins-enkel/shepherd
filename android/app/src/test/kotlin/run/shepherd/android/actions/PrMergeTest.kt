@@ -330,4 +330,12 @@ class PrMergeTest {
         assertNull(bench.actions.sheet)
         assertEquals(emptyList(), bench.server.calls)
     }
+
+    @Test
+    fun `nothing is merged while nobody knows whether it is being reviewed`() = runTest {
+        val bench = bench { pr = pr(shown).copy(reviewKnown = false) }
+        assertEquals(words(R.string.native_merge_load_failed), bench.merge.lock(shown, bench.pr!!))
+        hold(bench)
+        assertEquals(emptyList(), bench.server.calls)
+    }
 }

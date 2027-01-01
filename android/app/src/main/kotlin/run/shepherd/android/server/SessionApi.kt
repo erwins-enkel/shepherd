@@ -9,6 +9,7 @@ import kotlinx.serialization.SerializationException
 import okhttp3.OkHttpClient
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.Response
+import run.shepherd.android.R
 import run.shepherd.android.api.apis.DefaultApi
 import run.shepherd.android.api.models.ActivityEntry
 import run.shepherd.android.api.models.AnswerAskRequest
@@ -29,6 +30,8 @@ import run.shepherd.android.api.models.SharedRepoAnswer
 import run.shepherd.android.api.models.SharedRepoRequest
 import run.shepherd.android.grants.GrantServer
 import run.shepherd.android.grants.RepoAnswer
+import run.shepherd.android.herd.Words
+import run.shepherd.android.herd.words
 
 /** Why a reply isn't known to have reached the agent. */
 sealed interface SendProblem {
@@ -73,7 +76,15 @@ enum class MachineProblem {
     Unauthorized,
 
     /** The session is on another machine by now, or on two. Nothing was sent. */
-    OwnerChanged,
+    OwnerChanged;
+
+    fun words(machine: String): Words =
+        when (this) {
+            Disconnected -> words(R.string.remote_action_unreachable, machine)
+            Timeout -> words(R.string.remote_action_timeout, machine)
+            Unauthorized -> words(R.string.remote_action_unauthorized, machine)
+            OwnerChanged -> words(R.string.remote_plan_changed)
+        }
 }
 
 /**

@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
+import run.shepherd.android.R
 import run.shepherd.android.api.models.ComposeReplaceRequest
 import run.shepherd.android.api.models.MergeConfirmation
 import run.shepherd.android.api.models.MergeMethod
@@ -20,6 +21,7 @@ import run.shepherd.android.api.models.SessionMoveRequest
 import run.shepherd.android.api.models.SessionMoveRequestTarget
 import run.shepherd.android.client.shepherdApi
 import run.shepherd.android.herd.sessionJson
+import run.shepherd.android.herd.words
 
 class ActionApiTest {
     private val server = FakeShepherd()
@@ -263,7 +265,7 @@ class ActionApiTest {
         assertEquals(listOf("ada"), (call { reviewers("s1") } as ReviewerList.Listed).options.logins)
         server.on(route, 409, """{"code":"review_request_stale"}""")
         assertEquals(ReviewerList.Refused("review_request_stale"), call { reviewers("s1") })
-        for ((status, body) in listOf(404 to refusal("not found"), 502 to """{"code":"review_request_failed"}""", 200 to "<html/>")) {
+        for ((status, body) in listOf(404 to refusal("not found"), 502 to """{"code":"review_request_failed"}""", 200 to "<html/>", 409 to far("remote_owner_changed"), 502 to far("machine_timeout"))) {
             server.on(route, status, body)
             assertFailsWith<ServerProblemException> { call { reviewers("s1") } }
         }
@@ -292,5 +294,68 @@ class ActionApiTest {
             server.on(route, code, body)
             assertFailsWith<ServerProblemException> { call { git("s1") } }
         }
+    }
+
+    private fun far(code: String, reason: String? = null) =
+        """{"error":"x","code":"$code","machine":"MacBook"${reason?.let { ""","reason":"$it"""" }.orEmpty()}}"""
+
+    /** Every write whose own rule for a server error must not decide about a machine's failure. */
+    private val passedOn: Map<String, suspend ActionApi.() -> Written<*>> =
+        mapOf(
+            "POST $s1/git/merge" to { merge("s1", MergeConfirmation()) },
+            "DELETE $s1" to { archive("s1", null) },
+            "POST $s1/relaunch" to { relaunch("s1", RelaunchRequest()) },
+            "POST $s1/replace" to { replace("s1", ComposeReplaceRequest()) },
+            "POST $s1/review-pr" to { review("s1") },
+            "POST $s1/interrupt" to { stop("s1") },
+            "POST $s1/review-feedback/send" to { sendComments("s1", listOf("a")) },
+            "POST $s1/git/pr" to { openPr("s1") },
+            "POST $s1/git/draft" to { setDraft("s1", true) },
+            "POST $s1/git/close" to { close("s1") },
+            "POST $s1/git/request-review" to { requestReview("s1", 42, "grace") },
+        )
+
+    @Test
+    fun `only a machine that surely got nothing makes a write a refusal`() {
+        fun outcome(route: String, status: Int, body: String): Written<*> {
+            server.on(route, status, body)
+            return runBlocking { passedOn.getValue(route).invoke(api) }
+        }
+        for (route in passedOn.keys) {
+            val nothing =
+                mapOf(
+                    far("machine_unreachable", "disconnected") to words(R.string.remote_action_unreachable, "MacBook"),
+                    far("machine_unauthorized", "token_rejected") to words(R.string.remote_action_unauthorized, "MacBook"),
+                )
+            for ((body, why) in nothing) assertEquals(why, (outcome(route, 502, body) as? Written.Refused)?.notPassedOn, "$route $body")
+            val open = listOf("machine_timeout" to "timeout", "machine_unreachable" to "network", "machine_unreachable" to "bad_response")
+            for ((code, reason) in open) assertEquals(Written.Lost, outcome(route, 502, far(code, reason)), "$route $code $reason")
+            assertEquals(Written.Lost, outcome(route, 502, far("machine_new")), route)
+            val moved = words(R.string.remote_plan_changed)
+            for (code in listOf("remote_owner_changed", "remote_ambiguous"))
+                assertEquals(moved, (outcome(route, 409, far(code)) as? Written.Refused)?.notPassedOn, "$route $code")
+            val unsupported = words(R.string.remote_action_unsupported, "MacBook")
+            assertEquals(unsupported, (outcome(route, 409, far("remote_unsupported")) as? Written.Refused)?.notPassedOn, route)
+        }
+        assertEquals(0, expired)
+    }
+
+    @Test
+    fun `a machine's own lists are asked for by its name`() {
+        val theirs = ActionApi(shepherdApi(server.url, http), once, once, "mac") { expired++ }
+        server.on("GET /api/repos", 200, """{"repos":[],"recentWindowDays":14}""")
+        runBlocking {
+            theirs.repos()
+            api.repos()
+        }
+        assertEquals(listOf("mac", null), server.requests().map { it.second.url.queryParameter("host") })
+    }
+
+    @Test
+    fun `a replaced session of a machine is read with its machine`() {
+        val answer = """{"session":{"host":{"instanceId":"mac","name":"MacBook","platform":"macos"},${sessionJson("s1").drop(1)}}"""
+        server.on("POST $s1/replace", 200, answer)
+        val replaced = call { replace("s1", ComposeReplaceRequest()) } as Written.Done
+        assertEquals("mac", replaced.value.host?.instanceId)
     }
 }

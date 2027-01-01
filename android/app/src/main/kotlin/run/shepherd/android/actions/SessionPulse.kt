@@ -110,6 +110,7 @@ class SessionPulse(
     private val server: ActionServer,
     private val lane: ActionLane,
     private val current: () -> PrSituation?,
+    /** Also when nobody can tell: switching it off then does no harm. */
     private val autopilot: () -> Boolean,
     private val now: () -> Long,
 ) {
@@ -178,10 +179,14 @@ class SessionPulse(
         }
     }
 
+    /** There is, or may be, an autopilot to take over from. */
+    val canTakeOver: Boolean
+        get() = autopilot()
+
     /** The operator takes care of it, so the autopilot stops asking. */
     fun takeOver() {
         val at = ready() ?: return
-        if (of(at) !is Pulse.Looping || !autopilot()) return
+        if (of(at) !is Pulse.Looping || !canTakeOver) return
         lane.run { lane.take(server.autopilot(id, false)) { words(R.string.session_autopilot_toggle_failed) } }
     }
 

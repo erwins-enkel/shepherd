@@ -240,7 +240,9 @@ private fun Connected(
                     }
                     BackHandler(onBack = back)
                     screens.SaveableStateProvider(at) {
-                        EpicScreen(epicServer, at.key, back, { sessions = listOf(SessionKey(at.server, it)) }) { newTaskOn = at.server }
+                        val open = { id: String -> sessions = listOf(SessionKey(at.server, id)) }
+                        if (at.host == null) EpicScreen(epicServer, at.key, back, open) { newTaskOn = at.server }
+                        else RemoteEpicScreen(epicServer, at.host, at.key, back, open)
                     }
                 }
             recapServer != null -> {

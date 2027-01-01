@@ -160,7 +160,7 @@ private fun PulseActions(actions: SessionActions, at: PrSituation, pulse: Pulse)
                 }
             }
             is Pulse.Looping -> {
-                if (actions.autopilot?.on == true)
+                if (work.canTakeOver)
                     TextButton(work::takeOver, enabled = free) { Text(stringResource(R.string.pulseactions_take_over)) }
                 if (at.session.status == SessionStatus.running)
                     TextButton(work::stop, enabled = free) { Text(stringResource(R.string.pulseactions_stop)) }

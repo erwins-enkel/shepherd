@@ -54,6 +54,8 @@ phone need it.
 - **Recaps:** open a session's recap with its visual blocks and changed files. Diagrams show as text.
 - **Continue with:** go on with another CLI or model, or move a session to a connected machine.
 - **New tasks:** start them with options and attachments, here or on a connected machine.
+- **Connected machines:** handle their sessions like the server's own: merge, end, decide on plans,
+  answer review comments. Their epics show too; you control those on the machine itself.
 - **Settings:** repository settings, usage, and updates of the server and its tools.
 
 ## Notifications
@@ -78,4 +80,3 @@ on a session is also available as a TalkBack action.
 
 - The terminal. The app has no terminal view; where you need one, it opens the session in the browser.
 - The server's own settings, apart from the repository settings.
-- Merging or ending the sessions of connected machines.

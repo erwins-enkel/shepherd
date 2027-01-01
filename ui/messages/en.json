@@ -10856,7 +10856,6 @@
   "android_server_removing": "Removing…",
   "android_server_signin_again": "Sign in again",
   "android_server_remove_body": "The sign-in is revoked and deleted from this phone, together with unsent drafts. Notifications from this server stop.",
-  "android_remote_plan_decision": "Decide on the plan",
   "android_remote_actions_body": "This app can't do this for sessions on other machines yet. Open Shepherd on {machine} for it.",
   "android_remote_sending_off": "You can send again as soon as {machine} is connected.",
   "android_server_never_revoked": "{server} was removed from this phone. Its saved sign-in couldn't be read, so the token wasn't revoked. It may still be valid until you revoke it under Settings → Access in the web app.",
@@ -10920,5 +10919,8 @@
   "android_pr_created": "PR created.",
   "android_pr_closed": "Pull request closed.",
   "android_continue_machines_failed": "Couldn't check which machines are connected. You can still continue here.",
-  "android_newtask_replace_draft_body": "{server} holds another draft. If you go on, that one is discarded and this one takes its place."
+  "android_newtask_replace_draft_body": "{server} holds another draft. If you go on, that one is discarded and this one takes its place.",
+  "android_steer_prompt_unknown": "It isn't known yet whether the agent is waiting for an answer.",
+  "android_remote_epic_run": "This run is controlled on {machine}. Here you can only follow it.",
+  "android_remote_epic_gone": "This epic no longer runs on {machine}."
 }

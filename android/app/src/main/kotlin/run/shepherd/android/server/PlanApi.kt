@@ -42,6 +42,8 @@ internal constructor(
     private val api: DefaultApi,
     /** Built on [sendingOnce]. */
     private val once: DefaultApi,
+    /** The connected machine the sessions run on, whose clients the two are; null is the server itself. */
+    private val host: String? = null,
     private val onSignInExpired: () -> Unit,
 ) : PlanServer {
     override suspend fun plan(id: String): PlanSnapshot? = reading {
@@ -57,7 +59,7 @@ internal constructor(
         }
     }
 
-    override suspend fun gates(): Map<String, PlanGate> = reading { read { api.listPlanGates() } }
+    override suspend fun gates(): Map<String, PlanGate> = reading { read { api.listPlanGates(host) } }
 
     override suspend fun go(id: String, hash: String, skipEffortSwitch: Boolean) =
         writing({ once.releasePlanGate(id, ReleasePlanGateRequest(skipEffortSwitch, hash)) }) { it.ok }.map {}
@@ -84,5 +86,5 @@ internal constructor(
         }
 
     private suspend fun <T> writing(request: suspend () -> Response<T>, valid: (T) -> Boolean): Written<T> =
-        written(onSignInExpired, request, valid = valid)
+        written(onSignInExpired, request, passedOn { null }, valid)
 }

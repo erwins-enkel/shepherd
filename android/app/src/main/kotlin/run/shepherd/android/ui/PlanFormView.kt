@@ -22,7 +22,9 @@ fun PlanFormView(answers: PlanAnswers, block: VisualBlockQuestionForm, now: Plan
                 QuestionView(form, shown, enabled = answers.editable(block, now))
             else Title(question.prompt)
         }
-        statusText(status)?.let { (text, color) -> StatusLine(stringResource(text), color) }
+        statusText(status)?.let { (text, color) ->
+            StatusLine(answers.why(block)?.takeIf { status == Status.Failed }?.let { text(it) } ?: stringResource(text), color)
+        }
         when {
             status == Status.Unconfirmed ->
                 WideButton(stringResource(R.string.android_plan_check_again), now.writable) { answers.checkAgain(block) }

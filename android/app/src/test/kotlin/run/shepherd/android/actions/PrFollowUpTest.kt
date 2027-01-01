@@ -56,6 +56,8 @@ class PrFollowUpTest {
                 red.copy(alive = false),
                 red.copy(reviewing = true),
                 red.copy(prompting = true),
+                red.copy(promptKnown = false),
+                red.copy(reviewKnown = false),
                 red.copy(writable = false),
                 red.copy(git = openPr()),
             )) {

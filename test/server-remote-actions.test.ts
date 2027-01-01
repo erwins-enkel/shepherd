@@ -17,6 +17,7 @@ import { config } from "../src/config";
 import { BrowserTokenSigner } from "../src/browser-token";
 import { ASSISTANT_INGRESS_HEADER } from "../src/assistant-ingress";
 import { AccessTokenService } from "../src/access-tokens";
+import { CiRestartHolds } from "../src/ci-restart-hold";
 import { SESSION_COOKIE, signCookie } from "../src/operator-auth";
 import { instanceIdentity, setInstanceName } from "../src/remote-instances/identity";
 import { RemoteInstanceService } from "../src/remote-instances/service";
@@ -1024,10 +1025,82 @@ describe("the chat composer of a mirrored session", () => {
   });
 });
 
+describe("the notices about CI (#4839)", () => {
+  test("the steer log is the machine's", async () => {
+    const { a, b, remote } = await pair();
+    b.deps.store.addSignal({
+      repoPath: remote.repoPath,
+      sessionId: remote.id,
+      kind: "reply",
+      payload: "You're in autopilot and CI is failing on your open pull request.",
+    });
+    const res = await call(a, "GET", `/api/sessions/${remote.id}/steer-log`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject([{ kind: "ci_fix" }]);
+    untouched(a);
+  });
+
+  test("an overdue job is restarted on the machine only", async () => {
+    const { a, b, remote } = await pair();
+    const restarted: number[] = [];
+    const wire = (node: Node) => {
+      const pr = {
+        state: "open",
+        checks: "pending",
+        deployConfigured: false,
+        jobs: [
+          {
+            name: "ui",
+            state: "pending",
+            url: "https://github.com/o/r/actions/runs/42/job/7",
+            startedAt: 1,
+          },
+        ],
+      } as unknown as GitState;
+      node.deps.prCache!.get = () => pr;
+      const forge = { cancelWorkflowRun() {}, rerunWorkflowRun() {}, getRunDetail() {} };
+      node.deps.resolveForge = (() => forge) as unknown as AppDeps["resolveForge"];
+      node.deps.ciRestart = {
+        holds: new CiRestartHolds(),
+        refreshPr: () => {},
+        run: async ({ runId }) => void restarted.push(runId),
+      };
+    };
+    wire(a);
+    wire(b);
+    const restart = (job: string) =>
+      call(a, "POST", `/api/sessions/${remote.id}/ci/restart`, { json: { job } });
+    expect((await restart("ui")).status).toBe(202);
+    expect(restarted).toEqual([42]);
+    expect(b.deps.ciRestart!.holds.held(remote.id)).toBe(true);
+    expect(a.deps.ciRestart!.holds.held(remote.id)).toBe(false);
+    const refused = await restart("other");
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: "job not running" });
+    untouched(a);
+  });
+});
+
+test("continuing with another CLI answers with the machine's session", async () => {
+  const { a, b, remote } = await pair();
+  const host = a.deps.remoteSessions.route(remote.id)!.host;
+  const replace = spyOn(b.deps.service, "replaceAgent").mockImplementation(async (id: string) =>
+    b.deps.store.get(id)!,
+  );
+  const res = await call(a, "POST", `/api/sessions/${remote.id}/replace`, {
+    json: { agentProvider: "claude", model: "sonnet" },
+  });
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({
+    session: { id: remote.id, host, connection: { state: "connected" } },
+  });
+  expect(replace).toHaveBeenCalledTimes(1);
+});
+
 describe("what is not forwarded", () => {
   test.each([
     ["POST", "hooks"],
-    ["GET", "steer-log"],
+    ["POST", "signoff-protected-paths"],
   ])(
     "%s %s on a mirrored session is refused with an explanation and runs nowhere",
     async (method, leaf) => {

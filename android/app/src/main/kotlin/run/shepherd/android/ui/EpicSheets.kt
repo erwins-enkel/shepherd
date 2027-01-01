@@ -33,7 +33,10 @@ import run.shepherd.android.server.ServerConnection
 import run.shepherd.android.task.RunConfig
 import run.shepherd.android.task.TaskDraft
 
-/** One step of an epic (`IOSEpicChildSheet.swift`). [onStart] prepares its task in the New Task form. */
+/**
+ * One step of an epic (`IOSEpicChildSheet.swift`). [onStart] prepares its task in the New Task form; null for an epic
+ * that can't be worked on from here.
+ */
 @Composable
 fun ChildSheet(
     digest: EpicDigest,
@@ -42,7 +45,7 @@ fun ChildSheet(
     live: Boolean,
     onDismiss: () -> Unit,
     onOpenSession: (String) -> Unit,
-    onStart: (TaskDraft) -> Unit,
+    onStart: ((TaskDraft) -> Unit)?,
 ) {
     val link = rememberLinkOpener()
     HeldSheet(false, onDismiss) {
@@ -79,7 +82,7 @@ fun ChildSheet(
                         Palette.Muted,
                     )
                 child.sessionId != null -> Line(stringResource(R.string.native_ios_epic_session_unavailable), Palette.Muted)
-                EpicRules.canStart(child) -> {
+                onStart != null && EpicRules.canStart(child) -> {
                     // A CLI this app doesn't know can't be preselected.
                     val cli = epic.run.agentProvider?.takeIf { it != AgentProvider.unknown_default_open_api }
                     val draft = issueTask(epic.repoPath, EpicRules.issue(child), cli)

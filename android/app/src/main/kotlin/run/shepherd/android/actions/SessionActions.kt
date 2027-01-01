@@ -93,7 +93,7 @@ class SessionActions(
     val merge = PrMerge(id, server, lane, pullRequest) { depart(Departure.Ended) }
     val followUp = PrFollowUp(id, server, steer, lane, pullRequest)
     val panel = PullRequestPanel(id, server, lane, pullRequest, readGit)
-    val pulse = SessionPulse(id, server, lane, pullRequest, { autopilot?.on == true }, now)
+    val pulse = SessionPulse(id, server, lane, pullRequest, { autopilot?.let { it.on ?: it.untold } == true }, now)
 
     val busy: Boolean
         get() = lane.busy
@@ -313,19 +313,19 @@ class SessionActions(
     val stewardDefers: Boolean
         get() = current()?.session?.let { it.host == null } == true && repo?.claudeShipStewardDefer == true
 
-    /** Reads the repository's defaults and rules. */
+    /** Reads the repository's defaults and rules. Those of another machine aren't to be had. */
     fun loadRepo() {
-        val path = current()?.session?.repoPath ?: return
+        val path = current()?.session?.takeIf { it.host == null }?.repoPath ?: return
         scope.launch { repo = orNull { server.repoConfig(path) } ?: repo }
     }
 
     /** The switch follows the server's word, not the tap. */
     fun setAutopilot(on: Boolean) {
-        if (autopilot?.on != null) automate({ server.autopilot(id, on) }, R.string.session_autopilot_toggle_failed)
+        if (autopilot?.settable == true) automate({ server.autopilot(id, on) }, R.string.session_autopilot_toggle_failed)
     }
 
     fun setAutoMerge(on: Boolean) {
-        if (autoMerge?.on != null) automate({ server.autoMerge(id, on) }, R.string.android_automerge_failed)
+        if (autoMerge?.settable == true) automate({ server.autoMerge(id, on) }, R.string.android_automerge_failed)
     }
 
     private fun automate(request: suspend () -> Written<Unit>, failed: Int) = lane.run {
@@ -345,9 +345,10 @@ class SessionActions(
     }
 }
 
-/** The actions on one server's sessions. */
+/** The actions on one server's sessions and on those of its machines. */
 class ServerActions(
-    private val server: ActionServer,
+    /** For the sessions of a connected machine; null is the server itself. */
+    private val server: (host: String?) -> ActionServer,
     private val machines: MachineServer,
     private val feed: SessionFeed,
     serverName: () -> String,
@@ -355,33 +356,33 @@ class ServerActions(
     private val scope: CoroutineScope,
     private val now: () -> Long,
     private val newId: () -> String,
-    private val steer: suspend (id: String, text: String) -> SendProblem?,
-    /** From the machine that runs the session. */
-    private val readGit: suspend (id: String) -> GitState?,
+    private val steer: suspend (id: String, host: String?, text: String) -> SendProblem?,
+    private val readGit: suspend (id: String, host: String?) -> GitState?,
     private val held: (Feedback) -> Unit,
 ) {
-    private val sessions = mutableMapOf<String, SessionActions>()
+    /** By id and machine: the same id on another machine is another session. */
+    private val sessions = mutableMapOf<Pair<String, String?>, SessionActions>()
 
-    val merged = ClearMerged(server, serverName, { feed.state.value.live }, feed::refresh, scope)
+    val merged = ClearMerged(server(null), serverName, { feed.state.value.live }, feed::refresh, scope)
 
-    fun of(id: String): SessionActions =
-        sessions.getOrPut(id) {
+    fun of(id: String, host: String?): SessionActions =
+        sessions.getOrPut(id to host) {
             SessionActions(
                 id,
-                server,
+                server(host),
                 machines,
-                { ActionSituation.of(feed.state.value, id, now()) },
+                { ActionSituation.of(feed.state.value, id, now())?.takeIf { it.session.host?.instanceId == host } },
                 feed::refresh,
                 { session, done ->
                     feed.add(session)
-                    done?.let(of(session.id)::say)
+                    done?.let(of(session.id, session.host?.instanceId)::say)
                 },
                 held,
                 scope,
                 newId,
-                { PrSituation.of(feed.state.value, id, now()) },
-                { steer(id, it) },
-                { readGit(id) },
+                { PrSituation.of(feed.state.value, id, now())?.takeIf { it.session.host?.instanceId == host } },
+                { steer(id, host, it) },
+                { readGit(id, host) },
                 now,
             )
         }

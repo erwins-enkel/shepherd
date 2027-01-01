@@ -15,6 +15,7 @@ import run.shepherd.android.api.models.SessionHost
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.herd.Words
 import run.shepherd.android.herd.words
+import run.shepherd.android.server.FeedState
 
 /** An open pull request of a child whose session ended. */
 data class ArchivedReview(val issue: Long, val title: String, val number: Long, /** Null when the link can't be used. */ val url: String?)
@@ -57,9 +58,21 @@ object EpicRules {
             sessions.firstOrNull { it.id == child.sessionId }
                 ?: sessions.firstOrNull { it.repoPath == repo && it.issueNumber == child.number && it.status != SessionStatus.archived }
 
+    /**
+     * The same, wherever the child was sent. [host] is the machine that leads the epic, null for the server of [feed]
+     * itself, whose own id is [instance]. Only one that opens under its id: of two with the same, just one does.
+     */
+    fun session(child: EpicChild, repo: String, feed: FeedState, instance: String?, host: String?): Session? {
+        val there = child.elsewhere
+        val at = there?.host?.instanceId ?: host
+        val sessions = if (at == null || at == instance) feed.herd.sessions else feed.machines[at]?.herd?.sessions.orEmpty()
+        val session = if (there == null) session(child, repo, sessions) else sessions.firstOrNull { it.id == there.sessionId }
+        return session?.takeIf { feed.session(it.id)?.host?.instanceId == it.host?.instanceId }
+    }
+
     /** What that session is called, only if the epic itself names it for a child in flight. */
     fun task(child: EpicChild, session: Session): String? =
-        session.desig.takeIf { child.isInFlight && session.id == child.sessionId }
+        session.desig.takeIf { child.isInFlight && session.id == (child.sessionId ?: child.elsewhere?.sessionId) }
 
     fun parentUrl(epic: Epic): String? =
         safeUrl(epic.parentUrl) ?: epic.children.firstNotNullOfOrNull { forgeUrl(it.url, "issues", epic.parentIssueNumber) }

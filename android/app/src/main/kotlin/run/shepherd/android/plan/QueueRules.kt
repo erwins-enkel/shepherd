@@ -85,7 +85,7 @@ data class QueueRules(
                 now.planning,
                 reviewBlocked = now.reviewing || now.gate != null,
                 now.reviewing,
-                now.writable,
+                now.writable && now.queueKnown,
             )
 
         fun valid(title: String, detail: String): Boolean =

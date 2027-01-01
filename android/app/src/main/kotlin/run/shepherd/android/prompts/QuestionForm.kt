@@ -1,6 +1,7 @@
 package run.shepherd.android.prompts
 
 import androidx.compose.runtime.mutableStateMapOf
+import run.shepherd.android.R
 import run.shepherd.android.api.models.AskOption
 import run.shepherd.android.api.models.AskQuestion
 import run.shepherd.android.api.models.BlockReason
@@ -14,6 +15,14 @@ fun BlockReason?.requests(): List<PendingAsk> = this?.asks ?: listOfNotNull(this
 
 /** The agent waits at a question or prompt, which the Enter of a message would answer. */
 fun BlockReason?.takesEnter(): Boolean = requests().isNotEmpty() || PromptCard.of(this)?.takesKeys == true
+
+/** Why nothing may be typed for the operator; null when it may. [known]: it was read whether the agent waits. */
+fun steerLock(prompting: Boolean, known: Boolean): Int? =
+    when {
+        prompting -> R.string.android_plan_steer_waiting
+        !known -> R.string.android_steer_prompt_unknown
+        else -> null
+    }
 
 /**
  * The operator's answers to one request (`AskForm` and `QuestionFormModel.swift`): Claude's

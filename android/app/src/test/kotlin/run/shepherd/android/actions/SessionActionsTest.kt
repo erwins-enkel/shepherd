@@ -27,6 +27,7 @@ import run.shepherd.android.herd.Words
 import run.shepherd.android.herd.git
 import run.shepherd.android.herd.session
 import run.shepherd.android.herd.words
+import run.shepherd.android.machines.mac
 import run.shepherd.android.server.Written
 import run.shepherd.android.task.repoConfig
 
@@ -306,5 +307,29 @@ class SessionActionsTest {
         assertEquals(Departure.Ended, ended.actions.departure)
         ended.actions.leave()
         assertNull(ended.actions.departure)
+    }
+
+    private val far = idle.copy(host = mac)
+
+    @Test
+    fun `a switch whose default nobody knows can be set both ways`() = runTest {
+        val bench = Bench(this, situation(far))
+        bench.server.config = repoConfig(autopilot = true)
+        bench.actions.loadRepo()
+        advanceUntilIdle()
+        assertNull(bench.actions.autopilot?.on, "the default here isn't the machine's")
+        bench.actions.setAutopilot(false)
+        advanceUntilIdle()
+        bench.actions.setAutoMerge(true)
+        advanceUntilIdle()
+        assertEquals(listOf("autopilot false", "automerge true"), bench.server.calls)
+    }
+
+    @Test
+    fun `a machine that got nothing is what the refusal says`() = runTest {
+        val bench = Bench(this, situation(far.copy(status = SessionStatus.running)))
+        val why = words(R.string.remote_action_unreachable, "MacBook")
+        bench.server.plain = Written.Refused("machine_unreachable", "x", notPassedOn = why)
+        assertEquals(failed(why), does(bench, SessionAction.Stop))
     }
 }

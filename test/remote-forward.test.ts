@@ -155,6 +155,8 @@ describe("allowlist", () => {
     ["POST", "answer-prompt"],
     ["POST", "question-answers"],
     ["GET", "question-answers/demo-key-1"],
+    ["GET", "steer-log"],
+    ["POST", "ci/restart"],
   ])("%s %s is forwarded", (method, leaf) => {
     expect(forwardedLeaf(method, parts(leaf))).toBe(leaf);
   });
@@ -165,7 +167,9 @@ describe("allowlist", () => {
     ["POST", "preview"],
     ["POST", "preview/relay"],
     ["POST", "hooks"],
-    ["GET", "steer-log"],
+    ["POST", "steer-log"],
+    ["GET", "ci/restart"],
+    ["POST", "signoff-protected-paths"],
     ["POST", "reply/extra"], // exact leaves only
     ["GET", "reply"], // and the listed method only
     ["DELETE", "amendments"],
@@ -567,7 +571,7 @@ describe("owner annotations on session answers", () => {
     "rename",
     "relaunch",
   ])("%s preserves the response shape and replaces claimed ownership", async (leaf) => {
-    const nested = leaf === "rename" || leaf === "relaunch";
+    const nested = ["rename", "relaunch", "replace", "variant"].includes(leaf);
     const session = { id: ID, name: "result", host: { instanceId: "forged" } };
     const body = nested ? { session, archived: true } : session;
     const method = leaf === "" ? "GET" : ["autopilot", "automerge"].includes(leaf) ? "PUT" : "POST";
@@ -604,5 +608,19 @@ describe("owner annotations on session answers", () => {
       machine(Response.json({ ok: true })),
     );
     expect(await archive.json()).toEqual({ ok: true });
+  });
+  test("a machine removed while it answered is not reported as one nothing was sent to", async () => {
+    const { req, url, parts } = request("POST", `/api/sessions/${ID}/relaunch`);
+    const m = machine(Response.json({ session: { id: ID }, archived: true }));
+    const res = await forwardSessionRequest(req, url, parts, live, {
+      fetch: m.fetch,
+      annotateSession: () => undefined,
+    });
+    expect(m.sent).toHaveLength(1);
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({
+      code: "machine_unreachable",
+      reason: "bad_response",
+    });
   });
 });

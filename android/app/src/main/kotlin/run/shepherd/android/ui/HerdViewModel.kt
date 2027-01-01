@@ -38,9 +38,12 @@ import run.shepherd.android.epics.EpicChain
 import run.shepherd.android.epics.EpicGroup
 import run.shepherd.android.epics.EpicGroups
 import run.shepherd.android.epics.EpicKey
+import run.shepherd.android.epics.EpicPlaces
 import run.shepherd.android.epics.EpicText
 import run.shepherd.android.epics.IntegratedNote
+import run.shepherd.android.epics.Joined
 import run.shepherd.android.epics.PendingSettle
+import run.shepherd.android.epics.repoName
 import run.shepherd.android.herd.HerdGroup
 import run.shepherd.android.herd.HerdLens
 import run.shepherd.android.herd.HerdPartition
@@ -100,8 +103,8 @@ class SavedHerdLayouts(private val preferences: SharedPreferences) : HerdLayoutS
         }
 }
 
-/** An epic belongs to a repository of one server. */
-data class ServerEpic(val server: UUID, val key: EpicKey) : Serializable
+/** An epic belongs to a repository of one server, or of the machine [host] connected to it. */
+data class ServerEpic(val server: UUID, val key: EpicKey, val host: String? = null) : Serializable
 
 /** What the operator chose to see. Everything but [layout] starts over with the app. */
 data class HerdControls(
@@ -187,7 +190,10 @@ sealed interface HerdSection {
         override val rows: List<HerdRow>,
         override val collapsed: Boolean,
         val unfolded: Boolean,
-    ) : HerdSection
+    ) : HerdSection {
+        val epic: ServerEpic
+            get() = ServerEpic(server, group.key, group.remote?.host?.instanceId)
+    }
 
     data class Repo(
         val name: String,
@@ -273,11 +279,11 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
     val epicSections = mutableListOf<HerdSection.Epic>()
     val shown = mutableListOf<Listed>()
     val members = mutableSetOf<SessionKey>()
-    val inView =
+    val inLens =
         own.mapValues { (source, listed) ->
             val byId = listed.associateBy { it.session.id }
             HerdPartition.shown(
-                    listed.filtered().map { it.session },
+                    listed.map { it.session },
                     controls.lens,
                     source.feed.herd::shown,
                     { byId.getValue(it.id).stage },
@@ -286,8 +292,12 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
                 .map { byId.getValue(it.id) }
         }
     // What a machine passes on doesn't say whose turn it is.
-    val mirroredInView = if (controls.lens == HerdLens.All) mirrored.filtered() else emptyList()
+    val mirroredInLens = if (controls.lens == HerdLens.All) mirrored else emptyList()
+    val inView = inLens.mapValues { (_, listed) -> listed.filtered() }
+    val mirroredInView = mirroredInLens.filtered()
     val picking = controls.status != null || controls.origin != null
+    // Then also what has no session.
+    val everything = controls.lens == HerdLens.All && !picking
     fun List<Listed>.picked() =
         filter { (controls.status == null || it.status == controls.status) && (controls.origin == null || SessionOrigin.of(it.session) == controls.origin) }
     val shownBySource = inView.mapValues { (_, listed) -> listed.picked() }
@@ -296,7 +306,7 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
     val several = sources.size > 1
     val notes = IntegratedNotes(sources)
     fun row(at: Listed): HerdRow {
-        val offered = if (at.machine != null) null else ActionSituation.of(at.source.feed, at.session.id, now)
+        val offered = ActionSituation.of(at.source.feed, at.session.id, now)
         return HerdRow(
             at.key,
             SessionCard.of(at.session, at.herd, showCli, now, at.machine?.host?.name),
@@ -309,35 +319,57 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
             actions = offered?.let(ActionRules::quick).orEmpty(),
         )
     }
-    for ((source, listed) in shownBySource) {
-        shown += listed
+    val places = EpicPlaces(sources)
+    // The repository filter goes by the epic's: a machine's checkout of it may have another name.
+    val inList = (inLens.values.flatten() + mirroredInLens).picked().mapTo(mutableSetOf()) { it.key }
+    // Also those that aren't shown: with them the epic isn't one that nobody works on.
+    val joined =
+        present
+            .mapNotNull(places::of)
+            .filter { (place, _) -> repo == null || repo.name == (places.remote[place]?.repoName ?: HerdPartition.repoName(place.key.repo)) }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, all) -> all.filter { it.at.key in inList } }
+    val away = joined.values.flatten().mapTo(mutableSetOf()) { it.at.key }
+    members += away
+    fun section(server: UUID, group: EpicGroup, rows: List<HerdRow>): HerdSection.Epic {
+        val epic = ServerEpic(server, group.key, group.remote?.host?.instanceId)
+        val clock = group.digest?.let { EpicText.clock(it.epic, now) }
+        return HerdSection.Epic(server, group, clock, rows, epic in controls.collapsedEpics, epic in controls.unfoldedEpics)
+    }
+    fun rows(group: EpicGroup, joined: List<Joined>) = joined.map { row(it.at).copy(chain = group.digest?.chain(it.child.number)) }
+    for ((source, all) in shownBySource) {
+        shown += all
+        val listed = all.filter { it.key !in away }
         val byId = listed.associateBy { it.session.id }
+        val more = joined.filterKeys { it.server == source.server && it.host == null }.mapKeys { it.key.key }
         // With the path of each of its checkouts there.
-        val paths = own.getValue(source).filtered().mapTo(mutableSetOf()) { it.session.repoPath }.takeIf { repo != null }.orEmpty()
+        val paths =
+            (own.getValue(source).filtered().map { it.session.repoPath } + more.keys.map { it.repo }).toSet().takeIf { repo != null }.orEmpty()
         val groups =
             if (repo != null && paths.isEmpty()) emptyList()
             else
-                EpicGroups.of(listed.map { it.session }, source.feed.herd, source.epics, controls.lens == HerdLens.All && !picking, paths) {
+                EpicGroups.of(listed.map { it.session }, source.feed.herd, source.epics, everything, paths, more) {
                     byId.getValue(it.id).stage
                 }
         for (group in groups) {
-            val epic = ServerEpic(source.server, group.key)
-            members += group.sessions.map { SessionKey(source.server, it.id) }
-            epicSections +=
-                HerdSection.Epic(
-                    source.server,
-                    group,
-                    group.digest?.let { EpicText.clock(it.epic, now) },
-                    group.sessions.map { session ->
-                        val child = group.digest?.child(session.id, session.issueNumber)
-                        row(byId.getValue(session.id)).copy(chain = child?.let { group.digest.chain(it.number) })
-                    },
-                    epic in controls.collapsedEpics,
-                    epic in controls.unfoldedEpics,
-                )
+            val others = more[group.key].orEmpty()
+            val own = group.sessions.dropLast(others.size)
+            members += own.map { SessionKey(source.server, it.id) }
+            val rows =
+                own.map { session ->
+                    val child = group.digest?.child(session.id, session.issueNumber)
+                    row(byId.getValue(session.id)).copy(chain = child?.let { group.digest.chain(it.number) })
+                }
+            epicSections += section(source.server, group, rows + rows(group, others))
         }
     }
     shown += shownMirrored
+    val led = places.remote.filterValues { repo == null || it.repoName == repo.name }
+    val ledGroups =
+        EpicGroups.ofMachines(led, joined, everything) { place ->
+            sources.first { it.server == place.server }.feed.machines[place.host]?.herd?.sessions.orEmpty()
+        }
+    for ((place, group) in ledGroups) epicSections += section(place.server, group, rows(group, joined[place].orEmpty()))
     val stages = shown.filter { it.key !in members }.groupBy { it.stage }
     val waiting =
         if (controls.lens != HerdLens.All || repo != null || picking) emptyMap()

@@ -77,6 +77,7 @@ class PrMerge(
         return when {
             !at.writable -> words(R.string.native_error_offline)
             !MergeRowRules.visible(git) || kind == MergeKind.Merged -> words(R.string.android_merge_changed)
+            !at.reviewKnown -> words(R.string.native_merge_load_failed)
             kind != MergeKind.Ready -> MergeRowRules.blockedText(kind)
             !at.session.readyToMerge -> words(R.string.android_merge_not_ready)
             git.mergeGate?.handoff == PrHandoff.unknown_default_open_api -> words(R.string.android_merge_unknown_gate)

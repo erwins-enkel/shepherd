@@ -34,6 +34,28 @@ data class HeldDraft(
 
     fun with(model: String): HeldDraft = copy(model = model, effort = provider?.let { fitting(it, model) } ?: effort)
 
+    /**
+     * What was changed here since [base], on top of what the task is [now]. Repository and branch belong together,
+     * and so do CLI, model and effort.
+     */
+    fun onto(now: HeldDraft, base: HeldDraft): HeldDraft {
+        val placed = if (place != base.place) this else now
+        val run = if (engine != base.engine) this else now
+        return HeldDraft(placed.repo, placed.branch, run.provider, run.model, run.effort, if (prompt != base.prompt) prompt else now.prompt)
+    }
+
+    /** Whether the same thing was changed here and elsewhere, to something else. */
+    fun collides(now: HeldDraft, base: HeldDraft): Boolean =
+        listOf<(HeldDraft) -> Any?>({ it.place }, { it.engine }, { it.prompt }).any { part ->
+            part(this) != part(base) && part(now) != part(base) && part(this) != part(now)
+        }
+
+    private val place
+        get() = repo to branch
+
+    private val engine
+        get() = Triple(provider, model, effort)
+
     private fun fitting(provider: AgentProvider, model: String) = effort.takeIf { it in RunConfig.efforts(provider, model) } ?: DEFAULT
 
     companion object {

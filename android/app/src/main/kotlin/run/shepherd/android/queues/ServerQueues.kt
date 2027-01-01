@@ -426,14 +426,16 @@ class ServerQueues(
     fun edit(entry: HeldQueueEntry) {
         if (holding.busy) return
         holding.feedback = null
-        editing = setAside?.takeIf { it.entry.id == entry.id } ?: HeldEdit(entry, server, scope)
+        val before = setAside?.takeIf { it.entry.id == entry.id }
+        if (before?.follow(entry) == true) holding.warn(words(R.string.android_held_changed))
+        editing = before ?: HeldEdit(entry, server, scope)
         setAside = null
     }
 
     /** Closes the sheet, and keeps what was typed for when the same task is opened again. */
     fun leaveEdit() {
         if (holding.busy) return
-        setAside = editing
+        setAside = editing?.takeIf { it.changed }
         editing = null
     }
 
@@ -444,8 +446,12 @@ class ServerQueues(
     fun saveEdit() {
         val edit = editing ?: return
         if (!live || holding.busy || !HeldRules.canSave(edit.draft)) return
-        // What the sheet doesn't show may have changed meanwhile.
+        // It may have been changed elsewhere meanwhile. What the operator doesn't know of isn't overwritten.
         val now = held.value.firstOrNull { it.id == edit.entry.id } ?: edit.entry
+        if (edit.follow(now)) {
+            holding.warn(words(R.string.android_held_changed))
+            return
+        }
         holding.run {
             val failed = { refusal: Written.Refused -> words(R.string.native_actions_failed, refusal.reason) }
             val saved =
@@ -551,6 +557,7 @@ class ServerQueues(
             // Under way or already back, it isn't lost.
             if (back is Written.Refused && back.code !in setOf("in_progress", "not_archived")) lost = lost + id
             list(settling.take(back) { words(DoneRules.restoreFailure(it.code)) } ?: return@handle)
+            lost = lost - id
         }
         val unreached = words(R.string.owed_handoff_failed, record.desig)
         settling.take(server.handOff(id), offline = { if (archived) unreached else words(R.string.native_actions_failed, it) }) { refusal ->

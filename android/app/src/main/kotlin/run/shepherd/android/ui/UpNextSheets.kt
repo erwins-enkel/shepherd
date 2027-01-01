@@ -98,9 +98,12 @@ private fun IssueSheet(queues: ServerQueues, start: BatchStart, steers: ServerSt
                 }
                 TextButton({ start.request(batch, queue = true) }, enabled = free) { Text(stringResource(R.string.upnext_queue)) }
             }
-            QuickStarts(queues, item, free)
+            QuickStarts(queues, item, free, start::sentAlone)
             val body = preview.body
-            IssueSteers(steers, item, free && body != null, queues::startWith)
+            IssueSteers(steers, item, free && body != null) {
+                queues.startWith(it)
+                start.sentAlone()
+            }
             // The task carries the issue's text, so it can't be prepared without it.
             val draft = body?.let { issueTask(item.repoPath, IssueRef(item.number, item.url, item.title, it)) }
             WideButton(stringResource(R.string.android_next_compose), draft != null && !queues.next.busy) {
@@ -121,7 +124,7 @@ private fun IssueSheet(queues: ServerQueues, start: BatchStart, steers: ServerSt
 
 /** Starts with everything chosen in the settings. */
 @Composable
-private fun QuickStarts(queues: ServerQueues, item: UpNextItem, free: Boolean) {
+private fun QuickStarts(queues: ServerQueues, item: UpNextItem, free: Boolean, onSent: () -> Unit) {
     val launch = queues.launch
     val all = QuickStartRules.quickStarts(queues.launching, current = launch.loaded && launch.problem == null, System.currentTimeMillis())
     if (launch.problem != null) StatusLine(stringResource(R.string.android_next_readiness_unread), Palette.Amber)
@@ -139,7 +142,10 @@ private fun QuickStarts(queues: ServerQueues, item: UpNextItem, free: Boolean) {
                         ?: stringResource(R.string.upnext_quickstart_hold_nodate)
             }
         val parts = listOfNotNull(cli, modelText(quick.choice.model ?: "default", details = false), effortText(quick.choice.effort ?: "default"), state)
-        WideButton(parts.joinToString(" · "), free && quick.enabled, Palette.Ink) { queues.start(listOf(item), quick.choice) }
+        WideButton(parts.joinToString(" · "), free && quick.enabled, Palette.Ink) {
+            queues.start(listOf(item), quick.choice)
+            onSent()
+        }
     }
 }
 

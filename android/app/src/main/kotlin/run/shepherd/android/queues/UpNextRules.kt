@@ -43,9 +43,7 @@ data class UpNextGroup(
     /** What the server has in all. It may list fewer. */
     val totalCount: Long,
     val cap: Int,
-) {
-    fun shown(expanded: Boolean): List<UpNextItem> = if (expanded) items else items.take(cap)
-}
+)
 
 /** What could start next, as the server recommends it (`UpNextState.swift`). */
 object UpNextRules {

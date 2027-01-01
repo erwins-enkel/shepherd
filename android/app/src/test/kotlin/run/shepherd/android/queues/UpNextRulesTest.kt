@@ -35,8 +35,6 @@ class UpNextRulesTest {
         val groups = UpNextRules.groups(all, UpNextSort.Recommended)
         assertEquals(listOf(priority, normal, listOf(issue(90, "/b"))), groups.map { it.items })
         assertEquals(listOf(10, 5, 5), groups.map { it.cap })
-        assertEquals(listOf(10, 5, 1), groups.map { it.shown(expanded = false).size })
-        assertEquals(listOf(12, 8, 1), groups.map { it.shown(expanded = true).size })
         assertEquals(listOf(12L, 8L, 1L), groups.map { it.totalCount })
         assertEquals(groups.size, groups.map { it.id }.toSet().size)
     }

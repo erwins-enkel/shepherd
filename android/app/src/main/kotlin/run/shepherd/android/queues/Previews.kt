@@ -73,7 +73,11 @@ class IssuePreview(private val server: QueueServer, private val scope: Coroutine
 }
 
 /** A held task being changed, with the branches its repository has. Used on the main thread. */
-class HeldEdit(val entry: HeldQueueEntry, private val server: QueueServer, private val scope: CoroutineScope) {
+class HeldEdit(entry: HeldQueueEntry, private val server: QueueServer, private val scope: CoroutineScope) {
+    /** What the changes are based on. */
+    var entry by mutableStateOf(entry)
+        private set
+
     var draft by mutableStateOf(HeldRules.draft(entry.input))
         private set
 
@@ -92,6 +96,21 @@ class HeldEdit(val entry: HeldQueueEntry, private val server: QueueServer, priva
 
     fun change(to: HeldDraft) {
         draft = to
+    }
+
+    val changed: Boolean
+        get() = draft != HeldRules.draft(entry.input)
+
+    /** Takes over what was changed elsewhere, but not over what was typed here. Returns whether the two collide. */
+    fun follow(now: HeldQueueEntry): Boolean {
+        val base = HeldRules.draft(entry.input)
+        val next = HeldRules.draft(now.input)
+        val collides = draft.collides(next, base)
+        val repo = draft.repo
+        draft = draft.onto(next, base)
+        entry = now
+        if (draft.repo != repo) readBranches()
+        return collides
     }
 
     /** In another repository the task starts from that one's default branch. The same one may be written in two ways. */

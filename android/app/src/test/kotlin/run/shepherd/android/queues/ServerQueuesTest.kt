@@ -652,6 +652,73 @@ class ServerQueuesTest {
         assertEquals("do it", queues.editing?.draft?.prompt)
     }
 
+    private fun entry(change: HeldQueueInput.() -> HeldQueueInput) = entry.copy(input = entry.input.change())
+
+    private fun ServerQueues.type(change: HeldDraft.() -> HeldDraft) = editing!!.let { it.change(it.draft.change()) }
+
+    @Test
+    fun `a sheet closed without a change shows the task as it is now`() = test { queues ->
+        queues.edit(entry)
+        queues.leaveEdit()
+        queues.edit(entry { copy(prompt = "from the web") })
+        assertEquals("from the web", queues.editing?.draft?.prompt)
+        assertNull(queues.holding.feedback)
+    }
+
+    @Test
+    fun `what was typed goes on top of what was changed elsewhere`() = test { queues ->
+        queues.edit(entry)
+        queues.type { copy(model = "opus") }
+        queues.leaveEdit()
+        val now = entry { copy(prompt = "from the web", baseBranch = "trunk") }
+        queues.edit(now)
+        assertEquals(HeldRules.draft(now.input).copy(model = "opus"), queues.editing?.draft)
+        assertNull(queues.holding.feedback)
+        queues.saveEdit()
+        runCurrent()
+        assertEquals(listOf("from the web" to "opus"), server.updated.map { it.prompt to it.model })
+    }
+
+    @Test
+    fun `a change elsewhere reaches an open sheet before it is saved`() = test { queues ->
+        server.held = listOf(entry)
+        show(queues, HerdLens.Next)
+        queues.edit(entry)
+        queues.type { copy(model = "opus") }
+        server.held = listOf(entry { copy(prompt = "from the web") })
+        announce("held:changed")
+        queues.saveEdit()
+        runCurrent()
+        assertEquals(listOf("from the web" to "opus"), server.updated.map { it.prompt to it.model })
+    }
+
+    @Test
+    fun `the same thing changed in both places is said before it is overwritten`() = test { queues ->
+        val changed = Feedback(words(R.string.android_held_changed), Feedback.Tone.Warning)
+        server.held = listOf(entry)
+        show(queues, HerdLens.Next)
+        queues.edit(entry)
+        queues.type { copy(prompt = "typed") }
+        server.held = listOf(entry { copy(prompt = "from the web") })
+        announce("held:changed")
+        queues.saveEdit()
+        runCurrent()
+        assertEquals(changed, queues.holding.feedback)
+        assertEquals("typed", queues.editing?.draft?.prompt)
+        assertEquals(emptyList(), server.updated)
+        // The operator knows now.
+        queues.saveEdit()
+        runCurrent()
+        assertEquals(listOf("typed"), server.updated.map { it.prompt })
+        // The same when the sheet was closed in between.
+        queues.edit(entry)
+        queues.type { copy(prompt = "typed") }
+        queues.leaveEdit()
+        queues.edit(entry { copy(prompt = "from the web") })
+        assertEquals(changed, queues.holding.feedback)
+        assertEquals("typed", queues.editing?.draft?.prompt)
+    }
+
     @Test
     fun `another repository starts from its own default branch`() = test { queues ->
         queues.edit(entry)
@@ -876,6 +943,9 @@ class ServerQueuesTest {
         assertEquals(words(R.string.restore_branch_gone), queues.settling.feedback?.text)
         assertEquals(setOf("s1"), queues.lost)
         assertNull(queues.handedOff)
+        server.begin = { Written.Done(session("s1")) }
+        handOff(queues, archived = true)
+        assertEquals(emptySet(), queues.lost, "no second way to the same steps")
     }
 
     @Test

@@ -430,6 +430,8 @@ read keeps what was there and says so.
   read again. A step ticked here is ticked in the web app too, because both show the server's record.
 - **Editing a held task replaces it as a whole** on the server, so the app sends back everything it has,
   also what the sheet doesn't show (`HeldRules.editRequest`).
+  Only what was changed in the sheet goes on top of the newest version; if the same thing was changed
+  elsewhere too, the app says so before it replaces it.
 - **Owed steps reach an agent only with a second tap** and with its autopilot off, because they may change
   production. An archived session is brought back first; if that fails, nothing is sent.
 

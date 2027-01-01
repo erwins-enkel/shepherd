@@ -113,7 +113,7 @@ object StartRules {
 
     private enum class Kind { Started, Held, Skipped, Failed }
 
-    /** What the server says about one issue. [repo] is null where it doesn't name one. */
+    /** What the server says about one issue. [repo] is the issue's own, null where the server doesn't name it. */
     private class Entry(val kind: Kind, val number: Long?, val repo: String?, val reason: String? = null, val desig: String? = null)
 
     fun outcome(items: List<UpNextItem>, result: UpNextStartResult): StartOutcome {
@@ -122,7 +122,8 @@ object StartRules {
                 // A task that runs in another repository names its issue apart.
                 Entry(Kind.Started, it.issueNumber ?: it.homeIssueNumber, it.homeIssueRepoPath ?: it.repoPath)
             } +
-                result.held.map { Entry(Kind.Held, it.number, it.repoPath) } +
+                // Its path is where the task will run, which may be another repository than the issue's.
+                result.held.map { Entry(Kind.Held, it.number, null) } +
                 result.errors.map {
                     Entry(if (it.code == ALREADY_WORKED) Kind.Skipped else Kind.Failed, it.number, null, it.error.ifBlank { null }, it.desig)
                 }

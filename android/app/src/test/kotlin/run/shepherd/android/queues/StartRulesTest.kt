@@ -149,6 +149,16 @@ class StartRulesTest {
         assertEquals(listOf("/a#7"), routed.settled.named(), "its home decides, not where it runs")
     }
 
+    /** /a#7 runs in /b and waits there. Its entry names /b, and the error is about /b#7. */
+    @Test
+    fun `a held twin isn't told apart by where it runs`() {
+        val routed = outcome(twins, held = listOf(held(7, "/b")), errors = listOf(UpNextStartError(7, "no forge")))
+        assertEquals(emptyList(), routed.settled + routed.failed)
+        assertEquals(twins.named(), routed.unclear.named())
+        val other = outcome(twins, created = listOf(created(7, "/b")), held = listOf(held(7, "/b")))
+        assertEquals(twins.named(), other.settled.named().sorted(), "what is left is about the other one")
+    }
+
     @Test
     fun `equal numbers of one kind need no telling apart`() {
         assertEquals(twins.named(), outcome(twins, held = listOf(held(7, "/x"), held(7, "/y"))).settled.named())

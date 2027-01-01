@@ -35,6 +35,11 @@ class BatchStart {
     var sent by mutableIntStateOf(0)
         private set
 
+    /** A start that had nothing to ask was sent without [request]. */
+    fun sentAlone() {
+        sent++
+    }
+
     /** [ask]: the operator wants to choose, even if nothing had to be asked. */
     fun request(batch: Batch, queue: Boolean = false, ask: Boolean = false) {
         dismiss()

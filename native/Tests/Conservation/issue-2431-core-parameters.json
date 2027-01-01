@@ -147,6 +147,7 @@
       "\"de\"",
       "\"en\""
     ],
+    "CoreSeamTests.PlanTabTests/retryOfAWithheldGoAsksAgainForAChangedPlan": ["false", "true"],
     "CoreSeamTests.PlanTabTests/transientOutcomeDoesNotSurviveTeardownAndReactivation": [
       ".errorAuth",
       ".errorSpawn",

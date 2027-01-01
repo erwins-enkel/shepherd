@@ -41,12 +41,12 @@ class MachineHerdsTest {
             onIdentified = { identified += it.instance },
         )
     private val feed = connection.feed
-    private val details = listOf("git", "activity", "working-blocked", "blocks", "claude-alive", "recaps")
+    private val details = listOf("git", "activity", "working-blocked", "blocks", "claude-alive", "recaps", "gh-permission-requests", "shared-repo-requests")
 
     @BeforeTest
     fun setUp() {
         server.acceptEvents()
-        for (route in details + listOf("reviews", "plan-gates", "queues", "review-feedback/pending")) server.on("GET /api/$route", 200, "{}")
+        for (route in details + listOf("reviews", "plan-gates", "queues", "review-feedback/pending", "subagents", "background-busy")) server.on("GET /api/$route", 200, "{}")
         for (route in listOf("automerge", "manual-steps/outstanding", "drain", "epics/completed", "reviews/inflight", "plan-gates/inflight"))
             server.on("GET /api/$route", 200, "[]")
         server.on("GET /api/sessions", 200, "[${sessionJson("own")},${mirrored("far")}]")
@@ -86,6 +86,15 @@ class MachineHerdsTest {
 
     private val FeedState.mac
         get() = machines["mac"]
+
+    @Test
+    fun `a machine's permission requests are read and followed`() {
+        fromMachine("gh-permission-requests", body = """{"far":{"id":"r1","permission":"workflows","reason":"CI","files":[],"createdAt":1}}""")
+        val socket = socket()
+        await("asked") { it.mac?.herd?.ghRequests?.get("far")?.id == "r1" && it.herd.ghRequests?.isEmpty() == true }
+        socket.send("session:gh-permission-request", """{"id":"far","host":{"instanceId":"mac","name":"MacBook","platform":"macos"},"request":null}""")
+        await("answered") { it.mac?.herd?.ghRequests?.isEmpty() == true }
+    }
 
     private val blocked = """{"far":{"shape":"menu","question":"Which?","options":[],"tail":[]}}"""
 

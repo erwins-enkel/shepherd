@@ -8,6 +8,7 @@ import run.shepherd.android.api.models.BuildQueue
 import run.shepherd.android.api.models.CompletedEpic
 import run.shepherd.android.api.models.DrainStatus
 import run.shepherd.android.api.models.Epic
+import run.shepherd.android.api.models.GhPermissionRequest
 import run.shepherd.android.api.models.GitState
 import run.shepherd.android.api.models.PlanGate
 import run.shepherd.android.api.models.PostMergeSteps
@@ -16,6 +17,9 @@ import run.shepherd.android.api.models.ReviewFeedbackPending
 import run.shepherd.android.api.models.ReviewVerdict
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionActivitySignal
+import run.shepherd.android.api.models.SessionStatus
+import run.shepherd.android.api.models.SharedRepoRequest
+import run.shepherd.android.api.models.SubagentEntry
 import run.shepherd.android.epics.EpicKey
 
 /** Who reviews a plan right now. All of it is null when the server doesn't know. */
@@ -47,6 +51,14 @@ data class HerdData(
     val agentAlive: Map<String, Boolean>? = null,
     /** The manual steps that are still owed after a merge. */
     val owedSteps: Map<String, PostMergeSteps>? = null,
+    /** What GitHub permission a session asks for. Null until they were read once, like the three below. */
+    val ghRequests: Map<String, GhPermissionRequest>? = null,
+    /** Which other repository a session asks for. */
+    val repoRequests: Map<String, SharedRepoRequest>? = null,
+    /** The subagents of each session, finished ones included. */
+    val subagents: Map<String, List<SubagentEntry>>? = null,
+    /** Whether a resting session still runs a command in the background. */
+    val backgroundBusy: Map<String, Boolean>? = null,
     /** What starts tasks on its own, by the path of the repository. Null until it was read once. */
     val drain: Map<String, DrainStatus>? = null,
     /** The epics to land and the finished ones to acknowledge, the newest first. Null until they were read once. */
@@ -65,12 +77,17 @@ data class HerdData(
     /** A critic or a plan review is in flight. */
     fun inReview(id: String): Boolean = id in criticRunning || id in planReviewRunning
 
+    /** The status as it is shown. What decides something reads the raw one. */
+    fun shown(session: Session): SessionStatus =
+        HerdPartition.displayStatus(session, workingBlocked, backgroundBusy.orEmpty())
+
     fun stage(session: Session, now: Long): HerdStage =
         HerdClassifier.stageOf(
             session,
             git[session.id],
             HerdContext(
                 workingBlocked = workingBlocked,
+                backgroundBusy = backgroundBusy.orEmpty(),
                 reviewing = inReview(session.id),
                 verdict = verdicts[session.id],
                 planRework = PlanGateChip.rework(session, planGates[session.id], now),

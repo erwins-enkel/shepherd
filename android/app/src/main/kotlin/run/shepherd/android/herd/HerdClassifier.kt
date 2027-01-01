@@ -14,6 +14,7 @@ import run.shepherd.android.api.models.SessionStatus
 /** What besides the session and its pull request decides the stage. */
 data class HerdContext(
     val workingBlocked: Map<String, Boolean> = emptyMap(),
+    val backgroundBusy: Map<String, Boolean> = emptyMap(),
     /** A critic or a plan review is in flight. */
     val reviewing: Boolean = false,
     val verdict: ReviewVerdict? = null,
@@ -57,7 +58,7 @@ object HerdClassifier {
     fun isIdleOpenCleared(session: Session, git: GitState?, ctx: HerdContext): Boolean =
         isGreenIdle(session, git) &&
             !ctx.reviewing &&
-            !isReworkRunning(session, ctx.verdict, ctx.now, ctx.planRework, ctx.workingBlocked)
+            !isReworkRunning(session, ctx.verdict, ctx.now, ctx.planRework, ctx.workingBlocked, ctx.backgroundBusy)
 
     /** The first match wins, so the order is the rule. */
     private fun terminalStage(session: Session, git: GitState?, ctx: HerdContext): HerdStage? {
@@ -70,7 +71,7 @@ object HerdClassifier {
         // Needs no pull request, and outranks a review in flight and CI.
         if (session.readyToMerge) return HerdStage.Ready
         if (ctx.reviewing) return HerdStage.ReviewerRunning
-        if (isReworkRunning(session, ctx.verdict, ctx.now, ctx.planRework, ctx.workingBlocked))
+        if (isReworkRunning(session, ctx.verdict, ctx.now, ctx.planRework, ctx.workingBlocked, ctx.backgroundBusy))
             return HerdStage.ReworkRunning
         if (git?.state == PrState.`open`) {
             if (git.checks == ChecksState.pending) return HerdStage.CiRunning
@@ -91,15 +92,16 @@ object HerdClassifier {
         terminalStage(session, git, ctx)
             ?: if (git != null && isGreenIdle(session, git)) handoffStage(git) else HerdStage.Active
 
-    /** Reads the status shown: a session that works while blocked is working. */
+    /** Reads the status shown: a session that works while blocked or in the background is working. */
     fun isReworkRunning(
         session: Session,
         verdict: ReviewVerdict?,
         now: Long,
         planRework: Boolean = false,
         workingBlocked: Map<String, Boolean> = emptyMap(),
+        backgroundBusy: Map<String, Boolean> = emptyMap(),
     ): Boolean {
-        if (HerdPartition.displayStatus(session, workingBlocked) != SessionStatus.running) return false
+        if (HerdPartition.displayStatus(session, workingBlocked, backgroundBusy) != SessionStatus.running) return false
         if (planRework) return true
         return verdict != null &&
             verdict.decision == ReviewDecision.changes_requested &&

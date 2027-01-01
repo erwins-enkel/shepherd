@@ -18,7 +18,7 @@ enum class SessionAction { Stop, Resume, Rename, Amend, Ready, Recap, Relaunch, 
 data class ActionSituation(
     val session: Session,
     val git: GitState?,
-    /** The status shown: running for a blocked session that still works. */
+    /** Running also for a blocked session that still works. A command in the background is nothing to stop. */
     val shown: SessionStatus,
     /** The list is current, so what is decided from it holds. */
     val live: Boolean,

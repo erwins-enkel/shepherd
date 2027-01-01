@@ -37,13 +37,13 @@
       "id": "latency",
       "feature": "Latency display",
       "ios": ["Connection/IOSLatencyIndicator.swift", "Connection/IOSLatencyMonitor.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "server-update",
       "feature": "Update the server when it and the app disagree on versions",
       "ios": ["Connection/IOSServerUpdateSheet.swift"],
-      "status": "missing"
+      "status": "done"
     }
   ]
 }

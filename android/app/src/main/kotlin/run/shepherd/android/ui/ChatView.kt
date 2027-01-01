@@ -63,6 +63,7 @@ import run.shepherd.android.chat.ChatTimeline.Kind
 import run.shepherd.android.chat.SessionChat
 import run.shepherd.android.chat.SteerSend
 import run.shepherd.android.chat.TaskReferences
+import run.shepherd.android.grants.GrantSituation
 import run.shepherd.android.prompts.PromptCard
 import run.shepherd.android.prompts.requests
 import run.shepherd.android.server.SendProblem
@@ -90,6 +91,7 @@ fun ChatView(connection: ServerConnection, session: Session, onOpen: (String) ->
     val asks = block.requests()
     val card = remember(block) { PromptCard.of(block) }
     val prompts = remember(connection, session.id, host) { connection.prompts.of(session.id, host) }
+    val grants = remember(connection, session.id, host) { connection.grants.of(session.id, host) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The conversation keeps a part of the screen, however long a plan is.
         val promptHeight = maxHeight * 0.6f
@@ -101,6 +103,7 @@ fun ChatView(connection: ServerConnection, session: Session, onOpen: (String) ->
             Box(Modifier.weight(1f).fillMaxWidth()) { Conversation(state, log, onOpen, openInBrowser) }
             HorizontalDivider()
             Column(Modifier.heightIn(max = promptHeight)) {
+                GrantSituation.of(feed, session.id)?.let { GrantCards(grants, it) }
                 AskView(prompts, asks, openInBrowser, reachable)
                 PromptCardView(prompts.prompts, card, openInBrowser, reachable)
             }

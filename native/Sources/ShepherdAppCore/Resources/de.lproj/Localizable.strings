@@ -1985,8 +1985,8 @@
 "native_pairing_connect" = "Mit QR-Code verbinden";
 "native_pairing_expired" = "Dieser QR-Code ist abgelaufen oder wurde bereits verwendet. Scanne den aktuellen Code in der Web-Oberfläche.";
 "native_pairing_invalid" = "Kein Shepherd-QR-Code.";
-"native_pairing_mac_button" = "iPhone verbinden…";
-"native_pairing_mac_hint" = "Zeigt in der Web-Oberfläche einen QR-Code, den du mit der Shepherd-App auf dem iPhone scannst.";
+"native_pairing_mac_button" = "Telefon verbinden…";
+"native_pairing_mac_hint" = "Zeigt in der Web-Oberfläche einen QR-Code, den du mit der Shepherd-App auf deinem iPhone oder Android-Telefon scannst.";
 "native_pairing_open_settings" = "Einstellungen öffnen";
 "native_pairing_rate_limited" = "Zu viele Versuche. Warte eine Minute und scanne erneut.";
 "native_pairing_retry" = "Erneut scannen";
@@ -2482,7 +2482,7 @@
 "owed_repo_filter_empty" = "Keine offenen Schritte nach dem Merge für %1$@.";
 "owed_title" = "Offene Schritte nach dem Merge";
 "owed_tracking_issue" = "Tracking-Issue ↗";
-"pairing_title" = "iPhone verbinden";
+"pairing_title" = "Telefon verbinden";
 "placement_basis_load" = "Bevorzugter Rechner %1$@ ist stark ausgelastet";
 "placement_basis_manual" = "Manuell gewählt";
 "placement_basis_only" = "Einziger Rechner, der sie ausführen kann";

@@ -1985,8 +1985,8 @@
 "native_pairing_connect" = "Connect with QR code";
 "native_pairing_expired" = "This QR code has expired or was already used. Scan the current code in the web app.";
 "native_pairing_invalid" = "This is not a Shepherd QR code.";
-"native_pairing_mac_button" = "Connect iPhone…";
-"native_pairing_mac_hint" = "Shows a QR code in the web app that you scan with the Shepherd app on your iPhone.";
+"native_pairing_mac_button" = "Connect phone…";
+"native_pairing_mac_hint" = "Shows a QR code in the web app that you scan with the Shepherd app on your iPhone or Android phone.";
 "native_pairing_open_settings" = "Open Settings";
 "native_pairing_rate_limited" = "Too many attempts. Wait a minute and scan again.";
 "native_pairing_retry" = "Scan again";
@@ -2482,7 +2482,7 @@
 "owed_repo_filter_empty" = "No post-merge steps owed for %1$@.";
 "owed_title" = "Post-merge steps owed";
 "owed_tracking_issue" = "Tracking issue ↗";
-"pairing_title" = "Connect iPhone";
+"pairing_title" = "Connect phone";
 "placement_basis_load" = "Preferred machine %1$@ is under high load";
 "placement_basis_manual" = "Chosen manually";
 "placement_basis_only" = "Only machine that can run it";

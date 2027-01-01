@@ -1,0 +1,76 @@
+---
+title: Shepherd for Android
+description: Install the native Android app, pair it with your server, and see what it does on a phone, tablet or foldable and what still needs the browser.
+---
+
+Shepherd has a native app for Android 10 and newer. It is modelled on the iPhone app and built
+around the chat: you read what an agent says, answer it, and take its work to the merge.
+
+## Get the app
+
+The app is in a **closed test on Google Play**. Only invited testers can install it there; there is
+no public download yet.
+
+Anyone can build it from source. You need JDK 21 and the Android SDK:
+
+```bash
+cd android
+./gradlew :app:assembleDebug
+adb install app/build/outputs/apk/debug/app-debug.apk
+```
+
+[`android/README.md`](https://github.com/erwins-enkel/shepherd/blob/main/android/README.md) lists the
+SDK packages.
+
+Builds from Google Play say when a newer version is there, above the session list and under
+**Settings → App version**. A build of your own doesn't check.
+
+## Connect it to your server
+
+1. In the web app, open **Settings → Access → Connect phone → Show QR code**.
+2. In the app, choose **Connect with QR code** and scan it.
+
+You can also type the address and password. The phone must be able to reach the server, for example
+through Tailscale. See
+[Connect the iPhone or Android app with a QR code](/getting-started/#connect-the-iphone-or-android-app-with-a-qr-code).
+
+Add as many servers as you like. Their sessions share one list. **Rename** in the settings gives a
+server a name of your own.
+
+Use Shepherd 2.14 or newer on the server. Push notifications and answering terminal prompts from the
+phone need it.
+
+## What you can do
+
+- **Sessions:** a live list with filters and groups, and a command bar that finds sessions,
+  repositories and actions. Pull the list down to open it.
+- **Chat:** read the conversation, reply with text, files or your voice, and send saved steers.
+- **Questions and prompts:** answer an agent's questions and permission prompts with buttons.
+- **Plans and epics:** review and approve plans, edit the build queue, start and steer epics.
+- **Pull requests:** see what CI and the reviews say, then merge.
+- **New tasks:** start them with options and attachments, here or on a connected machine.
+- **Settings:** repository settings, usage, and updates of the server and its tools.
+
+## Notifications
+
+The app asks for permission after the first connection and then registers with each server by itself.
+There is nothing to set up on the server. Choose the kinds of notifications per server in the app's
+settings. Phones without Google services get none.
+
+Android stops notifications for an app you force-stop in the system settings, until you open it again.
+
+## Tablets and foldables
+
+On a tablet or an unfolded foldable, the session list stays beside the open session. Folding,
+unfolding and rotating keep the open session, its tab and the text you were writing.
+
+## Accessibility
+
+The app works with TalkBack and with Android's largest font size. What a swipe or a long press does
+on a session is also available as a TalkBack action.
+
+## What still needs the browser
+
+- The terminal. The app has no terminal view; where you need one, it opens the session in the browser.
+- The server's own settings, apart from the repository settings.
+- Merging or ending the sessions of connected machines.

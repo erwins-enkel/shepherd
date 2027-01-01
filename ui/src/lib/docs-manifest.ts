@@ -27,7 +27,7 @@ export const DOCS_PAGES: readonly DocsPage[] = [
     title: "Getting started",
     path: "/getting-started/",
     keywords:
-      "install shepherd and sign in. install curl|bash trust note supported platforms local server in the mac app installer environment knobs finish setup from-clone / development path requirements next steps connect the iphone app with a qr code",
+      "install shepherd and sign in. install curl|bash trust note supported platforms local server in the mac app installer environment knobs finish setup from-clone / development path requirements next steps connect the iphone or android app with a qr code",
   },
   {
     title: "Hands-off epics",

@@ -2,12 +2,9 @@
 
 A native app for running Shepherd from an Android phone, modelled on the iPhone app
 (`native/Apps/ShepherdIOS`). It is chat only: it has no terminal and never opens a `/pty`
-connection. Today it signs in to several servers by QR code or password, stays signed in, and shows
-their sessions and those of the machines connected to them in one live list, grouped and marked as on the
-iPhone. A session opens with its chat, activity and info,
-and takes replies and answers. A new task starts with a prompt, options and attachments, here or on a connected
-machine. Push notifications tell when a session needs the operator. What else exists is in the
-[parity table](#parity-with-the-iphone-app).
+connection. It runs on phones, tablets and foldables. How far it is from the iPhone app is in the
+[parity table](#parity-with-the-iphone-app); what operators need to know is on
+[docs.shepherd.run/android](https://docs.shepherd.run/android/).
 
 ## Requirements
 
@@ -113,6 +110,18 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   marked as out of date.
 - **`herd/` is ported from Swift** (`native/Sources/ShepherdAppCore`), test cases included. Change a rule
   on both sides.
+
+## Large screens
+
+- **Two columns** (`Panes`) when the window is at least 600 dp wide and 480 dp high: the list, and beside it
+  the open session, epic or recap. The height keeps a phone in landscape at one column.
+- **One layout for both.** Compose saves state by position in the composition, so list and detail keep
+  theirs only because one and two columns share `Panes`. Two separate layouts would lose the tab and the
+  draft when a device folds.
+- **Shared session state:** `HerdScreen` is told which session is open beside it and leaves that one's sheets
+  to `SessionScreen`; otherwise both would show them.
+- **Above the tabs** everything scrolls within a part of the height (`Strips`), less of it with a large
+  font. Without that, the conversation has no room at the largest font.
 
 ## Command bar and app shortcuts
 
@@ -246,6 +255,16 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   uncertain, neither done nor failed.
 - **Codex speed** (`speed/`) is display only: the server takes a new speed only from an operator signed in with
   the password.
+
+## New versions of the app
+
+- **`AppUpdate`** asks Google Play whether there is a newer version when the app comes to the foreground, and
+  not again within six hours of an answer. It only asks: the button opens the app's page.
+- **A failed check says so** in the settings and is never shown as up to date. It is made up for the next time.
+- **A build from source never asks**, since Google Play doesn't know it. To see the failure, install it with
+  `adb install -i com.android.vending`.
+- **Licence:** `com.google.android.play:app-update` isn't open source. It comes under Google's
+  [Play Core SDK terms](https://developer.android.com/guide/playcore/license).
 
 ## Push notifications
 

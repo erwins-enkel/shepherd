@@ -34174,13 +34174,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "iPhone verbinden…"
+            "value": "Telefon verbinden…"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connect iPhone…"
+            "value": "Connect phone…"
           }
         }
       }
@@ -34191,13 +34191,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zeigt in der Web-Oberfläche einen QR-Code, den du mit der Shepherd-App auf dem iPhone scannst."
+            "value": "Zeigt in der Web-Oberfläche einen QR-Code, den du mit der Shepherd-App auf deinem iPhone oder Android-Telefon scannst."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shows a QR code in the web app that you scan with the Shepherd app on your iPhone."
+            "value": "Shows a QR code in the web app that you scan with the Shepherd app on your iPhone or Android phone."
           }
         }
       }
@@ -42700,13 +42700,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "iPhone verbinden"
+            "value": "Telefon verbinden"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connect iPhone"
+            "value": "Connect phone"
           }
         }
       }

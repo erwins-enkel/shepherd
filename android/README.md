@@ -399,6 +399,8 @@ read keeps what was there and says so.
 - **A pull request is read again** when it opens and right before it is merged (`PrPreview`). If its revision,
   target or recommended action changed, nothing is merged. A server that can't read single ones answers 503;
   then the list's state counts, with its age.
+- **Exceptions per repository** belong to the filter (`repoOverrides`), keyed by real path. The server replaces
+  them as a whole, so a change sends all of them, also those of repositories the app doesn't list.
 - **Held tasks, finished sessions and owed steps are never changed here first:** after each action the list is
   read again. A step ticked here is ticked in the web app too, because both show the server's record.
 

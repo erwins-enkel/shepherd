@@ -211,5 +211,9 @@ class QueueApiTest {
         server.on("PATCH /api/settings", 200, "{}")
         assertEquals(Written.Done(null), call { saveFilter(IssueFilterSettingsPatch(hiddenLabels = listOf("wip"))) })
         assertEquals("""{"issueFilter":{"hiddenLabels":["wip"]}}""", last().body?.utf8())
+        call { saveFilter(IssueFilterSettingsPatch(repoOverrides = mapOf("/a" to "hide"))) }
+        assertEquals("""{"issueFilter":{"repoOverrides":{"/a":"hide"}}}""", last().body?.utf8())
+        call { saveFilter(IssueFilterSettingsPatch(repoOverrides = emptyMap())) }
+        assertEquals("""{"issueFilter":{"repoOverrides":{}}}""", last().body?.utf8())
     }
 }

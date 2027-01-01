@@ -19,6 +19,7 @@ import run.shepherd.android.api.models.UpNextFilterStatsHiddenBy
 import run.shepherd.android.api.models.UpNextFilterStatsOptionCounts
 import run.shepherd.android.herd.session
 import run.shepherd.android.herd.words
+import run.shepherd.android.task.repo
 
 /** The rules of `IOSUpNextFilterTests.swift`, `DonePanelTests.swift` and `HeldQueueTests.swift`. */
 class QueueRulesTest {
@@ -100,6 +101,40 @@ class QueueRulesTest {
                 hiddenLabels = emptyList(),
             ),
             IssueFilterRules.patch(before, reset),
+        )
+    }
+
+    private val linked = repo("a").copy(path = "/link/a", realPath = "/real/a")
+
+    @Test
+    fun `an exception is found under either path of a repository`() {
+        fun rule(vararg stored: Pair<String, String>) = IssueFilterRules.override(filter().copy(repoOverrides = mapOf(*stored)), linked)
+        assertEquals("hide", rule("/real/a" to "hide"))
+        assertEquals("hide", rule("/link/a" to "hide"))
+        assertEquals("mine", rule("/link/a" to "hide", "/real/a" to "mine"))
+        assertEquals("someday", rule("/real/a" to "someday"), "a rule this app doesn't know isn't the default")
+        assertNull(rule("/real/b" to "hide"))
+        assertNull(IssueFilterRules.override(filter(), linked))
+    }
+
+    @Test
+    fun `an exception changes one repository and leaves the others`() {
+        val others = mapOf("/gone" to "all", "/b" to "someday")
+        val before = filter().copy(repoOverrides = others + ("/link/a" to "hide"))
+        val mine = IssueFilterRules.overridden(before, linked, RepoOverride.Mine)
+        assertEquals(others + ("/real/a" to "mine"), mine.repoOverrides)
+        assertEquals(others, IssueFilterRules.overridden(before, linked, null).repoOverrides)
+        assertEquals(others, IssueFilterRules.overridden(mine, linked, null).repoOverrides)
+        assertEquals(mine.repoOverrides, IssueFilterRules.reset(mine).repoOverrides)
+    }
+
+    @Test
+    fun `exceptions are sent when they changed, also when none is left`() {
+        val one = filter().copy(repoOverrides = mapOf("/real/a" to "hide"))
+        assertEquals(IssueFilterSettingsPatch(scope = IssueFilterSettingsPatch.Scope.mine), IssueFilterRules.patch(one, one.copy(scope = Scope.mine)))
+        assertEquals(
+            IssueFilterSettingsPatch(repoOverrides = emptyMap()),
+            IssueFilterRules.patch(one, IssueFilterRules.overridden(one, linked, null)),
         )
     }
 

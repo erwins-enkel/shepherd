@@ -1,16 +1,26 @@
 package run.shepherd.android.queues
 
+import androidx.annotation.StringRes
 import java.text.Collator
 import run.shepherd.android.R
 import run.shepherd.android.api.models.IssueFilterSettings
 import run.shepherd.android.api.models.IssueFilterSettings.Forks
 import run.shepherd.android.api.models.IssueFilterSettings.Scope
 import run.shepherd.android.api.models.IssueFilterSettingsPatch
+import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.UpNextCachedSnapshot
 import run.shepherd.android.api.models.UpNextFilterStats
 import run.shepherd.android.api.models.UpNextItem
 import run.shepherd.android.herd.Words
 import run.shepherd.android.herd.words
+
+/** What one repository shows instead of what [Scope] and [Forks] say. [stored] is the server's word for it. */
+enum class RepoOverride(val stored: String, @StringRes val label: Int) {
+    All("all", R.string.settings_repo_overrides_opt_all),
+    MineUnassigned("mine_unassigned", R.string.settings_repo_overrides_opt_mine_unassigned),
+    Mine("mine", R.string.settings_repo_overrides_opt_mine),
+    Hide("hide", R.string.settings_repo_overrides_opt_hide),
+}
 
 /**
  * The operator's own filter for what could start next (`IssueFilter.swift`, `IOSUpNextFilter.swift`). The server
@@ -42,16 +52,30 @@ object IssueFilterRules {
                 else filter.hiddenLabels + label
         )
 
-    /** What this screen can change, as it is without the operator's choice. */
+    /** The [RepoOverride.stored] of [repo], or a word this app doesn't know yet. Null: the filter applies as it is. */
+    fun override(filter: IssueFilterSettings, repo: Repo): String? =
+        filter.repoOverrides.orEmpty().let { it[repo.realPath] ?: it[repo.path] }
+
+    /** Kept under the real path, as the server does. Null takes the exception away. */
+    fun overridden(filter: IssueFilterSettings, repo: Repo, to: RepoOverride?): IssueFilterSettings {
+        val others = filter.repoOverrides.orEmpty() - repo.path - repo.realPath
+        return filter.copy(repoOverrides = if (to == null) others else others + (repo.realPath to to.stored))
+    }
+
+    /** Scope, forks and labels as they are without the operator's choice. Exceptions stay. */
     fun reset(filter: IssueFilterSettings): IssueFilterSettings =
         filter.copy(scope = Scope.mine_unassigned, forks = Forks.all, hiddenLabels = emptyList())
 
-    /** Only what differs, so that what another device changed meanwhile stays. */
+    /**
+     * Only what differs, so that what another device changed meanwhile stays. The labels and the exceptions are
+     * replaced as a whole.
+     */
     fun patch(from: IssueFilterSettings, to: IssueFilterSettings): IssueFilterSettingsPatch =
         IssueFilterSettingsPatch(
             scope = IssueFilterSettingsPatch.Scope.entries.firstOrNull { to.scope != from.scope && it.value == to.scope.value },
             forks = IssueFilterSettingsPatch.Forks.entries.firstOrNull { to.forks != from.forks && it.value == to.forks.value },
             hiddenLabels = to.hiddenLabels.takeIf { it != from.hiddenLabels },
+            repoOverrides = to.repoOverrides.takeIf { it != from.repoOverrides },
         )
 
     /** How many issues it hides among those shown. */

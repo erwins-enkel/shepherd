@@ -41,6 +41,7 @@ import run.shepherd.android.api.models.IssueFilterSettings.Forks
 import run.shepherd.android.api.models.IssueFilterSettings.Scope
 import run.shepherd.android.api.models.IssueRef
 import run.shepherd.android.api.models.PrKind
+import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.UpNextPr
 import run.shepherd.android.api.models.UpNextPrAction
 import run.shepherd.android.queues.IssueFilterRules
@@ -49,6 +50,7 @@ import run.shepherd.android.queues.ServerQueues
 import run.shepherd.android.queues.TrainPlan
 import run.shepherd.android.queues.UpNextPrRules
 import run.shepherd.android.queues.UpNextSort
+import run.shepherd.android.repo.RepoState
 import run.shepherd.android.task.TaskDraft
 
 /** The issue, the pull request or the merge train that is open. [onCompose] prepares a task in the New Task form. */
@@ -324,9 +326,15 @@ private val forks =
 /** The operator's own filter, kept by the server (`IOSUpNextFilterSheet.swift`). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun UpNextFilterSheet(queues: ServerQueues, filter: IssueFilterSettings, onDismiss: () -> Unit) {
+fun UpNextFilterSheet(
+    queues: ServerQueues,
+    filter: IssueFilterSettings,
+    repos: RepoState<List<Repo>>,
+    onDismiss: () -> Unit,
+) {
     // Labels hidden while this is open stay in the list, so that they can be shown again.
     var seen by rememberSaveable { mutableStateOf(filter.hiddenLabels) }
+    var excepting by rememberSaveable { mutableStateOf(false) }
     val counts = queues.upNext.value?.filter?.optionCounts
     fun name(text: String, count: Long?) = if (count == null) text else "$text · $count"
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Palette.Panel) {
@@ -364,6 +372,9 @@ fun UpNextFilterSheet(queues: ServerQueues, filter: IssueFilterSettings, onDismi
                     ) {
                         Line(label)
                     }
+                // A server without them would refuse one.
+                if (filter.repoOverrides != null)
+                    WideButton(stringResource(R.string.upnext_filter_repo_overrides), color = Palette.Ink) { excepting = true }
                 WideButton(stringResource(R.string.upnext_filter_reset), enabled, Palette.Muted) {
                     queues.filter(IssueFilterRules.reset(filter))
                 }
@@ -371,4 +382,5 @@ fun UpNextFilterSheet(queues: ServerQueues, filter: IssueFilterSettings, onDismi
             }
         }
     }
+    if (excepting) RepoOverridesSheet(queues, repos) { excepting = false }
 }

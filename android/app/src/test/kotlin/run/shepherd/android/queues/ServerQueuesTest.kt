@@ -71,10 +71,9 @@ class ServerQueuesTest {
         assertEquals(emptyList(), server.reads)
         queues.show(HerdLens.Next)
         runCurrent()
-        assertEquals(listOf("upNext compute", "held", "filter"), server.reads)
+        assertEquals(listOf("upNext compute", "owed", "held", "filter"), server.reads)
         server.reads.clear()
         announce("session:archived")
-        announce("post-merge-steps:changed")
         assertEquals(emptyList(), server.reads)
         announce("upnext:changed")
         assertEquals(listOf("upNext"), server.reads, "only the operator makes the server look for newer ones")
@@ -83,6 +82,7 @@ class ServerQueuesTest {
         assertEquals(listOf("upNext", "held", "filter"), server.reads)
         queues.hide(HerdLens.Next)
         announce("upnext:changed")
+        announce("post-merge-steps:changed")
         assertEquals(3, server.reads.size)
     }
 
@@ -92,7 +92,7 @@ class ServerQueuesTest {
         runCurrent()
         announce("session:recap")
         announce("session:new")
-        assertEquals(listOf("upNext", "finished", "recaps", "recaps", "finished"), server.reads)
+        assertEquals(listOf("upNext", "owed", "finished", "recaps", "recaps", "finished"), server.reads)
         server.reads.clear()
         queues.show(HerdLens.Open)
         queues.hide(HerdLens.Done)
@@ -137,10 +137,10 @@ class ServerQueuesTest {
         queues.hide(HerdLens.All)
         queues.show(HerdLens.Next)
         runCurrent()
-        assertEquals(listOf("upNext", "held", "filter"), server.reads)
+        assertEquals(listOf("upNext", "owed", "owed", "held", "filter"), server.reads)
         answer.complete(Versioned.New(snapshot(), null))
         runCurrent()
-        assertEquals(listOf("upNext", "held", "filter", "upNext compute"), server.reads)
+        assertEquals(listOf("upNext", "owed", "owed", "held", "filter", "upNext compute"), server.reads)
     }
 
     @Test
@@ -153,7 +153,7 @@ class ServerQueuesTest {
         queues.hide(HerdLens.Next)
         queues.show(HerdLens.All)
         runCurrent()
-        assertEquals(listOf("upNext"), server.reads)
+        assertEquals(listOf("upNext", "owed"), server.reads)
     }
 
     @Test
@@ -265,10 +265,10 @@ class ServerQueuesTest {
         runCurrent()
         queues.refresh()
         runCurrent()
-        assertEquals(listOf("recaps", "upNext", "finished", "recaps", "upNext", "finished", "recaps"), server.reads)
+        assertEquals(listOf("recaps") + List(2) { listOf("upNext", "owed", "finished", "recaps") }.flatten(), server.reads)
         queues.hide(HerdLens.Done)
         announce("session:recap")
-        assertEquals(7, server.reads.size)
+        assertEquals(9, server.reads.size)
     }
 
     @Test
@@ -344,13 +344,13 @@ class ServerQueuesTest {
         queues.refresh()
         assertTrue(queues.refreshing)
         runCurrent()
-        assertEquals(listOf("recompute", "upNext", "held", "filter"), server.reads)
+        assertEquals(listOf("recompute", "upNext", "owed", "held", "filter"), server.reads)
         assertFalse(queues.refreshing)
         queues.hide(HerdLens.Next)
         show(queues, HerdLens.Done)
         queues.refresh()
         runCurrent()
-        assertEquals(listOf("upNext", "finished", "recaps"), server.reads)
+        assertEquals(listOf("upNext", "owed", "finished", "recaps"), server.reads)
         show(queues, HerdLens.Next)
         server.upNext = offers(1)
         server.recompute = { offline() }
@@ -614,5 +614,63 @@ class ServerQueuesTest {
         runCurrent()
         assertEquals(emptyList(), queues.records)
         assertEquals(listOf("tick s1 a true", "tick s1 a true", "dismiss s1"), server.writes)
+    }
+
+    /** Another server with [records] owed. */
+    private fun TestScope.other(records: suspend () -> List<PostMergeSteps>): ServerQueues =
+        ServerQueues(FakeQueues().apply { owed = records }, live, news, {}, backgroundScope)
+
+    @Test
+    fun `what is owed is counted over all servers, and in the picked repository`() = test { queues ->
+        server.owed = { listOf(record(), record("gone", cleared = 5), record("s2").copy(repoPath = "/b")) }
+        val other = other { listOf(record("s3").copy(repoPath = "/elsewhere/a")) }
+        show(queues, HerdLens.Open)
+        show(other, HerdLens.Open)
+        assertEquals(3, owedCount(listOf(queues, other), null))
+        assertEquals(2, owedCount(listOf(queues, other), "a"))
+        assertEquals(1, owedCount(listOf(queues, other), "b"))
+        assertEquals(0, owedCount(listOf(queues, other), "c"))
+    }
+
+    @Test
+    fun `nothing owed is only said once every server was read`() = test { queues ->
+        val answer = CompletableDeferred<Unit>()
+        val other = other { answer.await().let { emptyList() } }
+        assertNull(owedCount(listOf(queues), null))
+        show(queues, HerdLens.Open)
+        show(other, HerdLens.Open)
+        assertEquals(0, owedCount(listOf(queues), null))
+        assertNull(owedCount(listOf(queues, other), null))
+        answer.complete(Unit)
+        runCurrent()
+        assertEquals(0, owedCount(listOf(queues, other), null))
+    }
+
+    @Test
+    fun `a failed read leaves the count open until the next good one`() = test { queues ->
+        server.owed = { listOf(record()) }
+        show(queues, HerdLens.Open)
+        assertEquals(1, owedCount(listOf(queues), null))
+        server.owed = { offline() }
+        announce("post-merge-steps:changed")
+        assertNull(owedCount(listOf(queues), null))
+        server.owed = { listOf(record(), record("s2")) }
+        queues.owed.read()
+        runCurrent()
+        assertEquals(2, owedCount(listOf(queues), null))
+    }
+
+    @Test
+    fun `every view keeps the count of what is owed up to date`() = test { queues ->
+        for (lens in HerdLens.entries) {
+            server.owed = { listOf(record()) }
+            show(queues, lens)
+            assertEquals(1, owedCount(listOf(queues), null), lens.name)
+            server.owed = { listOf(record(), record("s2")) }
+            announce("post-merge-steps:changed")
+            assertEquals(listOf("owed"), server.reads, lens.name)
+            assertEquals(2, owedCount(listOf(queues), null), lens.name)
+            queues.hide(lens)
+        }
     }
 }

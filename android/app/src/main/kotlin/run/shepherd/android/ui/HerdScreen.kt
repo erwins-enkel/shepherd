@@ -69,6 +69,8 @@ import run.shepherd.android.herd.SessionOrigin
 import run.shepherd.android.herd.words
 import run.shepherd.android.machines.Explanation
 import run.shepherd.android.queues.DoneRules
+import run.shepherd.android.queues.ServerQueues
+import run.shepherd.android.queues.owedCount
 import run.shepherd.android.server.ServerConnection
 
 /** Gives the rows of one server keys of their own: two servers may have the same session, task or repository. */
@@ -153,12 +155,15 @@ fun HerdScreen(
     var filtering by rememberSaveable(lens) { mutableStateOf<UUID?>(null) }
     var expanded by rememberSaveable { mutableStateOf(setOf<Pair<UUID, String>>()) }
     val refresh: () -> Unit = {
-        for (connection in connections)
+        for (connection in connections) {
             when {
                 lens.ofSessions -> connection.feed.refresh()
                 history -> connection.epics.completed.history.read()
                 else -> connection.queues.refresh()
             }
+            // The queues read them with the rest.
+            if (lens.ofSessions || history) connection.queues.owed.read()
+        }
     }
     val refreshing =
         when {
@@ -223,6 +228,7 @@ fun HerdScreen(
                             state.controls,
                             repo?.name,
                             connections.sumOf { it.queues.readyPrs },
+                            connections.map { it.queues },
                             onLens = model::pick,
                             onRepo = { pickingRepo = true },
                             onStatus = model::clearStatus,
@@ -573,6 +579,7 @@ private fun Controls(
     controls: HerdControls,
     repo: String?,
     readyPrs: Int,
+    queues: List<ServerQueues>,
     onLens: (HerdLens) -> Unit,
     onRepo: () -> Unit,
     onStatus: () -> Unit,
@@ -580,10 +587,17 @@ private fun Controls(
 ) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (lens in HerdLens.entries) {
+            val label = stringResource(lens.label)
+            val description = stringResource(lens.description)
+            if (lens == HerdLens.Open) {
+                val owed = owedCount(queues, repo)
+                Pick("$label · ${owed ?: "—"}", controls.lens == lens, "$description, ${owedText(owed, queues)}") { onLens(lens) }
+                continue
+            }
             val count = readyPrs.takeIf { lens == HerdLens.Next && it > 0 }
             val ready = count?.let { stringResource(R.string.upnext_pr_ready_badge, it.toString()) }
-            val said = listOfNotNull(stringResource(lens.description), ready).joinToString()
-            Pick(stringResource(lens.label), controls.lens == lens, said, count = count) { onLens(lens) }
+            val said = listOfNotNull(description, ready).joinToString()
+            Pick(label, controls.lens == lens, said, count = count) { onLens(lens) }
         }
         val name = repo ?: stringResource(R.string.repos_sheet_all)
         Pick("$name ▾", repo != null, "$name, ${stringResource(R.string.repo_switcher_label)}", onClick = onRepo)
@@ -598,6 +612,14 @@ private fun Controls(
             Pick(text, controls.layout.byRepo == byRepo, "$group $text") { onLayout(byRepo) }
         }
     }
+}
+
+/** [count] in words, or why there is none. */
+@Composable
+private fun owedText(count: Int?, queues: List<ServerQueues>): String {
+    if (count != null) return stringResource(R.string.native_ios_open_items_count, count.toString())
+    val problem = queues.firstNotNullOfOrNull { it.owed.problem } ?: return stringResource(R.string.common_loading)
+    return messageText(message(problem))
 }
 
 /** [description] has to say [count] too. */

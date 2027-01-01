@@ -3,7 +3,7 @@
   "features": [
     {
       "id": "list",
-      "feature": "Sessions in lifecycle groups, with filters and grouping",
+      "feature": "Sessions in lifecycle groups, with filters, grouping and the count of owed steps",
       "ios": [
         "Sessions/SessionListView.swift",
         "Sessions/SessionListControls.swift",
@@ -11,8 +11,7 @@
         "Sessions/IOSHerdGroupBar.swift",
         "Sessions/IOSHerdRepoSections.swift"
       ],
-      "status": "partial",
-      "reason": "No count of owed steps on the Open view's button (#4858)."
+      "status": "done"
     },
     {
       "id": "card",

@@ -510,7 +510,9 @@ superuser-owned `ON login` event trigger (`shepherd.login_guard()`,
 `SECURITY DEFINER`, `search_path = pg_catalog, pg_temp`). Superusers pass. A
 tenant is an `s_<id>` role no non-superuser administers. Anyone else passes only
 if one tenant covers both the database owner and the user: each is the tenant,
-or a role the tenant created that nobody else administers. "Created" means
+or a role the tenant created, directly or through roles it created (a harness's
+owner role creating its app role), where no role on that chain has another
+non-superuser administrator. "Created" means
 the `pg_auth_members` ADMIN row with a superuser grantor that PG16+ writes for a
 role's creator; the creator can't revoke it, and later grants record the
 granting role. New databases copy event triggers from their template, so the
@@ -534,22 +536,21 @@ runs a session-owned function. The guard can't be
 disabled by non-superusers: `event_triggers` is superuser-only, and the trigger,
 schema and function aren't theirs.
 
-Adoption never takes a role that owns a database, and takes a LOGIN role only
-when its creating session is dropped. So a sibling never inherits ADMIN on a
-role the guard trusts or on a database owner. Dropping a session first
-force-drops every database it or a role it created owns (`dropOwnedDbsSql`),
-then adopts, then drops the role. Promote hands the session's other databases
+Adoption never takes a role that owns a database, or that created a role owning
+one, and takes a LOGIN role, or one that created a LOGIN role, only when its
+creating session is dropped. (A role adopted first that creates a LOGIN role
+later is not un-adopted: that login is refused.) So a sibling never inherits
+ADMIN on a role the guard trusts or on a database owner. Dropping a session first
+force-drops every database it or a role it created, directly or through such
+roles, owns (`dropOwnedDbsSql`), then adopts, then drops the role. Promote hands the session's other databases
 back inside the same transaction as its `REASSIGN OWNED`, so `r_<repo>` never
 owns a database. Each idle tick resets `IS_TEMPLATE` on non-superuser databases
-(`UNTEMPLATE_SQL`) and hands a database given to an already-adopted role back to
-its creating session (`RECLAIM_SQL`).
+(`UNTEMPLATE_SQL`) and hands a database given to an already-adopted role, or to a
+role such a role created, back to the creating session (`RECLAIM_SQL`).
 
 **Accepted (self-exposure):** a session that sets `IS_TEMPLATE` on its own
 database, or hands one to an already-adopted role, exposes it to other
-`CREATEDB` roles or siblings for up to a minute, until the next idle tick. A
-database owned by a role that a session-created role in turn created is never
-reclaimed. Reaching it needs the session to grant `CREATEROLE` to its own
-role.
+`CREATEDB` roles or siblings for up to a minute, until the next idle tick.
 
 **pgvector is marked trusted.** Upstream ships `vector.control` without `trusted`, so only a
 superuser could install it. At every start Shepherd appends `trusted = true` to that one file
@@ -586,17 +587,20 @@ session holding it, out of the other repo's clones.
 gives its session roles what a CI superuser gives a test harness, set by the
 superuser in `roleScript` (`testPrivilegesSql`) after the resets, so it follows
 the setting at every provision: `BYPASSRLS`; on PG16+ also `SET` on
-`session_replication_role` and INHERIT on roles it creates
-(`createrole_self_grant = inherit`) and on roles `r_<repo>` administers, so its
-admin connection sees their queries and lock waits in `pg_stat_activity`.
-Switched off, the next provision revokes the parameter and the INHERIT grants
+`session_replication_role`; INHERIT on roles it creates and on roles `r_<repo>`
+administers, so its admin connection sees their queries and lock waits in
+`pg_stat_activity`; and SET on roles it created itself
+(`createrole_self_grant = 'set, inherit'`), so it can `SET ROLE` to them or
+create a database they own. A sibling's shared role gets no SET: a database it
+owned would be refused to this session and not swept with it.
+Switched off, the next provision revokes the parameter and the role grants
 Shepherd made (superuser-granted, no ADMIN, not `r_<repo>`), and resets every
 stored `session_replication_role` (`ALTER ROLE/DATABASE … SET`, which Postgres
 applies at login without re-checking the setter) on roles the session
-administers and databases it or its roles own. Every adoption run also resets
-it on roles `r_<repo>` administers, so a shared role never keeps replica mode
-for siblings beyond about a minute. The INHERIT rows
-carry no ADMIN, so the login guard, adoption and the drop sweeps don't change,
+administers, directly or through other roles, and databases it or its roles own.
+Every adoption run also resets it on roles `r_<repo>` administers that way, so a
+shared role never keeps replica mode for siblings beyond about a minute. These grants carry
+no ADMIN, so the login guard, adoption and the drop sweeps don't change,
 and every target is a role the session already administers. Replica mode
 disables FKs and origin triggers on its own connections only; the login guard
 is `ENABLE ALWAYS`. **Accepted:** inheriting the repo's shared app roles shows

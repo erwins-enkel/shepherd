@@ -127,8 +127,8 @@ describe("scripts", () => {
     const db = sessionDb(SID);
     const pg16 = "WHERE pg_catalog.current_setting('server_version_num')::int >= 160000\\gexec";
     const grantParam = `'GRANT SET ON PARAMETER session_replication_role TO ${db}' ${pg16}`;
-    const selfGrant = `'ALTER ROLE ${db} SET createrole_self_grant = ''inherit''' ${pg16}`;
-    const inherit = `SELECT format('GRANT %I TO %I WITH INHERIT TRUE, SET FALSE', r.rolname, '${db}')`;
+    const selfGrant = `'ALTER ROLE ${db} SET createrole_self_grant = ''set, inherit''' ${pg16}`;
+    const inherit = `SELECT format('GRANT %I TO %I WITH INHERIT TRUE, SET %s', r.rolname, '${db}', CASE WHEN`;
     const revokeParam = `'REVOKE SET ON PARAMETER session_replication_role FROM ${db}' ${pg16}`;
     const revokeInherit = `SELECT format('REVOKE %I FROM %I GRANTED BY %I', r.rolname, '${db}', g.rolname)`;
 
@@ -138,13 +138,15 @@ describe("scripts", () => {
     }
     expect(on).not.toContain(revokeParam);
     expect(on).not.toContain(revokeInherit);
-    // INHERIT only on roles the repo role or the session administers, never Shepherd's or built-ins.
+    // Only on roles the repo role or the session administers, never Shepherd's or built-ins.
     const inheritLine = on.split("\n").find((l) => l.startsWith(inherit))!;
     expect(inheritLine).toContain(
       `a.member IN ((SELECT oid FROM pg_roles WHERE rolname = '${repoRole(repo)}'), (SELECT oid FROM pg_roles WHERE rolname = '${db}')) AND a.admin_option`,
     );
     expect(inheritLine).toContain("NOT r.rolsuper AND r.rolname !~ '^pg_'");
-    expect(inheritLine).toContain(`NOT pg_has_role('${db}', r.oid, 'USAGE')`);
+    expect(inheritLine).toContain(
+      `NOT pg_has_role('${db}', r.oid, 'USAGE') OR (bool_or(a.member = `,
+    );
 
     const off = roleScript(SID, "abcDEF0123456789_-xy", repo);
     expect(off).toContain(revokeParam);
@@ -204,10 +206,10 @@ describe("scripts", () => {
       `RESET session_replication_role', CASE WHEN s.setrole = 0 THEN 'ALL' ELSE quote_ident(r.rolname) END`,
     );
     expect(sql).toContain(
-      `s.setrole IN (SELECT a.roleid FROM pg_auth_members a WHERE a.member = (SELECT oid FROM pg_roles WHERE rolname = '${role}') AND a.admin_option)`,
+      `s.setrole IN (WITH RECURSIVE adm(r) AS (SELECT a.roleid FROM pg_auth_members a WHERE a.member IN ((SELECT oid FROM pg_roles WHERE rolname = '${role}')) AND a.admin_option UNION`,
     );
     // A repo-shared role never keeps BYPASSRLS, once per repo role.
-    const strip = `ALTER ROLE %I NOBYPASSRLS', r.rolname) FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.roleid WHERE a.member = (SELECT oid FROM pg_roles WHERE rolname = '${role}') AND a.admin_option AND r.rolbypassrls`;
+    const strip = `ALTER ROLE %I NOBYPASSRLS', r.rolname) FROM pg_roles r WHERE r.oid IN (WITH RECURSIVE adm(r) AS (SELECT a.roleid FROM pg_auth_members a WHERE a.member IN ((SELECT oid FROM pg_roles WHERE rolname = '${role}'))`;
     expect(sql).toContain(strip);
     expect(
       adoptScript([
@@ -386,11 +388,14 @@ describe("login guard (#4270)", () => {
       "IF (SELECT rolsuper FROM pg_roles WHERE oid = u) THEN RETURN; END IF;",
     );
     expect(GUARD_SQL).toContain("t.rolname ~ '^s_[0-9a-f]{32}$'");
-    // creator row: superuser grantor; and no other non-superuser admin holder — for owner and user
-    expect(GUARD_SQL.match(/a\.member = t\.oid AND a\.admin_option AND g\.rolsuper/g)).toHaveLength(
-      2,
-    );
-    expect(GUARD_SQL.match(/NOT m\.rolsuper AND m\.oid <> t\.oid/g)).toHaveLength(2);
+    // walks up the creator rows (superuser grantor), no other non-superuser admin holder at any
+    // hop — for owner and user
+    expect(
+      GUARD_SQL.match(
+        /a\.roleid = up\.r AND a\.admin_option JOIN pg_roles g ON g\.oid = a\.grantor AND g\.rolsuper/g,
+      ),
+    ).toHaveLength(2);
+    expect(GUARD_SQL.match(/NOT m\.rolsuper AND m\.oid <> a\.member/g)).toHaveLength(2);
     expect(GUARD_SQL).toContain("RAISE EXCEPTION");
   });
 
@@ -437,10 +442,11 @@ describe("login guard (#4270)", () => {
     const db = sessionDb(SID);
     const sql = dropOwnedDbsSql(db);
     expect(sql).toContain("DROP DATABASE %I WITH (FORCE)");
-    expect(sql).toContain(`d.datdba = (SELECT oid FROM pg_roles WHERE rolname = '${db}')`);
     expect(sql).toContain(
-      `a.member = (SELECT oid FROM pg_roles WHERE rolname = '${db}') AND a.admin_option AND g.rolsuper`,
+      `d.datdba IN (WITH RECURSIVE down(r) AS (SELECT (SELECT oid FROM pg_roles WHERE rolname = '${db}') UNION`,
     );
+    expect(sql).toContain("a.member = down.r AND a.admin_option");
+    expect(sql).toContain("g.oid = a.grantor AND g.rolsuper");
     expect(() => dropOwnedDbsSql("postgres")).toThrow();
     const drop = dropScript(db);
     expect(drop.indexOf(sql)).toBeGreaterThan(-1);
@@ -497,11 +503,13 @@ describe("login guard (#4270)", () => {
   it("adopt: never a database owner; LOGIN roles only with includeLogin", () => {
     const leases = [{ db: sessionDb(SID), role: repoRole("/home/x/Work/demo") }];
     expect(adoptScript(leases)).toContain(
-      "AND NOT EXISTS (SELECT 1 FROM pg_database d WHERE d.datdba = r.oid)",
+      "AND NOT EXISTS (SELECT 1 FROM pg_database d WHERE d.datdba IN (WITH RECURSIVE down(r) AS (SELECT r.oid UNION",
     );
-    expect(adoptScript(leases)).toContain("AND NOT r.rolcanlogin");
+    expect(adoptScript(leases)).toContain(
+      "FROM pg_roles l WHERE l.rolcanlogin AND l.oid IN (WITH RECURSIVE",
+    );
     const all = adoptScript(leases, { includeLogin: true });
-    expect(all).toContain("WHERE d.datdba = r.oid");
+    expect(all).toContain("WHERE d.datdba IN (WITH RECURSIVE down(r) AS (SELECT r.oid UNION");
     expect(all).not.toContain("rolcanlogin");
   });
 
@@ -509,7 +517,7 @@ describe("login guard (#4270)", () => {
     expect(RECLAIM_SQL).toContain("ALTER DATABASE %I OWNER TO %I");
     expect(RECLAIM_SQL).toContain("g.rolsuper");
     expect(RECLAIM_SQL).toContain("c.rolname ~ '^s_[0-9a-f]{32}$'");
-    expect(RECLAIM_SQL).toContain("NOT h.rolsuper AND h.oid <> c.oid");
+    expect(RECLAIM_SQL).toContain("HAVING count(DISTINCT x.member) > 1");
     expect(UNTEMPLATE_SQL).toContain("d.datistemplate AND NOT o.rolsuper");
   });
 });

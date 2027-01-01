@@ -234,16 +234,29 @@ function forceDropSql(where: string): string {
 /** {@link forceDropSql} for one database name. */
 const forceDropNamedSql = (name: string) => forceDropSql(`d.datname = ${lit(name)}`);
 
-/** SQL boolean: role `r` belongs to tenant `t` (both oid expressions). `r = t`, or `t` created `r`
- *  (its ADMIN row with a superuser grantor: PG16+ records the creator's self-grant that way, the
- *  creator can't revoke it, later grants carry the granting role) AND no other non-superuser
- *  holds ADMIN on `r` (no repo-role adoption, no grant by another session). */
+/** SQL boolean: role `r` belongs to tenant `t` (both oid expressions): `r = t`, or `t` created `r`,
+ *  directly or through roles it created (a harness's owner role creating its app role). Walks up
+ *  the creator rows (the ADMIN row with a superuser grantor: PG16+ records the creator's self-grant
+ *  that way, the creator can't revoke it, later grants carry the granting role). Every hop needs
+ *  that creator to be the role's ONLY non-superuser ADMIN holder (no repo-role adoption, no grant
+ *  by another session), else the walk stops there. */
 function trustedSql(r: string, t: string): string {
   return (
-    `(${r} = ${t} OR (EXISTS (SELECT 1 FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.grantor ` +
-    `WHERE a.roleid = ${r} AND a.member = ${t} AND a.admin_option AND g.rolsuper) ` +
-    `AND NOT EXISTS (SELECT 1 FROM pg_auth_members a JOIN pg_roles m ON m.oid = a.member ` +
-    `WHERE a.roleid = ${r} AND a.admin_option AND NOT m.rolsuper AND m.oid <> ${t})))`
+    `${t} IN (WITH RECURSIVE up(r) AS (SELECT ${r} UNION SELECT a.member FROM up ` +
+    `JOIN pg_auth_members a ON a.roleid = up.r AND a.admin_option ` +
+    `JOIN pg_roles g ON g.oid = a.grantor AND g.rolsuper ` +
+    `WHERE NOT EXISTS (SELECT 1 FROM pg_auth_members x JOIN pg_roles m ON m.oid = x.member ` +
+    `WHERE x.roleid = up.r AND x.admin_option AND NOT m.rolsuper AND m.oid <> a.member)) SELECT r FROM up)`
+  );
+}
+
+/** SQL subquery: the oids of `root` (an oid expression) and every role it created, directly or
+ *  through roles it created (creator rows as in {@link trustedSql}, whoever else holds ADMIN). */
+function createdSql(root: string): string {
+  return (
+    `(WITH RECURSIVE down(r) AS (SELECT ${root} UNION SELECT a.roleid FROM down ` +
+    `JOIN pg_auth_members a ON a.member = down.r AND a.admin_option ` +
+    `JOIN pg_roles g ON g.oid = a.grantor AND g.rolsuper) SELECT r FROM down)`
   );
 }
 
@@ -310,17 +323,22 @@ export function conninfoDbname(name: string): string {
   return `dbname='${name.replace(/[\\']/g, (c) => `\\${c}`)}'`;
 }
 
-/** Force-drop every database owned by session role `db` or by a role it created (its ADMIN row
- *  with a superuser grantor), the clone included. Used by `dropScript`, the squat cleanup in
+/** SQL subquery: the oids of every role one of `roots` (oid expressions) holds ADMIN on, directly or
+ *  through roles it administers, whoever granted it. The roots themselves are not included. */
+function administeredSql(...roots: string[]): string {
+  return (
+    `(WITH RECURSIVE adm(r) AS (SELECT a.roleid FROM pg_auth_members a WHERE a.member IN (${roots.join(", ")}) AND a.admin_option ` +
+    `UNION SELECT a.roleid FROM adm JOIN pg_auth_members a ON a.member = adm.r AND a.admin_option) SELECT r FROM adm)`
+  );
+}
+
+/** Force-drop every database owned by session role `db` or by a role it created, directly or through
+ *  roles it created (`createdSql`), the clone included. Used by `dropScript`, the squat cleanup in
  *  `roleScript`, and first in `PostgresService.drop()` — before adoption, so no adopted role ever
  *  owns a database of the session. A missing role matches nothing. */
 export function dropOwnedDbsSql(db: string): string {
   if (!isSessionDbName(db)) throw new Error(`refusing to sweep non-session role: ${db}`);
-  const r = roleOid(db);
-  return forceDropSql(
-    `d.datdba = ${r} OR d.datdba IN (SELECT a.roleid FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.grantor ` +
-      `WHERE a.member = ${r} AND a.admin_option AND g.rolsuper)`,
-  );
+  return forceDropSql(`d.datdba IN ${createdSql(roleOid(db))}`);
 }
 
 /** Repo role + template. The template is owned by the superuser: the repo role owns NO database,
@@ -399,22 +417,28 @@ export function roleScript(
 
 /** The repo's `postgresBypassRls` opt-in: what a CI superuser gives a test harness's admin
  *  connection, scoped to the session. BYPASSRLS; SET on `session_replication_role` (FK/trigger-free
- *  seeding — the login guard is `ENABLE ALWAYS`, so replica mode doesn't skip it); and INHERIT on
+ *  seeding — the login guard is `ENABLE ALWAYS`, so replica mode doesn't skip it); INHERIT on
  *  the roles it creates (`createrole_self_grant`) and on those its repo role administers, so
- *  `pg_stat_activity` shows their queries and lock waits. Every INHERIT target is one the session
- *  already holds ADMIN on (it could self-grant it); the rows carry no ADMIN, so the login guard,
- *  adoption and the drop sweeps (all ADMIN-row based) don't change. PG16+ except BYPASSRLS. */
+ *  `pg_stat_activity` shows their queries and lock waits; and SET on the roles it created itself, so
+ *  `SET ROLE` and `CREATE DATABASE … OWNER <role>` work. Never SET on a sibling's shared role: a
+ *  database that role owned would be refused to this session and not swept with it. Every target is
+ *  one the session already holds ADMIN on (it could self-grant it); the rows carry no ADMIN, so the
+ *  login guard, adoption and the drop sweeps (all ADMIN-row based) don't change. PG16+ except BYPASSRLS. */
 function testPrivilegesSql(db: string, repoPath: string): string[] {
+  // `r` is a role the session created: its creator row (see `trustedSql`).
+  const own = `bool_or(a.member = ${roleOid(db)} AND g.rolsuper)`;
+  const has = (priv: string) => `pg_has_role(${lit(db)}, r.oid, '${priv}')`;
   return [
     `ALTER ROLE ${db} BYPASSRLS;`,
     `SELECT 'GRANT SET ON PARAMETER session_replication_role TO ${db}' WHERE ${PG16}\\gexec`,
-    `SELECT 'ALTER ROLE ${db} SET createrole_self_grant = ''inherit''' WHERE ${PG16}\\gexec`,
-    `SELECT format('GRANT %I TO %I WITH INHERIT TRUE, SET FALSE', r.rolname, ${lit(db)}) ` +
-      `FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.roleid ` +
+    `SELECT 'ALTER ROLE ${db} SET createrole_self_grant = ''set, inherit''' WHERE ${PG16}\\gexec`,
+    `SELECT format('GRANT %I TO %I WITH INHERIT TRUE, SET %s', r.rolname, ${lit(db)}, CASE WHEN ${own} THEN 'TRUE' ELSE 'FALSE' END) ` +
+      `FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.roleid JOIN pg_roles g ON g.oid = a.grantor ` +
       `WHERE a.member IN (${roleOid(repoRole(repoPath))}, ${roleOid(db)}) AND a.admin_option ` +
       `AND NOT r.rolsuper AND r.rolname !~ '^pg_' AND r.rolname !~ '${SESSION_ROLE_PATTERN}' ` +
       `AND r.rolname !~ '${REPO_ROLE_PATTERN}' AND NOT EXISTS (SELECT 1 FROM pg_database d WHERE d.datdba = r.oid) ` +
-      `AND NOT pg_has_role(${lit(db)}, r.oid, 'USAGE') AND ${PG16} GROUP BY r.rolname\\gexec`,
+      `AND ${PG16} GROUP BY r.rolname, r.oid ` +
+      `HAVING CASE WHEN ${PG16} THEN NOT ${has("USAGE")} OR (${own} AND NOT ${has("SET")}) ELSE false END\\gexec`,
   ];
 }
 
@@ -436,22 +460,21 @@ function clearReplicaSettingsSql(where: string): string {
 /** Opt-in off: take back what `testPrivilegesSql` granted (`RESET ALL` already cleared
  *  `createrole_self_grant`). Only Shepherd grants memberships as the superuser without ADMIN; the
  *  repo-role membership stays. Self-grants the session made itself stay too (it holds ADMIN).
- *  Stored replica settings go on roles it administers (directly or via the repo role) and on
- *  databases it or a role it created owns. */
+ *  Stored replica settings go on roles it administers (directly, via the repo role or via roles it
+ *  administers: `administeredSql`) and on databases it or such a role of its own owns. */
 function revokeTestPrivilegesSql(db: string, repoPath: string): string[] {
-  const administered = (members: string) =>
-    `SELECT a.roleid FROM pg_auth_members a WHERE a.member IN (${members}) AND a.admin_option`;
+  const repo = roleOid(repoRole(repoPath));
   return [
     clearReplicaSettingsSql(
-      `s.setrole IN (${administered(`${roleOid(repoRole(repoPath))}, ${roleOid(db)}`)}) ` +
+      `s.setrole IN ${administeredSql(repo, roleOid(db))} ` +
         `OR s.setdatabase IN (SELECT o.oid FROM pg_database o WHERE o.datdba = ${roleOid(db)} ` +
-        `OR o.datdba IN (${administered(roleOid(db))}))`,
+        `OR o.datdba IN ${administeredSql(roleOid(db))})`,
     ),
     `SELECT 'REVOKE SET ON PARAMETER session_replication_role FROM ${db}' WHERE ${PG16}\\gexec`,
     `SELECT format('REVOKE %I FROM %I GRANTED BY %I', r.rolname, ${lit(db)}, g.rolname) ` +
       `FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.roleid JOIN pg_roles g ON g.oid = a.grantor ` +
       `WHERE a.member = ${roleOid(db)} AND NOT a.admin_option AND g.rolsuper ` +
-      `AND a.roleid IS DISTINCT FROM ${roleOid(repoRole(repoPath))}\\gexec`,
+      `AND a.roleid IS DISTINCT FROM ${repo}\\gexec`,
   ];
 }
 
@@ -547,11 +570,14 @@ export function adoptScript(
   leases: readonly { db: string; role: string }[],
   { includeLogin = false }: { includeLogin?: boolean } = {},
 ): string {
-  // #4270: a role that owns a database is never adopted (a sibling inheriting ADMIN could grant it
-  // to itself, re-own or copy the database), and a LOGIN role only once its creator is being
-  // dropped (`includeLogin`, after `dropOwnedDbsSql`): the login guard trusts roles only their
-  // creating session administers.
-  const login = includeLogin ? "" : "AND NOT r.rolcanlogin ";
+  // #4270: a role that owns a database, or created a role that does, is never adopted (a sibling
+  // inheriting ADMIN could grant it to itself, re-own or copy the database). A LOGIN role, or one
+  // that created a LOGIN role, only once its creator is being dropped (`includeLogin`, after
+  // `dropOwnedDbsSql`): a second admin anywhere on a login's creator chain makes the login guard
+  // refuse it.
+  const login = includeLogin
+    ? ""
+    : `AND NOT EXISTS (SELECT 1 FROM pg_roles l WHERE l.rolcanlogin AND l.oid IN ${createdSql("r.oid")}) `;
   const lines = leases.map(({ db, role }) => {
     if (!isSessionDbName(db)) throw new Error(`invalid session role: ${db}`);
     return (
@@ -560,22 +586,18 @@ export function adoptScript(
       `JOIN pg_roles g ON g.oid = a.grantor JOIN pg_roles h ON h.rolname = ${lit(role)} ` +
       `WHERE m.rolname = ${lit(db)} AND a.admin_option AND g.rolsuper AND NOT r.rolsuper AND r.rolname !~ '^pg_' ` +
       `AND r.rolname !~ '${SESSION_ROLE_PATTERN}' AND r.rolname !~ '${REPO_ROLE_PATTERN}' ` +
-      `AND NOT EXISTS (SELECT 1 FROM pg_database d WHERE d.datdba = r.oid) ${login}` +
+      `AND NOT EXISTS (SELECT 1 FROM pg_database d WHERE d.datdba IN ${createdSql("r.oid")}) ${login}` +
       `AND NOT EXISTS (SELECT 1 FROM pg_auth_members x WHERE x.roleid = a.roleid AND x.member = h.oid AND x.admin_option)\\gexec`
     );
   });
-  // A repo-shared role never keeps BYPASSRLS or a stored session_replication_role: a session with
-  // the opt-in could set them on a role its siblings use, and switching the opt-in off must leave
-  // no residue.
+  // A repo-shared role, or one below it, never keeps BYPASSRLS or a stored
+  // session_replication_role: a session with the opt-in could set them on a role its siblings use,
+  // and switching the opt-in off must leave no residue.
   for (const role of new Set(leases.map((l) => l.role))) {
+    lines.push(clearReplicaSettingsSql(`s.setrole IN ${administeredSql(roleOid(role))}`));
     lines.push(
-      clearReplicaSettingsSql(
-        `s.setrole IN (SELECT a.roleid FROM pg_auth_members a WHERE a.member = ${roleOid(role)} AND a.admin_option)`,
-      ),
-    );
-    lines.push(
-      `SELECT format('ALTER ROLE %I NOBYPASSRLS', r.rolname) FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.roleid ` +
-        `WHERE a.member = ${roleOid(role)} AND a.admin_option AND r.rolbypassrls AND NOT r.rolsuper AND r.rolname !~ '^pg_'\\gexec`,
+      `SELECT format('ALTER ROLE %I NOBYPASSRLS', r.rolname) FROM pg_roles r ` +
+        `WHERE r.oid IN ${administeredSql(roleOid(role))} AND r.rolbypassrls AND NOT r.rolsuper AND r.rolname !~ '^pg_'\\gexec`,
     );
   }
   return lines.length ? `${lines.join("\n")}\n` : "";
@@ -683,15 +705,17 @@ export const UNTEMPLATE_SQL =
 export const REVOKE_PUBLIC_SQL =
   "SELECT format('REVOKE CONNECT, TEMPORARY ON DATABASE %I FROM PUBLIC', d.datname) FROM pg_database d JOIN pg_roles o ON o.oid = d.datdba WHERE o.rolsuper AND d.datallowconn\\gexec\n";
 
-/** A database handed to a role AFTER that role was adopted (another non-superuser holds ADMIN on
- *  it) goes back to the session that created the owner. Runs before adoption on every idle tick. */
+/** A database handed to a role AFTER that role, or the session-created role above it, was adopted
+ *  (more than one non-superuser holds ADMIN on it) goes back to the session that created the
+ *  owner, directly or through roles it created. Runs before adoption on every idle tick. */
 export const RECLAIM_SQL =
-  "SELECT format('ALTER DATABASE %I OWNER TO %I', d.datname, c.rolname) FROM pg_database d " +
-  "JOIN pg_auth_members a ON a.roleid = d.datdba AND a.admin_option " +
+  "SELECT DISTINCT format('ALTER DATABASE %I OWNER TO %I', d.datname, c.rolname) FROM pg_auth_members a " +
   "JOIN pg_roles g ON g.oid = a.grantor AND g.rolsuper " +
   `JOIN pg_roles c ON c.oid = a.member AND c.rolname ~ '${SESSION_ROLE_PATTERN}' ` +
-  "WHERE EXISTS (SELECT 1 FROM pg_auth_members x JOIN pg_roles h ON h.oid = x.member " +
-  "WHERE x.roleid = d.datdba AND x.admin_option AND NOT h.rolsuper AND h.oid <> c.oid)\\gexec\n";
+  `JOIN pg_database d ON d.datdba IN ${createdSql("a.roleid")} ` +
+  "WHERE a.admin_option AND EXISTS (SELECT 1 FROM pg_auth_members x JOIN pg_roles h ON h.oid = x.member " +
+  "WHERE x.roleid IN (a.roleid, d.datdba) AND x.admin_option AND NOT h.rolsuper " +
+  "GROUP BY x.roleid HAVING count(DISTINCT x.member) > 1)\\gexec\n";
 
 /** Session roles may connect only to their own clone: PUBLIC loses CONNECT/TEMPORARY on the
  *  cluster's built-in databases too, template0 can no longer be copied by non-superusers, and the

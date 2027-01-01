@@ -208,6 +208,27 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
 - **A swipe only uncovers buttons** (`SwipeRow`). TalkBack doesn't see them, so `SessionCardView` offers the
   same actions as custom actions.
 
+## Dictation
+
+- **Where:** the microphone sits under the chat field and in New task. Hold to talk, slide left to cancel,
+  slide up to lock. A tap, or TalkBack's double tap, starts and stops. Dictation never sends anything.
+- **One recording, two readers.** The app records 16 kHz mono (`AndroidMicrophone`) in clips of up to 55
+  seconds. Android's `SpeechRecognizer` gets it through a pipe for the preview (`AndroidSpeech`), and the
+  server's `voice-whisper` plugin gets each clip as WAV after release. The server's text wins; where it
+  gives none, the phone's text stays. Without the plugin nothing is uploaded, and neither is a cancelled
+  recording.
+- **`Route`** decides per recording. The pipe needs Android 13 and a recognizer that reads it. Otherwise the
+  server alone gets the recording if it has the plugin, or the recognizer uses the microphone itself.
+- **On the device or not.** The recognizer on the device is used if it has the language installed, otherwise
+  the phone's speech service, which may use its own servers. The app says which before the first recording,
+  and again when that changes. "Only my server" leaves the speech service out while the plugin is there.
+- **The text** goes in at the cursor (`WritingField`) and can be undone for five seconds. Hands-free text is
+  saved as it settles. Leaving the app or the screen ends the recording and keeps the text.
+- **There is one microphone:** the drafts of a server share a lock, and the next recording waits until the
+  one before has let go.
+- **Try it** on an emulator image with Google Play. German has to be downloaded there first, or goes through
+  the speech service. The emulator takes audio from the host's microphone, or through its gRPC `injectAudio`.
+
 ## The client
 
 `contracts/openapi.kotlin.yaml` is derived from `contracts/openapi.yaml` (`bun run gen:contract-kotlin`)

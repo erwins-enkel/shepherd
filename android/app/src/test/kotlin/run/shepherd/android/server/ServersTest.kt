@@ -22,6 +22,7 @@ import mockwebserver3.MockResponse
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.MemoryChats
 import run.shepherd.android.chat.SavedChat
+import run.shepherd.android.dictation.fakeVoice
 import run.shepherd.android.push.FakePhone
 import run.shepherd.android.push.MemoryPush
 import run.shepherd.android.push.PushAddress
@@ -65,7 +66,7 @@ class ServersTest {
 
     private fun start(): Servers {
         val http = OkHttpClient()
-        val servers = Servers(profiles, credentials, chats, drafts, phone, pushes, SignIn(http, "Pixel 9"), http, scope, Dispatchers.IO)
+        val servers = Servers(profiles, credentials, chats, drafts, phone, pushes, fakeVoice(), SignIn(http, "Pixel 9"), http, scope, Dispatchers.IO)
         servers.await { it.restored }
         return servers
     }

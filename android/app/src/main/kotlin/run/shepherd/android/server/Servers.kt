@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.ChatStore
+import run.shepherd.android.dictation.VoicePhone
 import run.shepherd.android.push.PushPhone
 import run.shepherd.android.push.PushStore
 import run.shepherd.android.task.DraftStore
@@ -56,6 +57,7 @@ class Servers(
     private val drafts: DraftStore,
     private val phone: PushPhone,
     private val pushes: PushStore,
+    private val voice: VoicePhone,
     private val signIn: SignIn,
     private val http: OkHttpClient,
     private val scope: CoroutineScope,
@@ -163,7 +165,7 @@ class Servers(
     }
 
     private fun connect(profile: ServerProfile, credential: StoredCredential): ServerConnection {
-        val connection = ServerConnection(profile, credential, http, chats, drafts, phone, pushes)
+        val connection = ServerConnection(profile, credential, http, chats, drafts, phone, pushes, voice)
         connection.check()
         connection.follow(phase)
         connection.scope.launch {

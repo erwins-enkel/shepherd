@@ -16,8 +16,10 @@ import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
+import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.chat.MemoryChats
+import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.dictation.fakeVoice
 import run.shepherd.android.herd.sessionJson
 import run.shepherd.android.push.FakePhone
@@ -108,6 +110,15 @@ class MachineHerdsTest {
         assertEquals("MacBook", state.machineOf("far")?.host?.name)
         assertEquals(setOf("far"), state.herdOf("far").blocks.keys)
         assertNull(state.machineOf("own"))
+    }
+
+    @Test
+    fun `a session that was moved to a machine is listed there at once`() {
+        socket()
+        runBlocking { feed.add(ShepherdJson.decodeFromString<Session>(mirrored("moved", machine = "new"))) }
+        val state = feed.state.value
+        assertEquals(listOf("own"), state.herd.sessions.map { it.id })
+        assertEquals("new", state.machineOf("moved")?.host?.instanceId)
     }
 
     @Test

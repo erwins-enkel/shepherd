@@ -154,6 +154,8 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   `X-Shepherd-Expected-Host`: the server refuses if the session is on another machine. Only
   `machine_unreachable` with the reason `disconnected` surely sent nothing; any other failed one may have arrived.
 - **Chat, questions, activity and info** work for mirrored sessions. Everything else is listed as disabled.
+- **Moving a session** (`ContinueWith`) is for the server's own sessions with a branch of their own. Only an answer that
+  nothing started on the other machine keeps the sheet open. Without a clear one it closes, so the move isn't sent again.
 
 ## The chat
 

@@ -21,8 +21,7 @@
       "id": "continue-with",
       "feature": "Continue with another agent or in a new session",
       "ios": ["Actions/IOSContinueWithSheet.swift"],
-      "status": "partial",
-      "reason": "Another CLI, model and effort work. Moving to another machine is missing (#4835)."
+      "status": "done"
     },
     {
       "id": "pulse",

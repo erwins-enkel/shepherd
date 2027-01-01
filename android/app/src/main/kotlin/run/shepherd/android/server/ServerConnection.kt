@@ -248,6 +248,7 @@ class ServerConnection(
     val actions by lazy {
         ServerActions(
             actionApi,
+            machineApi,
             feed,
             { this.profile.name },
             mainScope,
@@ -255,6 +256,7 @@ class ServerConnection(
             newId = { UUID.randomUUID().toString() },
             steer = { id, text -> sessions.reply(id, text, resume = false) },
             readGit = { id -> sessionsOn(feed.state.value.session(id)?.host?.instanceId).git(id) },
+            held = { waiting.feedback = it },
         )
     }
 

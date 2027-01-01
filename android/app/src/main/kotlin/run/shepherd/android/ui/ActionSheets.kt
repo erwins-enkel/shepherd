@@ -38,6 +38,7 @@ import run.shepherd.android.api.models.ComposeReplaceRequest.HandoffMode
 import run.shepherd.android.api.models.SandboxProfile
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.herd.HerdPartition
+import run.shepherd.android.machines.MachineWords
 import run.shepherd.android.task.Repositories
 
 /** The sheet of the action that needs more than a tap. It stays while its action is on the way. */
@@ -234,7 +235,8 @@ private fun ContinueSheet(actions: SessionActions) {
         item("title") {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SheetTitle(stringResource(R.string.experiment_replace_title))
-                Line(stringResource(R.string.experiment_continue_scope), Palette.Muted)
+                // A move doesn't keep the session and its worktree.
+                if (choice.target == null) Line(stringResource(R.string.experiment_continue_scope), Palette.Muted)
             }
         }
         engine(
@@ -260,10 +262,22 @@ private fun ContinueSheet(actions: SessionActions) {
             for ((mode, name, hint) in modes)
                 Choice(stringResource(name), stringResource(hint), choice.handoff == mode) { form.pick(mode) }
         }
+        if (form.machines.isNotEmpty())
+            item("machine") {
+                Heading(stringResource(R.string.experiment_machine_label))
+                val picked = choice.target ?: form.machines.first()
+                for (machine in form.machines)
+                    Choice(text(MachineWords.machine(machine, form.needsClone(machine))), null, machine.instanceId == picked.instanceId) {
+                        form.pick(machine)
+                    }
+            }
         item("submit") {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (form.machinesFailed) StatusLine(stringResource(R.string.android_continue_machines_failed), Palette.Amber)
+                if (choice.target != null) Line(stringResource(R.string.experiment_move_note), Palette.Muted)
                 ActionOutcome(actions)
-                WideButton(stringResource(R.string.experiment_replace_confirm), actions.canSubmit, onClick = actions::submit)
+                val submit = choice.target?.let { stringResource(R.string.experiment_move_confirm, it.name) }
+                WideButton(submit ?: stringResource(R.string.experiment_replace_confirm), actions.canSubmit, onClick = actions::submit)
             }
         }
     }

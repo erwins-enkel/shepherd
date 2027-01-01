@@ -15,12 +15,17 @@ import run.shepherd.android.api.models.MergeMethod
 import run.shepherd.android.api.models.MergeStateStatus
 import run.shepherd.android.api.models.PrReviewTrigger
 import run.shepherd.android.api.models.PrState
+import run.shepherd.android.api.models.PlacementPreview
+import run.shepherd.android.api.models.PlacementRequest
 import run.shepherd.android.api.models.RelaunchRequest
 import run.shepherd.android.api.models.RelaunchResult
 import run.shepherd.android.api.models.RenameResult
 import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.RepoConfig
+import run.shepherd.android.api.models.RequirementsDeriveRequest
 import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.SessionMoveRequest
+import run.shepherd.android.api.models.SessionMoveResponse
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.api.models.SteerLogEntry
 import run.shepherd.android.api.models.WorktreeStatus
@@ -28,6 +33,7 @@ import run.shepherd.android.herd.NOW
 import run.shepherd.android.herd.git
 import run.shepherd.android.herd.session
 import run.shepherd.android.server.ActionServer
+import run.shepherd.android.server.MachineServer
 import run.shepherd.android.server.MergeStep
 import run.shepherd.android.server.ReviewerList
 import run.shepherd.android.server.SendProblem
@@ -63,6 +69,7 @@ class FakeActions : ActionServer {
     var steered: Written<Boolean> = Written.Done(true)
     var relaunched: Written<RelaunchResult> = Written.Done(RelaunchResult(session("s2"), archived = true))
     var replaced: Written<Session> = Written.Done(session())
+    var moved: Written<SessionMoveResponse> = Written.Done(SessionMoveResponse(archived = true, session = session("moved")))
     var reviewed: Written<PrReviewTrigger> = Written.Done(PrReviewTrigger.started)
     var merged: Written<MergeStep> = Written.Done(MergeStep.Merged)
     var closed: Written<Unit> = Written.Done(Unit)
@@ -86,6 +93,7 @@ class FakeActions : ActionServer {
     var gitAfter: (() -> Unit)? = null
     var relaunch: RelaunchRequest? = null
     val replacements = mutableListOf<ComposeReplaceRequest>()
+    val moves = mutableListOf<SessionMoveRequest>()
     val merges = mutableListOf<MergeConfirmation>()
     val choices = mutableListOf<Pair<MergeMethod?, Boolean>>()
 
@@ -115,6 +123,8 @@ class FakeActions : ActionServer {
 
     override suspend fun replace(id: String, choice: ComposeReplaceRequest) =
         write("replace") { replaced.also { replacements += choice } }
+
+    override suspend fun move(id: String, choice: SessionMoveRequest) = write("move") { moved.also { moves += choice } }
 
     override suspend fun autopilot(id: String, on: Boolean) = write("autopilot $on") { plain }
 
@@ -177,6 +187,16 @@ class FakeActions : ActionServer {
     override suspend fun mythosAvailable() = false
 }
 
+/** A server that says where a session can go on. A null [answer] is one that doesn't know the choice. */
+class FakeMachines : MachineServer {
+    var answer: () -> PlacementPreview? = { null }
+    val asked = mutableListOf<PlacementRequest>()
+
+    override suspend fun preview(request: PlacementRequest) = answer().also { asked += request }
+
+    override suspend fun derive(request: RequirementsDeriveRequest) = error("not asked here")
+}
+
 /** One session's actions against [server], with a situation the test changes. */
 class Bench(scope: CoroutineScope, var now: ActionSituation? = situation(), val server: FakeActions = FakeActions()) {
     var refreshes = 0
@@ -190,14 +210,18 @@ class Bench(scope: CoroutineScope, var now: ActionSituation? = situation(), val 
     var clock = NOW
     val steers = mutableListOf<String>()
     var steered: SendProblem? = null
-    val listed = mutableListOf<Pair<String, Feedback>>()
+    val machines = FakeMachines()
+    val listed = mutableListOf<Pair<String, Feedback?>>()
+    val held = mutableListOf<Feedback>()
     val actions =
         SessionActions(
             "s1",
             server,
+            machines,
             { now },
             { refreshes++ },
             { session, done -> listed += session.id to done },
+            { held += it },
             scope,
             { "request ${++ids}" },
             { pr },

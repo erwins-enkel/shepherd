@@ -19,7 +19,7 @@
       "feature": "Sessions and epics of connected machines",
       "ios": ["Sessions/IOSRemoteSessionDetailView.swift", "MultiServer/IOSRemoteEpics.swift"],
       "status": "partial",
-      "reason": "Epics of connected machines are missing. Their sessions can be read, answered and written to, but not merged or ended, and plans not decided (#4839)."
+      "reason": "Epics of connected machines are missing. Their sessions can be read, answered and written to, but not merged, ended or continued with another CLI, and plans not decided (#4839)."
     }
   ]
 }

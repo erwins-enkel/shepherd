@@ -191,7 +191,7 @@ class SessionActionsTest {
         submit(bench)
         assertEquals(RelaunchRequest("/repos/b", "develop", "Again", sandboxProfile = SandboxProfile.autonomous), bench.server.relaunch)
         assertEquals(Departure.Replaced("s2"), bench.actions.departure)
-        assertEquals(listOf("s2" to done(words(R.string.relaunch_done, "TASK-s2"))), bench.listed)
+        assertEquals(listOf<Pair<String, Feedback?>>("s2" to done(words(R.string.relaunch_done, "TASK-s2"))), bench.listed)
     }
 
     @Test

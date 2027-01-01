@@ -96,12 +96,17 @@ private fun Follow(connection: ServerConnection, lens: HerdLens, history: Boolea
     OnLeave(merged, merged::cancel)
 }
 
-/** The home screen: what there is to do and what was done on every connected server. [onNew] may name one. */
+/**
+ * The home screen: what there is to do and what was done on every connected server. [opened] and
+ * [openedEpic]: what is open beside it. [onNew] may name a server.
+ */
 @Composable
 fun HerdScreen(
     connections: List<ServerConnection>,
     model: HerdViewModel,
     notices: @Composable () -> Unit,
+    opened: SessionKey?,
+    openedEpic: ServerEpic?,
     onOpen: (SessionKey) -> Unit,
     onRecap: (SessionKey) -> Unit,
     onEpic: (ServerEpic) -> Unit,
@@ -271,7 +276,7 @@ fun HerdScreen(
                     }
                     if (state.controls.layout.byRepo && state.merged.isNotEmpty()) item("clear merged") { clear() }
                     content(state, refresh, clear, {
-                        connections.firstOrNull { at -> at.profile.id == it }?.let { EpicRows(it, model::unfold, onEpic, onOpen) }
+                        connections.firstOrNull { at -> at.profile.id == it }?.let { EpicRows(it, openedEpic, model::unfold, onEpic, onOpen) }
                     }, onToggle = { section ->
                         when (section) {
                             is HerdSection.Stage -> model.toggle(section.stage)
@@ -287,9 +292,11 @@ fun HerdScreen(
                             row,
                             actions,
                             dimmed = !row.origin.live,
+                            opened = at == opened,
                             swiped = swiped == at,
                             onSwiped = { open -> if (open) swiped = at else if (swiped == at) swiped = null },
                             onRefresh = refresh,
+                            onExplain = { explanation = it },
                             onAction = { action ->
                                 swiped = null
                                 if (action == SessionAction.End) ending = at
@@ -303,6 +310,7 @@ fun HerdScreen(
                             onOpen = { onOpen(at) },
                         )
                     }
+                    items(state.settles, key = { "settle ${it.key}" }) { PendingSettleRow(it) { explanation = it } }
                 }
             }
         }
@@ -350,6 +358,8 @@ fun HerdScreen(
         }
     // Here and not in the row, which leaves the screen when the list moves.
     ending?.let { at ->
+        // The session beside the list shows its sheets itself.
+        if (at == opened) return@let
         val connection = connections.firstOrNull { it.profile.id == at.server } ?: return@let
         val actions = remember(connection, at) { connection.actions.of(at.session) }
         OnLeave(actions, actions::leave)
@@ -455,9 +465,11 @@ private fun SessionRow(
     row: HerdRow,
     actions: SessionActions,
     dimmed: Boolean,
+    opened: Boolean,
     swiped: Boolean,
     onSwiped: (Boolean) -> Unit,
     onRefresh: () -> Unit,
+    onExplain: (Explanation) -> Unit,
     onAction: (SessionAction) -> Unit,
     onRepo: (() -> Unit)?,
     onOpen: () -> Unit,
@@ -470,15 +482,18 @@ private fun SessionRow(
                 row,
                 // Still readable, but visibly not current.
                 Modifier.alpha(if (dimmed) 0.8f else 1f),
+                opened,
                 onRefresh,
                 onAction,
                 onLongPress = { menu = offers },
+                onExplain,
                 onRepo,
                 onOpen = { if (swiped) onSwiped(false) else onOpen() },
             )
             QuickMenu(row, menu && offers, { menu = false }, onRepo, onAction)
         }
-        ActionOutcome(actions, Modifier.padding(horizontal = 4.dp))
+        // The session beside the list says it itself.
+        if (!opened) ActionOutcome(actions, Modifier.padding(horizontal = 4.dp))
     }
 }
 

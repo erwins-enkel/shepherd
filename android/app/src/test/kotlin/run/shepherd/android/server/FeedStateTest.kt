@@ -8,7 +8,9 @@ import kotlin.test.assertSame
 import kotlinx.serialization.json.encodeToJsonElement
 import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.PrState
+import run.shepherd.android.actions.CiRestartFailure
 import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.SessionCiRestartFailedEvent
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.epics.EpicKey
@@ -223,6 +225,14 @@ class FeedStateTest {
     fun `an agent's process follows its event`() {
         val gone = herd.copy(agentAlive = mapOf("s1" to true)).on("claude-alive", """{"id":"s1","claudeAlive":false,"liveness":"husk"}""")
         assertEquals(mapOf("s1" to false), gone.agentAlive)
+    }
+
+    @Test
+    fun `each failed restart of CI is news of its own`() {
+        val once = HerdData(listOf(session("s1"))).on("ci-restart-failed", """{"id":"s1","reason":"cancel"}""")
+        assertEquals(CiRestartFailure(SessionCiRestartFailedEvent.Reason.cancel, 1), once.restartFailures["s1"])
+        val twice = once.on("ci-restart-failed", """{"id":"s1","reason":"cancel"}""")
+        assertEquals(2, twice.restartFailures["s1"]?.count)
     }
 
     @Test

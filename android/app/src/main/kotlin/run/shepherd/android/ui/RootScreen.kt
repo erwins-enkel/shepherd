@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.UUID
@@ -33,6 +34,7 @@ import run.shepherd.android.push.PushStore
 import run.shepherd.android.server.ServerNotice
 import run.shepherd.android.server.Servers
 import run.shepherd.android.server.ServersState
+import run.shepherd.android.updates.AppUpdate
 
 /**
  * No server connected: the form or the scanner. Else the session list of all of them, and over it whatever was
@@ -42,6 +44,7 @@ import run.shepherd.android.server.ServersState
 fun RootScreen(
     servers: Servers,
     pushes: PushStore,
+    update: AppUpdate,
     noteTarget: NoteTargetViewModel,
     connect: ConnectViewModel,
     herd: HerdViewModel,
@@ -106,7 +109,7 @@ fun RootScreen(
         }
         else -> {
             NotificationPermission(known.connections, pushes)
-            Connected(known, noteTarget, herd, settings, quickActions, pins, onCommandBar, notices, add)
+            Connected(known, update, noteTarget, herd, settings, quickActions, pins, onCommandBar, notices, add)
             // A link was opened although the form isn't on the screen.
             form.problem?.let { problem ->
                 AlertDialog(
@@ -134,6 +137,7 @@ private fun Notices(known: ServersState, onDismiss: (ServerNotice) -> Unit) {
 @Composable
 private fun Connected(
     known: ServersState,
+    update: AppUpdate,
     noteTarget: NoteTargetViewModel,
     herd: HerdViewModel,
     settings: SettingsViewModel,
@@ -203,6 +207,82 @@ private fun Connected(
         onCommandBar(if (searchable) ({ searching = true }) else null)
         onDispose { onCommandBar(null) }
     }
+    val twoPanes = Panes.two(LocalWindowInfo.current.containerDpSize)
+    val opened = session != null || epicServer != null || recapServer != null
+    // Both sides keep their place under the same key in one column and in two.
+    val detail: @Composable () -> Unit = {
+        when {
+            session != null -> {
+                val back = {
+                    sessions = sessions.dropLast(1)
+                    screens.removeState(session)
+                }
+                BackHandler(onBack = back)
+                screens.SaveableStateProvider(session) {
+                    // Whatever a session mentions is on the same server.
+                    val open = { id: String ->
+                        val next = SessionKey(session.server, id)
+                        sessions = sessions.takeWhile { it != next } + next
+                    }
+                    known.connection(session.server)?.let { connection ->
+                        SessionScreen(connection, session.session, back, open) { replacement ->
+                            back()
+                            open(replacement)
+                        }
+                    }
+                }
+            }
+            epicServer != null ->
+                epic?.let { at ->
+                    val back = {
+                        epic = null
+                        screens.removeState(at)
+                    }
+                    BackHandler(onBack = back)
+                    screens.SaveableStateProvider(at) {
+                        EpicScreen(epicServer, at.key, back, { sessions = listOf(SessionKey(at.server, it)) }) { newTaskOn = at.server }
+                    }
+                }
+            recapServer != null -> {
+                BackHandler { recap = null }
+                recap?.let { RecapScreen(recapServer, it.session) { recap = null } }
+            }
+        }
+    }
+    val list: @Composable () -> Unit = {
+        screens.SaveableStateProvider("list") {
+            HerdScreen(
+                known.connections,
+                herd,
+                notices = {
+                    AppUpdateHint(update)
+                    notices()
+                },
+                opened = session.takeIf { twoPanes },
+                openedEpic = epic.takeIf { twoPanes && session == null },
+                // Beside the list something may be open already.
+                onOpen = {
+                    sessions = listOf(it)
+                    recap = null
+                    epic = null
+                },
+                onRecap = {
+                    sessions = emptyList()
+                    recap = it
+                    epic = null
+                },
+                onEpic = {
+                    sessions = emptyList()
+                    recap = null
+                    epic = it
+                },
+                onNew = { newTaskOn = it ?: herd.taskServer(known.connections) },
+                onSettings = { inSettings = true },
+                onRepo = { places = listOf(it) },
+                onSearch = { searching = true },
+            )
+        }
+    }
     when {
         // The app icon's menu opens it over anything, and closing it leads back there.
         task != null ->
@@ -225,67 +305,21 @@ private fun Connected(
         }
         inSettings -> {
             BackHandler { inSettings = false }
-            SettingsScreen(known, settings, notices, { inSettings = false }, { places = listOf(RepoPlace.Directory) }, onAdd)
+            SettingsScreen(known, settings, update, notices, { inSettings = false }, { places = listOf(RepoPlace.Directory) }, onAdd)
         }
-        session != null -> {
-            val back = {
-                sessions = sessions.dropLast(1)
-                screens.removeState(session)
-            }
-            BackHandler(onBack = back)
-            screens.SaveableStateProvider(session) {
-                // Whatever a session mentions is on the same server.
-                val open = { id: String ->
-                    val next = SessionKey(session.server, id)
-                    sessions = sessions.takeWhile { it != next } + next
-                }
-                known.connection(session.server)?.let { connection ->
-                    SessionScreen(connection, session.session, back, open) { replacement ->
-                        back()
-                        open(replacement)
-                    }
-                }
-            }
-        }
-        epicServer != null ->
-            epic?.let { at ->
-                val back = {
-                    epic = null
-                    screens.removeState(at)
-                }
-                BackHandler(onBack = back)
-                screens.SaveableStateProvider(at) {
-                    EpicScreen(epicServer, at.key, back, { sessions = listOf(SessionKey(at.server, it)) }) { newTaskOn = at.server }
-                }
-            }
-        recapServer != null -> {
-            BackHandler { recap = null }
-            recap?.let { RecapScreen(recapServer, it.session) { recap = null } }
-        }
-        else ->
-            screens.SaveableStateProvider("list") {
-                HerdScreen(
-                    known.connections,
-                    herd,
-                    notices,
-                    onOpen = { sessions = listOf(it) },
-                    onRecap = { recap = it },
-                    onEpic = { epic = it },
-                    onNew = { newTaskOn = it ?: herd.taskServer(known.connections) },
-                    onSettings = { inSettings = true },
-                    onRepo = { places = listOf(it) },
-                    onSearch = { searching = true },
-                )
-            }
+        else -> Panes(twoPanes, list, detail.takeIf { opened })
     }
     if (searching && searchable) {
         val state by herd.state.collectAsStateWithLifecycle()
         // Kept while the bar is open: another one would end a recording.
         val speaker = remember { herd.taskServer(known.connections) }
-        val list = {
-            sessions = emptyList()
-            recap = null
-            epic = null
+        val showList = {
+            // In two columns the list is in sight anyway.
+            if (!twoPanes) {
+                sessions = emptyList()
+                recap = null
+                epic = null
+            }
         }
         CommandBarSheet(
             state,
@@ -299,11 +333,11 @@ private fun Connected(
                     is CommandAction.NextNeedsYou -> sessions = listOf(action.session)
                     is CommandAction.PickRepo -> {
                         herd.find(action.name)
-                        list()
+                        showList()
                     }
                     is CommandAction.PickLens -> {
                         herd.pick(action.lens)
-                        list()
+                        showList()
                     }
                     CommandAction.NewTask -> newTaskOn = herd.taskServer(known.connections)
                     CommandAction.ManageServers -> inSettings = true

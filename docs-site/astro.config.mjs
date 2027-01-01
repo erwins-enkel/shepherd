@@ -127,6 +127,7 @@ export default defineConfig({
             { label: "Operating Shepherd", slug: "operating" },
             // Imported from docs/machines.md by scripts/sync-docs.mjs.
             { label: "Run tasks on another machine", slug: "machines" },
+            { label: "Shepherd for Android", slug: "android" },
             { label: "Shared repository rules", slug: "repo-config" },
             { label: "Claude Ship", slug: "claude-ship" },
             { label: "Authoring an epic", slug: "authoring-epics" },

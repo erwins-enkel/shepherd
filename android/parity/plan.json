@@ -29,7 +29,7 @@
       "id": "goal",
       "feature": "Goal chip",
       "ios": ["Plan/IOSGoalChip.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "build-queue",
@@ -39,8 +39,7 @@
         "Plan/IOSBuildQueuePhoneState.swift",
         "Plan/IOSBuildQueueStepEditor.swift"
       ],
-      "status": "partial",
-      "reason": "The step editor has no voice input."
+      "status": "done"
     }
   ]
 }

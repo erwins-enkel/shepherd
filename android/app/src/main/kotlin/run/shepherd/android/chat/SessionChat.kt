@@ -105,6 +105,20 @@ class SessionChat(
             save()
         }
 
+    /** Ends with the chat's screen or the operator's next message. */
+    var jump by mutableStateOf<ChatJump?>(null)
+        private set
+
+    private var jumps = 0
+
+    fun show(call: String?) {
+        jump = ChatJump(call, ++jumps, ChatJump.Phase.Looking).lookIn(state.value.messages, fresh = false)
+    }
+
+    fun endJump() {
+        jump = null
+    }
+
     /** How many files were left out of the last selection because there were too many. */
     var leftOut by mutableStateOf(0)
         private set
@@ -148,6 +162,7 @@ class SessionChat(
         try {
             val messages = read()
             mutableState.value = mutableState.value.copy(messages = messages, loadProblem = null)
+            jump = jump?.lookIn(messages, fresh = true)
             reconcile()
         } catch (e: ServerProblemException) {
             mutableState.value = mutableState.value.copy(loadProblem = e.problem)
@@ -157,6 +172,7 @@ class SessionChat(
     fun send() {
         val typed = draft
         if (!canSend) return
+        endJump()
         val sent = files.rows.map { it.file }
         val send = pending(ReplyText.of(typed, sent))
         mutableState.value = state.value.copy(sending = true, sendProblem = null, steer = null)
@@ -198,6 +214,7 @@ class SessionChat(
     fun steer(steer: ComposeSteer) {
         val before = state.value
         if (before.busy || steer.text.isBlank()) return
+        endJump()
         val send = pending(steer.text.trim())
         mutableState.value = before.copy(sent = before.sent + send, steer = SteerSend(steer.id, SteerSend.Phase.Sending))
         // Saved first, as with a reply.

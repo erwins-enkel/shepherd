@@ -75,11 +75,13 @@ class Dictations(
     fun of(draft: String, read: () -> String, write: (String) -> Unit): Dictation = drafts.getOrPut(draft) { detached(read, write) }
 
     /** For a text that ends with its screen. Each call makes a new one. */
-    fun detached(read: () -> String, write: (String) -> Unit) =
+    fun detached(read: () -> String, write: (String) -> Unit) = detached(WritingField(read, write))
+
+    fun detached(field: WritingField) =
         Dictation(
             engine = PhoneDictationEngine(phone.microphone, phone.speech, ::agreedRecognizer, { whisper.known }, lock, scope),
             finalize = finalizer::finalize,
-            field = WritingField(read, write),
+            field = field,
             language = { language },
             scope = scope,
             now = now,

@@ -36,6 +36,8 @@ data class PrSituation(
     /** Changed files that the server merges only after someone looked at them. */
     val signOff: AutoMergeWait? = null,
     val owed: PostMergeSteps? = null,
+    /** The last restart of its CI that failed on the way. */
+    val restartFailure: CiRestartFailure? = null,
     /** Everything above was read at least once, so what is missing isn't there. */
     val complete: Boolean = true,
 ) {
@@ -74,6 +76,7 @@ data class PrSituation(
                         ?.firstOrNull { it.sessionId == id && it.code == MergeWaitCode.protected_paths }
                         ?.takeIf { git?.state == PrState.`open` },
                 owed = ManualSteps.owed(herd.owedSteps?.get(id)),
+                restartFailure = herd.restartFailures[id],
                 complete =
                     herd.reviewComments != null &&
                         herd.autoMerge != null &&

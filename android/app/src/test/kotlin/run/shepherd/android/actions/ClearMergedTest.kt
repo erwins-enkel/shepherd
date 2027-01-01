@@ -40,7 +40,7 @@ class ClearMergedTest {
         val server = FakeActions()
         var live = true
         var refreshes = 0
-        val clear = ClearMerged(server, "studio", { live }, { refreshes++ }, scope)
+        val clear = ClearMerged(server, { "studio" }, { live }, { refreshes++ }, scope)
     }
 
     private fun TestScope.asked(vararg ids: String) =

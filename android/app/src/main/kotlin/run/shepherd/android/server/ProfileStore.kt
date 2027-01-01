@@ -10,8 +10,8 @@ import okhttp3.HttpUrl
 /** One Shepherd the app talks to. */
 data class ServerProfile(
     val baseUrl: HttpUrl,
-    /** With the port if it isn't the usual one: two servers can run on one machine. */
-    val name: String = if (baseUrl.port == HttpUrl.defaultPort(baseUrl.scheme)) baseUrl.host else "${baseUrl.host}:${baseUrl.port}",
+    /** The operator's own, or [hostName]. */
+    val name: String = hostName(baseUrl),
     val id: UUID = UUID.randomUUID(),
     /** The operator wants it in the list. Otherwise it is parked: still signed in, but left alone. */
     val connected: Boolean = true,
@@ -21,6 +21,15 @@ data class ServerProfile(
     /** The address as the operator would type it. */
     val address: String
         get() = baseUrl.toString().removeSuffix("/")
+
+    /** Called [name] from now on, or by its address again when that is blank. */
+    fun called(name: String) = copy(name = name.trim().ifEmpty { hostName(baseUrl) })
+
+    companion object {
+        /** With the port if it isn't the usual one: two servers can run on one machine. */
+        fun hostName(baseUrl: HttpUrl): String =
+            if (baseUrl.port == HttpUrl.defaultPort(baseUrl.scheme)) baseUrl.host else "${baseUrl.host}:${baseUrl.port}"
+    }
 }
 
 /** The known servers, without their tokens. */

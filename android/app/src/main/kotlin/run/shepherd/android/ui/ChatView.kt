@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,8 +39,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -55,7 +60,9 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import run.shepherd.android.R
+import run.shepherd.android.api.models.ActivityEntry
 import run.shepherd.android.api.models.Session
+import run.shepherd.android.chat.ChatJump
 import run.shepherd.android.chat.ChatLog
 import run.shepherd.android.chat.ChatState
 import run.shepherd.android.chat.ChatTimeline
@@ -72,9 +79,8 @@ import run.shepherd.android.task.Attachments
 
 /** The conversation with the agent. It is read again and again only while this is on the screen. */
 @Composable
-fun ChatView(connection: ServerConnection, session: Session, onOpen: (String) -> Unit) {
+fun ChatView(connection: ServerConnection, chat: SessionChat, session: Session, onOpen: (String) -> Unit) {
     val host = session.host?.instanceId
-    val chat = remember(connection, session.id, host) { connection.chats.of(session.id, host) }
     val state by chat.state.collectAsStateWithLifecycle()
     val log by rememberLog(connection, session, chat)
     val lifecycle = LocalLifecycleOwner.current
@@ -83,6 +89,7 @@ fun ChatView(connection: ServerConnection, session: Session, onOpen: (String) ->
             chat.poll(connection.feed.state.mapNotNull { feed -> feed.session(session.id)?.status })
         }
     }
+    DisposableEffect(chat) { onDispose(chat::endJump) }
     val openLink = rememberLinkOpener()
     val openInBrowser = { openLink(connection.webAddress(session.id)) }
     val feed by connection.feed.state.collectAsStateWithLifecycle()
@@ -100,7 +107,8 @@ fun ChatView(connection: ServerConnection, session: Session, onOpen: (String) ->
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     StatusLine(stringResource(R.string.native_ios_chat_load_failed), Palette.Red)
                 }
-            Box(Modifier.weight(1f).fillMaxWidth()) { Conversation(state, log, onOpen, openInBrowser) }
+            if (chat.jump?.phase == ChatJump.Phase.Missing) JumpMissed(chat::endJump)
+            Box(Modifier.weight(1f).fillMaxWidth()) { Conversation(state, log, chat.jump, onOpen, openInBrowser) }
             HorizontalDivider()
             Column(Modifier.heightIn(max = promptHeight)) {
                 GrantSituation.of(feed, session.id)?.let { GrantCards(grants, it) }
@@ -112,6 +120,18 @@ fun ChatView(connection: ServerConnection, session: Session, onOpen: (String) ->
         }
     }
 }
+
+@Composable
+private fun JumpMissed(onClose: () -> Unit) =
+    Row(Modifier.fillMaxWidth().background(Palette.Panel).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.android_chat_call_missing),
+            Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            color = Palette.Muted,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        TextButton(onClose) { Text(stringResource(R.string.common_close)) }
+    }
 
 /** Null until the first one is ready. */
 @Composable
@@ -139,7 +159,7 @@ private sealed interface Line {
 }
 
 @Composable
-private fun Conversation(state: ChatState, log: ChatLog?, onOpen: (String) -> Unit, openInBrowser: () -> Unit) {
+private fun Conversation(state: ChatState, log: ChatLog?, jump: ChatJump?, onOpen: (String) -> Unit, openInBrowser: () -> Unit) {
     // Newest first: the list grows upwards from the text field.
     val lines =
         remember(log) {
@@ -150,12 +170,20 @@ private fun Conversation(state: ChatState, log: ChatLog?, onOpen: (String) -> Un
     val list = rememberLazyListState()
     val newest = lines.firstOrNull()
     var shown by remember { mutableStateOf<String?>(null) }
+    val target = jump?.takeIf { it.phase == ChatJump.Phase.Found }
+    val place = lines.indexOfFirst { it is Line.Message && target != null && it.item.row.has(target.call) }
+    LaunchedEffect(target?.request, place >= 0) {
+        if (target == null || place < 0) return@LaunchedEffect
+        withFrameNanos {}
+        // Not at the very edge: what was said around it is the reason to come here.
+        list.scrollToItem(place, -list.layoutInfo.viewportSize.height / 3)
+    }
     LaunchedEffect(newest?.key) {
         // The list holds on to what it shows, so a new line stays out of sight below it. It does so when it
         // is laid out; scrolling before that has no effect.
         withFrameNanos {}
         val bottom = list.layoutInfo.visibleItemsInfo.firstOrNull()?.key
-        if (shown != null && (bottom == shown || newest is Line.Waiting)) list.scrollToItem(0)
+        if (target == null && shown != null && (bottom == shown || newest is Line.Waiting)) list.scrollToItem(0)
         shown = newest?.key
     }
     val description = stringResource(R.string.session_chat_log)
@@ -168,7 +196,7 @@ private fun Conversation(state: ChatState, log: ChatLog?, onOpen: (String) -> Un
     ) {
         items(lines, key = { it.key }, contentType = { (it as? Line.Message)?.item?.row?.kind }) { line ->
             when (line) {
-                is Line.Message -> Message(line.item, onOpen)
+                is Line.Message -> Message(line.item, target?.takeIf { line.item.row.has(it.call) }, onOpen)
                 is Line.Waiting ->
                     OperatorText(line.send.text) {
                         Text(
@@ -195,7 +223,7 @@ private fun Conversation(state: ChatState, log: ChatLog?, onOpen: (String) -> Un
 }
 
 @Composable
-private fun Message(item: ChatLog.Item, onOpen: (String) -> Unit) =
+private fun Message(item: ChatLog.Item, target: ChatJump?, onOpen: (String) -> Unit) =
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (item.mark.turn) HorizontalDivider()
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -205,12 +233,12 @@ private fun Message(item: ChatLog.Item, onOpen: (String) -> Unit) =
                 color = Palette.Muted,
                 style = MaterialTheme.typography.labelMedium,
             )
-            Box(Modifier.weight(1f)) { MessageContent(item, onOpen) }
+            Box(Modifier.weight(1f)) { MessageContent(item, target, onOpen) }
         }
     }
 
 @Composable
-private fun MessageContent(item: ChatLog.Item, onOpen: (String) -> Unit) {
+private fun MessageContent(item: ChatLog.Item, target: ChatJump?, onOpen: (String) -> Unit) {
     val entry = item.row.entry
     val calls = item.row.calls
     when (item.row.kind) {
@@ -233,15 +261,31 @@ private fun MessageContent(item: ChatLog.Item, onOpen: (String) -> Unit) {
         Kind.Tools ->
             Collapsed(
                 if (calls.size == 1) stringResource(R.string.chat_tools_one)
-                else stringResource(R.string.chat_tools_many, calls.size.toString())
+                else stringResource(R.string.chat_tools_many, calls.size.toString()),
+                openFor = target?.request,
             ) {
-                for (call in calls) {
-                    ToolName(call)
-                    Text(call.summary, color = Palette.Muted, style = MaterialTheme.typography.bodySmall)
-                }
+                for (call in calls) Call(call, marked = target != null && call.toolUseId == target.call)
             }
     }
 }
+
+private fun ChatTimeline.Row.has(call: String?) = calls.any { it.toolUseId == call }
+
+/** [marked]: the operator came here for it. */
+@Composable
+private fun Call(call: ActivityEntry, marked: Boolean) =
+    Column(
+        if (marked)
+            Modifier.fillMaxWidth()
+                .drawBehind { drawRect(Palette.Blue, size = Size(3.dp.toPx(), size.height)) }
+                .padding(start = 10.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite }
+        else Modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ToolName(call)
+        Text(call.summary, color = Palette.Muted, style = MaterialTheme.typography.bodySmall)
+    }
 
 /** Something the operator wrote. Not Markdown: it reads as it was typed. */
 @Composable
@@ -262,9 +306,11 @@ private fun OperatorText(text: String, note: @Composable ColumnScope.() -> Unit 
         note()
     }
 
+/** Opens by itself for each new [openFor]. */
 @Composable
-private fun Collapsed(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun Collapsed(title: String, openFor: Int? = null, content: @Composable ColumnScope.() -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(openFor) { if (openFor != null) open = true }
     val state = stringResource(if (open) R.string.native_ios_group_expanded else R.string.native_ios_group_collapsed)
     Column {
         Box(
@@ -344,7 +390,7 @@ private fun Composer(
             SendFailure(problem, problemText(problem), openInBrowser)
         }
         (state.steer?.phase as? SteerSend.Phase.Failed)?.let { SendFailure(it.problem, steerProblemText(it.problem), openInBrowser) }
-        SteerBar(connection.steers, session, state.steer, enabled && !state.busy, chat::steer)
+        SteerBar(connection.steers, dictations, session, state.steer, enabled && !state.busy, chat::steer)
         Files(chat, editable = !state.sending)
         Row(verticalAlignment = Alignment.Bottom) {
             val label = stringResource(R.string.session_chat_input_label)

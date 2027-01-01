@@ -3,7 +3,7 @@
 **Ship more with AI coding agents. Spend less time managing them.**
 
 Shepherd brings your coding agents, tasks and pull requests into one place. See what's moving,
-what needs you and what's ready to ship — from your browser, phone, or the new **native macOS app**.
+what needs you and what's ready to ship — from your browser, or the native **macOS**, **iPhone** and **Android** apps.
 
 [![CI](https://github.com/erwins-enkel/shepherd/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/erwins-enkel/shepherd/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/erwins-enkel/shepherd)](https://github.com/erwins-enkel/shepherd/releases)
@@ -88,12 +88,12 @@ The app is signed and notarized by Apple, and updates install automatically.
 
 ## Built for the way you work
 
-| When you want to…                  | Shepherd helps you…                                                            |
-| ---------------------------------- | ------------------------------------------------------------------------------ |
-| Make progress across several tasks | Run agents in parallel and see their status in one place.                      |
-| Spend less time chasing updates    | Find sessions that need attention and inspect their work directly.             |
-| Delegate without losing oversight  | Review plans and changes, steer live sessions and control automation per repo. |
-| Step away from your desk           | Follow the same work from the browser on your phone.                           |
+| When you want to…                  | Shepherd helps you…                                                               |
+| ---------------------------------- | --------------------------------------------------------------------------------- |
+| Make progress across several tasks | Run agents in parallel and see their status in one place.                         |
+| Spend less time chasing updates    | Find sessions that need attention and inspect their work directly.                |
+| Delegate without losing oversight  | Review plans and changes, steer live sessions and control automation per repo.    |
+| Step away from your desk           | Follow the same work on your phone: in the browser, or the iPhone or Android app. |
 
 Shepherd is actively developed and used in production by its authors. The browser experience
 has the broadest feature set; the native Mac app is catching up. Linux is the fully supported

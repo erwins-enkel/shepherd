@@ -53,7 +53,7 @@ data class SessionCard(
             val badges = SessionBadges.items(session, block, git, verdict, reviewing, showCli, now).toMutableList()
             ClaudeShipBadge.of(git)?.let { badges.add(badges.indexOfFirst { badge -> badge.id == "pr" } + 1, it) }
             PlanGateChip.badge(session, gate, session.id in data.planReviewRunning)?.let(badges::add)
-            if (hasGoal(session)) badges += SessionBadge("goal", words(R.string.goalchip_label), Tint.Muted)
+            if (GoalChip.of(session) != null) badges += SessionBadge("goal", words(R.string.goalchip_label), Tint.Muted)
             val asks = session.planPhase == Session.PlanPhase.planning && PlanGateChip.questionsUnanswered(gate)
             if (asks || session.autopilotPaused || block?.shape == BlockReason.Shape.yesMinusNo)
                 badges += SessionBadge("answer", words(R.string.hold_cta_answer), Tint.Blue)
@@ -80,15 +80,6 @@ data class SessionCard(
                     if (shown == SessionStatus.running) HerdHeartbeat.cells(activity, now) else emptyList(),
             )
         }
-
-        /** A goal still held after planning is a leftover. */
-        private fun hasGoal(session: Session): Boolean =
-            !session.goalCondition.isNullOrBlank() &&
-                when (session.goalState) {
-                    Session.GoalState.active -> true
-                    Session.GoalState.held -> session.planPhase == Session.PlanPhase.planning
-                    else -> false
-                }
 
         fun statusText(status: SessionStatus): Int =
             when (status) {

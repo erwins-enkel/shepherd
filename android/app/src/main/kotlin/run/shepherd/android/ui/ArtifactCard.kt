@@ -41,7 +41,7 @@ import run.shepherd.android.merge.ArtifactRules
 
 /** What the session published, newest first (`IOSArtifactCard.swift`). Shown while there is no merge card. */
 @Composable
-fun ArtifactCard(artifacts: List<SessionArtifact>, canHide: Boolean, onHide: () -> Unit) {
+fun ArtifactCard(artifacts: List<SessionArtifact>, canHide: Boolean, onHide: () -> Unit, onShow: (call: String?) -> Unit) {
     val newest = artifacts.first()
     val browse = rememberLinkOpener()
     var menu by rememberSaveable { mutableStateOf(false) }
@@ -69,15 +69,21 @@ fun ArtifactCard(artifacts: List<SessionArtifact>, canHide: Boolean, onHide: () 
                 Text("⋯", Modifier.semantics { contentDescription = more }, style = MaterialTheme.typography.titleLarge)
             }
             DropdownMenu(menu, { menu = false }, containerColor = Palette.Panel2) {
-                ArtifactItems(artifacts, canHide, onHide) { menu = false }
+                ArtifactItems(artifacts, canHide, onHide, onShow) { menu = false }
             }
         }
     }
 }
 
-/** What can be done with [artifacts], as entries of a menu. [onPick] closes it. */
+/** What can be done with [artifacts], as entries of a menu. [onShow] goes to the call that published one, [onPick] closes the menu. */
 @Composable
-fun ArtifactItems(artifacts: List<SessionArtifact>, canHide: Boolean, onHide: () -> Unit, onPick: () -> Unit) {
+fun ArtifactItems(
+    artifacts: List<SessionArtifact>,
+    canHide: Boolean,
+    onHide: () -> Unit,
+    onShow: (call: String?) -> Unit,
+    onPick: () -> Unit,
+) {
     val context = LocalContext.current
     val browse = rememberLinkOpener()
     val newest = artifacts.first()
@@ -106,6 +112,7 @@ fun ArtifactItems(artifacts: List<SessionArtifact>, canHide: Boolean, onHide: ()
     Open(newest)
     Item(stringResource(R.string.native_ios_artifact_share)) { share(context, newest) }
     Item(stringResource(R.string.artifactrow_copy)) { copy(context, newest, copied) }
+    Item(stringResource(R.string.artifactrow_show_in_chat)) { onShow(newest.toolUseId) }
     Item(stringResource(R.string.artifactrow_hide), enabled = canHide, onClick = onHide)
     if (artifacts.size > 1) {
         Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {

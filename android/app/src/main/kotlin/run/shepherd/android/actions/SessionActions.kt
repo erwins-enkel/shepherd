@@ -72,6 +72,7 @@ class SessionActions(
     pullRequest: () -> PrSituation?,
     /** Types into the agent's prompt. See [PrFollowUp] for when the server starts the agent for it. */
     steer: suspend (text: String) -> SendProblem?,
+    now: () -> Long,
 ) {
     private val lane = ActionLane(current, refresh, scope)
 
@@ -85,6 +86,7 @@ class SessionActions(
     val continueWith = ContinueWith(id, server, lane, newId)
     val merge = PrMerge(id, server, lane, pullRequest) { depart(Departure.Ended) }
     val followUp = PrFollowUp(id, server, steer, lane, pullRequest)
+    val pulse = SessionPulse(id, server, lane, pullRequest, { autopilot?.on == true }, now)
 
     val busy: Boolean
         get() = lane.busy
@@ -129,6 +131,7 @@ class SessionActions(
         lane.leave()
         end.leave()
         merge.leave()
+        pulse.leave()
     }
 
     fun dismissFeedback() {
@@ -328,7 +331,7 @@ class SessionActions(
 class ServerActions(
     private val server: ActionServer,
     private val feed: SessionFeed,
-    serverName: String,
+    serverName: () -> String,
     /** On the main thread. */
     private val scope: CoroutineScope,
     private val now: () -> Long,
@@ -354,6 +357,7 @@ class ServerActions(
                 newId,
                 { PrSituation.of(feed.state.value, id, now()) },
                 { steer(id, it) },
+                now,
             )
         }
 }

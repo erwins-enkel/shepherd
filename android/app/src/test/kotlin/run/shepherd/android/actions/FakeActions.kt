@@ -22,6 +22,7 @@ import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.RepoConfig
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionStatus
+import run.shepherd.android.api.models.SteerLogEntry
 import run.shepherd.android.api.models.WorktreeStatus
 import run.shepherd.android.herd.NOW
 import run.shepherd.android.herd.git
@@ -72,6 +73,7 @@ class FakeActions : ActionServer {
     var worktree: WorktreeStatus? = worktree()
     var preview: ClearMergedPreview? = null
     var config: RepoConfig? = null
+    var steerLog: List<SteerLogEntry>? = emptyList()
     var gitFails = false
     var git: GitState? = git(PrState.none)
 
@@ -131,6 +133,8 @@ class FakeActions : ActionServer {
 
     override suspend fun acknowledgeSteps(id: String) = write("acknowledge") { plain }
 
+    override suspend fun restartCi(id: String, job: String) = write("restart $job") { plain }
+
     override suspend fun tickStep(id: String, step: String, done: Boolean) = write("tick $step $done") { plain }
 
     override suspend fun hideArtifacts(id: String) = write("hide") { plain }
@@ -150,6 +154,8 @@ class FakeActions : ActionServer {
 
     override suspend fun worktree(id: String) = read(worktree)
 
+    override suspend fun steerLog(id: String) = read(steerLog)
+
     override suspend fun repoConfig(repo: String) = read(config)
 
     override suspend fun repos(): List<Repo> = read(null)
@@ -164,6 +170,7 @@ class Bench(scope: CoroutineScope, var now: ActionSituation? = situation(), val 
 
     /** What the list says about the pull request. */
     var pr: PrSituation? = null
+    var clock = NOW
     val steers = mutableListOf<String>()
     var steered: SendProblem? = null
     val listed = mutableListOf<Pair<String, Feedback>>()
@@ -178,6 +185,7 @@ class Bench(scope: CoroutineScope, var now: ActionSituation? = situation(), val 
             { "request ${++ids}" },
             { pr },
             { text -> steered.also { steers += text } },
+            { clock },
         )
 
     init {

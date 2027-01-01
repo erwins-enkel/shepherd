@@ -16,7 +16,7 @@
         "Sessions/IOSEpicCopy.swift"
       ],
       "status": "partial",
-      "reason": "Epics that run on a connected machine are left out."
+      "reason": "Epics that run on a connected machine are left out (#4839)."
     },
     {
       "id": "epic-sheet",
@@ -46,7 +46,7 @@
         "Sessions/IOSEpicOutcomeViews.swift"
       ],
       "status": "partial",
-      "reason": "No \"How it works\" help text, and no epics of several servers."
+      "reason": "No \"How it works\" help text (#4841)."
     }
   ]
 }

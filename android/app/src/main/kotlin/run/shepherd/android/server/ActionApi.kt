@@ -27,11 +27,13 @@ import run.shepherd.android.api.models.RenameRequest
 import run.shepherd.android.api.models.RenameResult
 import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.RepoConfig
+import run.shepherd.android.api.models.RestartSessionCiJobRequest
 import run.shepherd.android.api.models.ResumeRequest
 import run.shepherd.android.api.models.ReviewFeedbackSendResult
 import run.shepherd.android.api.models.SendReviewFeedbackRequest
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SignoffProtectedPathsRequest
+import run.shepherd.android.api.models.SteerLogEntry
 import run.shepherd.android.api.models.WorktreeStatus
 import run.shepherd.android.client.ShepherdJson
 
@@ -92,6 +94,9 @@ interface ActionServer {
 
     suspend fun acknowledgeSteps(id: String): Written<Unit>
 
+    /** Cancels the run of [job] and starts it again. Whether that works shows later. */
+    suspend fun restartCi(id: String, job: String): Written<Unit>
+
     suspend fun tickStep(id: String, step: String, done: Boolean): Written<Unit>
 
     suspend fun hideArtifacts(id: String): Written<Unit>
@@ -111,6 +116,9 @@ interface ActionServer {
     suspend fun git(id: String): GitState?
 
     suspend fun worktree(id: String): WorktreeStatus
+
+    /** What Shepherd asked the agent, the oldest first. */
+    suspend fun steerLog(id: String): List<SteerLogEntry>
 
     suspend fun repoConfig(repo: String): RepoConfig
 
@@ -216,6 +224,9 @@ internal constructor(
 
     override suspend fun acknowledgeSteps(id: String) = writing({ once.ackManualSteps(id) }) { it.ok }.map {}
 
+    override suspend fun restartCi(id: String, job: String) =
+        writing({ once.restartSessionCiJob(id, RestartSessionCiJobRequest(job)) }) { it.ok }.map {}
+
     override suspend fun tickStep(id: String, step: String, done: Boolean) =
         writing({ once.setManualStepDone(id, step, ManualStepToggle(done)) }) { it.sessionId == id }.map {}
 
@@ -242,6 +253,8 @@ internal constructor(
     }
 
     override suspend fun worktree(id: String) = reading { read { api.getSessionWorktreeStatus(id) } }
+
+    override suspend fun steerLog(id: String) = reading { read { api.getSessionSteerLog(id) } }
 
     override suspend fun repoConfig(repo: String) = reading { read { api.getRepoConfig(repo) } }
 

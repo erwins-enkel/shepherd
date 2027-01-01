@@ -13,6 +13,8 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import run.shepherd.android.api.models.ActivityEntry
+import run.shepherd.android.api.models.ActivityStatus
 import run.shepherd.android.api.models.SessionMessages
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.server.MachineProblem
@@ -215,5 +217,45 @@ class SessionChatTest : ChatTestCase() {
         read(chat, earlier, user("yes", ts = 101_000))
         assertEquals("yes, and test it", chat.draft)
         assertNull(chat.state.value.sendProblem)
+    }
+
+    private fun calls(vararg ids: String) =
+        messages().copy(tools = ids.map { ActivityEntry(1, "Bash", "ls", ActivityStatus.ok, toolUseId = it) })
+
+    private fun SessionChat.phase() = jump?.phase
+
+    @Test
+    fun `a jump finds a call at once, or after the next read, or says that it is missing`() = runTest {
+        val chat = chat()
+        answer = { calls("a") }
+        chat.show("a")
+        assertEquals(ChatJump.Phase.Looking, chat.phase())
+        val poll = launch { chat.poll(status) }
+        runCurrent()
+        assertEquals(ChatJump.Phase.Found, chat.phase())
+        val first = chat.jump?.request
+        chat.show("a")
+        assertEquals(ChatJump.Phase.Found, chat.phase())
+        assertTrue(first != chat.jump?.request)
+        chat.show("b")
+        assertEquals(ChatJump.Phase.Looking, chat.phase())
+        answer = { throw ServerProblemException(ServerProblem.Unreachable) }
+        advanceTimeBy(8_001)
+        assertEquals(ChatJump.Phase.Looking, chat.phase())
+        answer = { calls("a") }
+        advanceTimeBy(8_001)
+        assertEquals(ChatJump.Phase.Missing, chat.phase())
+        // An artifact may not say which call it came from.
+        chat.show(null)
+        assertEquals(ChatJump.Phase.Missing, chat.phase())
+        poll.cancel()
+    }
+
+    @Test
+    fun `the next message ends a jump`() = runTest {
+        val chat = chat()
+        chat.show("a")
+        send(chat, "go on")
+        assertNull(chat.jump)
     }
 }

@@ -59,6 +59,8 @@ import run.shepherd.android.server.ServerConnection
 /** What the epics in the session list need. */
 class EpicRows(
     val connection: ServerConnection,
+    /** The epic that is open beside the list. */
+    val opened: ServerEpic?,
     val onUnfold: (ServerEpic) -> Unit,
     val onOpen: (ServerEpic) -> Unit,
     val onOpenSession: (SessionKey) -> Unit,
@@ -160,7 +162,8 @@ private fun Header(section: HerdSection.Epic, epics: EpicRows, onToggle: () -> U
         group.hold?.let { HoldCard(it, false, enabled, control.canApproveHold(entry), control::resolve) { epics.onOpenSession(SessionKey(section.server, it)) } }
         control.feedback?.let { FeedbackLine(it, control::clearFeedback) }
     }
-    control.takeover?.let { TakeoverQuestion(group.key.parent, it, control) }
+    // The epic beside the list asks itself.
+    if (epics.opened != ServerEpic(section.server, group.key)) control.takeover?.let { TakeoverQuestion(group.key.parent, it, control) }
 }
 
 @Composable

@@ -145,6 +145,8 @@ describe("OpenAPI Generator (Kotlin) derivation", () => {
     const session = schemasOf(derived).Session!.properties as Obj;
     expect(session.egressDegraded).toMatchObject({ type: "boolean" });
     expect(session.codexLaunchId).toMatchObject({ type: "string" });
+    const refusal = schemasOf(derived).PlacementRefusal!.properties as Obj;
+    expect(refusal.missing).toMatchObject({ type: "array" });
   });
 
   test("a value whose explicit null means something stays free-form", async () => {

@@ -714,9 +714,13 @@ class ServerQueuesTest {
         queues.edit(entry)
         queues.type { copy(prompt = "typed") }
         queues.leaveEdit()
-        queues.edit(entry { copy(prompt = "from the web") })
-        assertEquals(changed, queues.holding.feedback)
-        assertEquals("typed", queues.editing?.draft?.prompt)
+        // And it is said every time.
+        repeat(2) {
+            queues.edit(entry { copy(prompt = "from the web") })
+            assertEquals(changed, queues.holding.feedback)
+            assertEquals("typed", queues.editing?.draft?.prompt)
+            queues.leaveEdit()
+        }
     }
 
     @Test

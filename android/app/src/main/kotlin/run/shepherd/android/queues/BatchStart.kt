@@ -14,14 +14,16 @@ typealias Batch = Map<ServerQueues, List<UpNextItem>>
  * each server one request. Every server says itself what became of its issues. Used on the main thread.
  */
 class BatchStart {
-    private class Pending(val batch: Batch, val queue: Boolean, val ask: Boolean)
+    class Pending internal constructor(internal val batch: Batch, internal val queue: Boolean, internal val ask: Boolean) {
+        val count: Int
+            get() = batch.values.sumOf { it.size }
+    }
 
-    private var unconfirmed by mutableStateOf<Pending?>(null)
     private var undecided by mutableStateOf<Pending?>(null)
 
-    /** So many issues wait for a yes to starting them all at once. */
-    val confirming: Int?
-        get() = unconfirmed?.batch?.values?.sumOf { it.size }
+    /** What waits for a yes to starting so many at once. */
+    var confirming by mutableStateOf<Pending?>(null)
+        private set
 
     /** What is asked before they start. */
     var question by mutableStateOf<StartQuestion?>(null)
@@ -45,12 +47,12 @@ class BatchStart {
         dismiss()
         val pending = Pending(batch.filterValues { it.isNotEmpty() }, queue, ask)
         if (!free(pending.batch)) return
-        if (!queue && StartRules.needsConfirmation(pending.batch.values.sumOf { it.size })) unconfirmed = pending else decide(pending)
+        if (!queue && StartRules.needsConfirmation(pending.count)) confirming = pending else decide(pending)
     }
 
-    fun confirm() {
-        val pending = unconfirmed ?: return
-        unconfirmed = null
+    /** The yes to [pending]. The dialog that asked may have closed already, and [dismiss]ed it. */
+    fun confirm(pending: Pending) {
+        dismiss()
         decide(pending)
     }
 
@@ -61,7 +63,7 @@ class BatchStart {
     }
 
     fun dismiss() {
-        unconfirmed = null
+        confirming = null
         undecided = null
         question = null
     }

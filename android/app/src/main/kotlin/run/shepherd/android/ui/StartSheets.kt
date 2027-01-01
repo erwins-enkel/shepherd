@@ -60,15 +60,16 @@ fun BatchBar(start: BatchStart, batch: Batch) {
 /** What [start] asks before it sends anything. */
 @Composable
 fun StartSheets(start: BatchStart) {
-    start.confirming?.let { count ->
+    start.confirming?.let { pending ->
         Confirmation(
-            stringResource(R.string.upnext_confirm, count.toString()),
+            stringResource(R.string.upnext_confirm, pending.count.toString()),
             "",
             stringResource(R.string.upnext_confirm_yes),
             Palette.Green,
             onClose = start::dismiss,
-            onConfirm = start::confirm,
-        )
+        ) {
+            start.confirm(pending)
+        }
     }
     start.question?.let { ChoiceSheet(it, start.queueing, start::choose, start::dismiss) }
 }

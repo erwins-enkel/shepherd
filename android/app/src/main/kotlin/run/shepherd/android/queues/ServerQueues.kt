@@ -427,7 +427,8 @@ class ServerQueues(
         if (holding.busy) return
         holding.feedback = null
         val before = setAside?.takeIf { it.entry.id == entry.id }
-        if (before?.follow(entry) == true) holding.warn(words(R.string.android_held_changed))
+        before?.follow(entry)
+        if (before?.replaces == true) holding.warn(words(R.string.android_held_changed))
         editing = before ?: HeldEdit(entry, server, scope)
         setAside = null
     }

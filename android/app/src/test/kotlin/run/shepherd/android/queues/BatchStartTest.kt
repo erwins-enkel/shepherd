@@ -112,20 +112,41 @@ class BatchStartTest {
         assertEquals(listOf(1L), studio.queues.picked.map { it.number })
     }
 
+    /** As the dialog does it: it closes first. */
+    private fun sayYes() {
+        val asked = assertNotNull(start.confirming)
+        start.dismiss()
+        start.confirm(asked)
+    }
+
+    @Test
+    fun `the yes outlives the dialog, also when the CLI is asked next`() = test(studio = launch(claude, codex)) { studio, _ ->
+        studio.select(1, 2, 3, 4)
+        for (ask in listOf(false, true)) {
+            start.request(selected(studio), ask = ask)
+            sayYes()
+            assertNull(start.confirming)
+            assertNotNull(start.question)
+        }
+        start.choose(StartChoice(codex))
+        runCurrent()
+        assertEquals(listOf("start 1,2,3,4 codex"), studio.server.writes)
+    }
+
     @Test
     fun `more than three over all servers need a yes, queueing doesn't`() = test { studio, laptop ->
         studio.select(1, 2)
         laptop.select(1, 2)
         start.request(selected(studio, laptop))
         runCurrent()
-        assertEquals(4, start.confirming)
+        assertEquals(4, start.confirming?.count)
         assertEquals(emptyList(), studio.server.writes)
         start.dismiss()
-        start.confirm()
         runCurrent()
+        assertNull(start.confirming)
         assertEquals(emptyList(), studio.server.writes)
         start.request(selected(studio, laptop))
-        start.confirm()
+        sayYes()
         runCurrent()
         assertEquals(listOf("start 1,2 claude"), studio.server.writes)
         studio.select(3, 4)

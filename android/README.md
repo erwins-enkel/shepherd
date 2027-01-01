@@ -444,3 +444,6 @@ covers them in the main CI.
 
 The check fails when a Swift file of the iPhone app belongs to no feature, so a new iPhone feature
 can't be forgotten here. Features recorded as `missing` don't fail it.
+
+New features of the web app become `Android-Parität: …` issues by themselves, see
+[parity issues](../native/docs/ios-parity.md#android).

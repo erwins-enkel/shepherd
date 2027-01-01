@@ -6010,7 +6010,8 @@ export class DrainService {
 
   /** Where `next` runs: here, on another machine, or nowhere right now (a hold). Its requirements
    *  come from its labels — an epic child's from its own and its epic's (EpicChild.requirements).
-   *  Without other machines, or without requirements and a named machine, it runs here unasked. */
+   *  Without requirements and a named machine it runs here unasked; without other machines,
+   *  `placementQuery` says what is still checked. */
   private async routeFor(
     spawnRepo: string,
     next: Issue,

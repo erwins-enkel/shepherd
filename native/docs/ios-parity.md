@@ -2,7 +2,8 @@
 
 The iOS app lags the PWA, so every PWA change raises the question of what iOS needs.
 `.github/workflows/ios-parity.yml` turns that into GitHub issues labelled `parity`,
-`ios-app` and `requires-macos`. All logic lives in `scripts/ios-parity.ts`.
+`ios-app` and `requires-macos`. The same run files the
+[Android issues](#android). All logic lives in `scripts/ios-parity.ts`.
 
 - **New PWA feature → one issue.** A push to `main` that adds a What's-New catalog
   entry (`ui/src/lib/feature-announcements/entries/`) opens `iOS-Parität: <title>`
@@ -21,6 +22,9 @@ Every mode takes `--dry-run`. The workflow's manual dispatch can rerun the diges
 
 A user-facing feature merged as `fix:` gets no catalog entry and therefore no
 feature issue. It only appears in the weekly digest.
+
+> **The workflow can be switched off on GitHub**, and then files nothing for either app. Check with
+> `gh workflow list --all`; `gh workflow enable ios-parity.yml` turns it back on.
 
 ## Working the issues
 
@@ -57,3 +61,55 @@ reads. No: close the issue with a one-line reason.
 (needed for `schedule_noop`), autopilot on, plan gate off, research off, default model and
 effort. Recommended usage limit: up to 80 %, skip when exceeded. Auto-drain must be on for the
 repo, with the drain label `shepherd:auto`.
+
+## Android
+
+The Android app gets the same questions, as issues of its own. They never mix with the iOS ones.
+
+|                   | iOS                                   | Android                                                 |
+| ----------------- | ------------------------------------- | ------------------------------------------------------- |
+| Title             | `iOS-Parität: …`                      | `Android-Parität: …`                                    |
+| Labels            | `parity`, `ios-app`, `requires-macos` | `parity:android`, `android-app`, `requires-android-sdk` |
+| Marker            | `<!-- ios-parity:… -->`               | `<!-- android-parity:… -->`                             |
+| New feature       | one issue per catalog entry           | the same                                                |
+| Weekly digest     | one issue                             | one issue, only changes from 2027-01-01 on              |
+| Backlog           | `backfill`                            | none                                                    |
+| Product questions | `parity:decide`                       | `parity:decide`                                         |
+
+- **No old backlog.** Android was compared with the iPhone app once (#4798). Tracking starts with what
+  came after that. What was still missing then is in `android/parity/` and has issues of its own.
+- **Triage** is the same schedule and the same skill, `/ios-parity-triage`, with one quota for both apps.
+- **The terminal is deliberately left out.** The Android app is chat only, and its terminal opens in the
+  browser (`android/parity/terminal.json`). A feature that exists only in the terminal is closed as not
+  planned. One that also shows in the chat, a list or a setting is judged on that part.
+- **Implementation:** `requires-android-sdk` sends the issue to a machine with the Android SDK. If none
+  has it, the drain waits and says so, also when no other machine is registered (see
+  [machines](../../docs/machines.md#epic-children-on-another-machine)).
+
+### After the Android app landed on main (Operator, once)
+
+Until then `main` ran the old script, so features merged between the comparison and the landing have no
+Android issue yet.
+
+1. Turn the workflow on if it is off. This also resumes the iOS issues:
+
+   ```bash
+   gh workflow enable ios-parity.yml
+   ```
+
+2. File what came after the comparison. Look at the log of the dry run first, then start it again with
+   `dry_run=false`. Existing issues are skipped:
+
+   ```bash
+   gh workflow run ios-parity.yml -f mode=features \
+     -f base=7c0a055f01afb09922f93d9f3270d993d18cd67c -f dry_run=true
+   ```
+
+3. Only if Mondays have passed since 2027-01-01 without a run: file each missed week from an up-to-date
+   `main`, with the Monday after it. Try it with `--dry-run` first:
+
+   ```bash
+   bun scripts/ios-parity.ts digest --now 2027-01-04
+   ```
+
+The first Play build from `main` has its own list: [Google Play](../../android/PLAYSTORE.md).

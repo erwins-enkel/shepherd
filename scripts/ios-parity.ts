@@ -1,19 +1,20 @@
-// iOS ↔ PWA parity tracker. The iOS app lags the PWA, so every PWA change is an
-// iOS question. This script turns that into GitHub issues, keyed on the What's-New
-// feature catalog (ui/src/lib/feature-announcements/entries/) that every
+// iOS and Android ↔ PWA parity tracker. The apps lag the PWA, so every PWA change is a
+// question for each of them. This script turns that into GitHub issues, one per app
+// (`PLATFORMS`), keyed on the What's-New feature catalog (ui/src/lib/feature-announcements/entries/) that every
 // user-facing `feat` must already extend (scripts/check-feature-catalog.sh):
 //
 //   features --base <sha> --head <sha>
-//       One `parity` issue per catalog entry ADDED in base..head (the push to main).
+//       One issue per app and catalog entry ADDED in base..head (the push to main).
 //   digest [--now <iso>]
-//       One weekly issue listing the past 7 days' merged ui/src changes that did NOT
-//       add a catalog entry (fixes, refinements) — reviewed for iOS in one pass.
+//       One weekly issue per app listing the 7 days' merged ui/src changes before `now`
+//       that did NOT add a catalog entry (fixes, refinements) — reviewed in one pass.
 //   backfill
-//       One-time catch-up: one issue per release line (major.minor) listing that
+//       iOS only, one-time catch-up: one issue per release line (major.minor) listing that
 //       line's catalog features as a checklist, plus an epic issue linking them.
 //
 // Every mode accepts --dry-run (print, create nothing). Each issue carries an HTML
-// marker (`<!-- ios-parity:… -->`) so re-runs never create duplicates.
+// marker (`<!-- ios-parity:… -->`, `<!-- android-parity:… -->`) so re-runs never create
+// duplicates.
 //
 // Inputs are our own main-branch commits and catalog strings, but they still pass
 // through `neutralizeMentions` so a subject like `@types/node` never pings anyone.
@@ -26,9 +27,52 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 export const ENTRIES_DIR = "ui/src/lib/feature-announcements/entries";
-export const LABELS = ["parity", "ios-app", "requires-macos"];
 const BODY_SNIPPET_MAX = 160;
 const BACKFILL_MAX_ITEMS = 90;
+
+export interface Platform {
+  name: "iOS" | "Android";
+  /** Prefix of the HTML marker that identifies its issues. */
+  marker: string;
+  /** The label its issues are looked up by. */
+  parityLabel: string;
+  appLabel: string;
+  requirementLabel: string;
+  /** Digests leave out changes merged before this. */
+  since?: Date;
+  /** Catalog entries that ask nothing of this app. */
+  skip?: readonly string[];
+}
+
+export const IOS: Platform = {
+  name: "iOS",
+  marker: "ios-parity",
+  parityLabel: "parity",
+  appLabel: "ios-app",
+  requirementLabel: "requires-macos",
+};
+
+export const ANDROID: Platform = {
+  name: "Android",
+  marker: "android-parity",
+  parityLabel: "parity:android",
+  appLabel: "android-app",
+  requirementLabel: "requires-android-sdk",
+  // The comparison with the iPhone app (#4798) was built on main as of 2026-12-31 (7c0a055f0).
+  since: new Date("2027-01-01T00:00:00Z"),
+  // Announces the Android app itself.
+  skip: ["android-app"],
+};
+
+/** iOS first, so a failure on Android's side never costs an iOS issue. */
+const PLATFORMS = [IOS, ANDROID];
+
+/** Created when missing, never edited. */
+const ANDROID_LABELS = [
+  [ANDROID.parityLabel, "FBCA04", "Android ↔ PWA feature parity (auto-created by ios-parity.yml)"],
+  [ANDROID.appLabel, "3DDC84", "Android app (android/)"],
+  [ANDROID.requirementLabel, "3DDC84", "Requires a machine with the Android SDK"],
+] as const;
 
 export interface CatalogEntry {
   id: string;
@@ -130,23 +174,25 @@ export function isNonUserFacing(subject: string): boolean {
   return /^(docs|test|ci|build)(\(.*\))?!?:/.test(subject);
 }
 
-const CHECKLIST = [
-  "- [ ] Auf iOS umgesetzt (PR verlinken)",
-  "- [ ] Gibt es auf iOS bereits — Issue schließen",
-  "- [ ] Bewusst nicht auf iOS — Begründung als Kommentar, Issue schließen",
-].join("\n");
+const checklist = (app: string) =>
+  [
+    `- [ ] Auf ${app} umgesetzt (PR verlinken)`,
+    `- [ ] Gibt es auf ${app} bereits — Issue schließen`,
+    `- [ ] Bewusst nicht auf ${app} — Begründung als Kommentar, Issue schließen`,
+  ].join("\n");
 
 /** Issue for one newly merged catalog feature. */
 export function featureIssue(
   e: ResolvedEntry,
   change: ChangeItem | null,
   repo: string,
+  platform: Platform = IOS,
 ): IssueDraft {
-  const marker = `<!-- ios-parity:feature:${e.id} -->`;
+  const marker = `<!-- ${platform.marker}:feature:${e.id} -->`;
   const source = change ? changeLine(change, repo) : "unbekannt";
   const body = [
     marker,
-    "Die PWA hat ein neues Feature bekommen. Bitte prüfen, ob und wie die iOS-App es braucht.",
+    `Die PWA hat ein neues Feature bekommen. Bitte prüfen, ob und wie die ${platform.name}-App es braucht.`,
     "",
     `**${e.titleDe}**`,
     "",
@@ -166,27 +212,33 @@ export function featureIssue(
     "",
     "## Entscheidung",
     "",
-    CHECKLIST,
+    checklist(platform.name),
     "",
     "_Automatisch angelegt von `.github/workflows/ios-parity.yml`._",
   ].join("\n");
   return {
     marker,
-    title: neutralizeMentions(`iOS-Parität: ${e.titleDe}`),
+    title: neutralizeMentions(`${platform.name}-Parität: ${e.titleDe}`),
     body: neutralizeMentions(body),
   };
 }
 
 /** Weekly issue listing ui/src changes that did not add a catalog feature. */
-export function digestIssue(week: string, items: ChangeItem[], repo: string): IssueDraft {
-  const marker = `<!-- ios-parity:digest:${week} -->`;
+export function digestIssue(
+  week: string,
+  items: ChangeItem[],
+  repo: string,
+  platform: Platform = IOS,
+): IssueDraft {
+  const app = platform.name;
+  const marker = `<!-- ${platform.marker}:digest:${week} -->`;
   const lines = items.map((c) => `- [ ] ${changeLine(c, repo)}`);
   const body = [
     marker,
     `PWA-Änderungen an \`ui/src\` aus ${week}, die **kein** neues Katalog-Feature`,
     "eingeführt haben (Fixes, Verfeinerungen). Neue Features haben ein eigenes",
-    "`parity`-Issue. Abhaken, was auf iOS geprüft ist; für alles, was iOS",
-    "nachziehen muss, ein eigenes `ios-app`-Issue anlegen und hier verlinken.",
+    `\`${platform.parityLabel}\`-Issue. Abhaken, was auf ${app} geprüft ist; für alles, was ${app}`,
+    `nachziehen muss, ein eigenes \`${platform.appLabel}\`-Issue anlegen und hier verlinken.`,
     "",
     ...lines,
     "",
@@ -194,7 +246,7 @@ export function digestIssue(week: string, items: ChangeItem[], repo: string): Is
   ].join("\n");
   return {
     marker,
-    title: `iOS-Parität: PWA-Änderungen ${week} prüfen`,
+    title: `${app}-Parität: PWA-Änderungen ${week} prüfen`,
     body: neutralizeMentions(body),
   };
 }
@@ -308,13 +360,13 @@ function resolveEntry(
   };
 }
 
-/** Markers of every `parity` issue that already exists (open or closed). */
-function existingMarkers(): Set<string> {
+/** Markers of every parity issue the platform already has (open or closed). */
+function existingMarkers(platform: Platform): Set<string> {
   const raw = gh([
     "issue",
     "list",
     "--label",
-    "parity",
+    platform.parityLabel,
     "--state",
     "all",
     "--limit",
@@ -322,14 +374,24 @@ function existingMarkers(): Set<string> {
     "--json",
     "body",
   ]);
+  const pattern = new RegExp(`<!-- ${platform.marker}:[^>]+ -->`, "g");
   const markers = new Set<string>();
   for (const { body } of JSON.parse(raw) as { body: string }[]) {
-    for (const m of body.matchAll(/<!-- ios-parity:[^>]+ -->/g)) markers.add(m[0]);
+    for (const m of body.matchAll(pattern)) markers.add(m[0]);
   }
   return markers;
 }
 
-function ensureLabel(): void {
+function ensureLabels(platform: Platform): void {
+  if (platform === ANDROID) {
+    const list = gh(["label", "list", "--limit", "1000", "--json", "name"]);
+    const have = new Set((JSON.parse(list) as { name: string }[]).map((l) => l.name));
+    for (const [name, color, description] of ANDROID_LABELS) {
+      if (have.has(name)) continue;
+      gh(["label", "create", name, "--color", color, "--description", description]);
+    }
+    return;
+  }
   gh([
     "label",
     "create",
@@ -344,16 +406,17 @@ function ensureLabel(): void {
 
 let bodyDir: string | null = null;
 
-function createIssue(draft: IssueDraft, dryRun: boolean): number {
+function createIssue(draft: IssueDraft, platform: Platform, dryRun: boolean): number {
+  const labels = [platform.parityLabel, platform.appLabel, platform.requirementLabel];
   if (dryRun) {
-    console.log(`\n=== [dry-run] ${draft.title}\n${draft.body}\n`);
+    console.log(`\n=== [dry-run] ${draft.title}\nlabels: ${labels.join(", ")}\n${draft.body}\n`);
     return 0;
   }
   bodyDir ??= mkdtempSync(join(tmpdir(), "ios-parity-"));
   const file = join(bodyDir, "body.md");
   writeFileSync(file, draft.body);
   const args = ["issue", "create", "--title", draft.title, "--body-file", file];
-  for (const label of LABELS) args.push("--label", label);
+  for (const label of labels) args.push("--label", label);
   const url = gh(args).trim();
   console.log(`created ${url} — ${draft.title}`);
   return Number(url.split("/").pop());
@@ -386,36 +449,38 @@ function runFeatures(base: string, head: string, dryRun: boolean): void {
   const repo = repoSlug();
   const en = loadMessages("en", head);
   const de = loadMessages("de", head);
-  if (!dryRun) ensureLabel();
-  const seen = dryRun ? new Set<string>() : existingMarkers();
-  for (const file of added) {
+  const features = added.flatMap((file) => {
     const entry = resolveEntry(file, git(["show", `${head}:${file}`]), en, de);
-    if (!entry) {
-      console.warn(`skip ${file}: could not parse the entry`);
-      continue;
+    if (!entry) console.warn(`skip ${file}: could not parse the entry`);
+    return entry ? [{ entry, change: addingCommit(range, file) }] : [];
+  });
+  for (const platform of PLATFORMS) {
+    if (!dryRun) ensureLabels(platform);
+    const seen = dryRun ? new Set<string>() : existingMarkers(platform);
+    for (const { entry, change } of features) {
+      if (platform.skip?.includes(entry.id)) continue;
+      const draft = featureIssue(entry, change, repo, platform);
+      if (seen.has(draft.marker)) {
+        console.log(`skip ${entry.id} (${platform.name}): issue exists`);
+        continue;
+      }
+      createIssue(draft, platform, dryRun);
+      seen.add(draft.marker);
     }
-    const draft = featureIssue(entry, addingCommit(range, file), repo);
-    if (seen.has(draft.marker)) {
-      console.log(`skip ${entry.id}: issue exists`);
-      continue;
-    }
-    createIssue(draft, dryRun);
-    seen.add(draft.marker);
   }
 }
 
-function runDigest(now: Date, dryRun: boolean): void {
-  const since = new Date(now.getTime() - 7 * 86_400_000).toISOString();
-  // Label by the last day covered, so a Monday run names the week that just ended.
-  const week = isoWeek(new Date(now.getTime() - 86_400_000));
+/** ui/src changes merged between `since` and `until` that added no catalog entry, oldest first. */
+function changesWithoutEntry(since: Date, until: Date): ChangeItem[] {
+  const window = [`--since=${since.toISOString()}`, `--until=${until.toISOString()}`];
   const featureShas = new Set(
-    git(["log", "--diff-filter=A", `--since=${since}`, "--format=%H", "HEAD", "--", ENTRIES_DIR])
+    git(["log", "--diff-filter=A", ...window, "--format=%H", "HEAD", "--", ENTRIES_DIR])
       .split("\n")
       .filter(Boolean),
   );
   const log = git([
     "log",
-    `--since=${since}`,
+    ...window,
     "--format=%x00%H%x09%s",
     "--name-only",
     "HEAD",
@@ -430,19 +495,32 @@ function runDigest(now: Date, dryRun: boolean): void {
     if (featureShas.has(sha) || isNonUserFacing(subject) || !files.some(isUiSourceChange)) continue;
     items.push({ sha, subject });
   }
-  if (items.length === 0) {
-    console.log(`no ui/src changes without a catalog entry since ${since}`);
-    return;
-  }
-  const draft = digestIssue(week, items.reverse(), repoSlug());
-  if (!dryRun) {
-    ensureLabel();
-    if (existingMarkers().has(draft.marker)) {
-      console.log(`skip digest ${week}: issue exists`);
-      return;
+  return items.reverse();
+}
+
+function runDigest(now: Date, dryRun: boolean): void {
+  const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
+  // Label by the last day covered, so a Monday run names the week that just ended.
+  const week = isoWeek(new Date(now.getTime() - 86_400_000));
+  for (const platform of PLATFORMS) {
+    const since = platform.since && platform.since > weekAgo ? platform.since : weekAgo;
+    const items = changesWithoutEntry(since, now);
+    if (items.length === 0) {
+      console.log(
+        `${platform.name}: no ui/src changes without a catalog entry since ${since.toISOString()}`,
+      );
+      continue;
     }
+    const draft = digestIssue(week, items, repoSlug(), platform);
+    if (!dryRun) {
+      ensureLabels(platform);
+      if (existingMarkers(platform).has(draft.marker)) {
+        console.log(`skip digest ${week} (${platform.name}): issue exists`);
+        continue;
+      }
+    }
+    createIssue(draft, platform, dryRun);
   }
-  createIssue(draft, dryRun);
 }
 
 function runBackfill(dryRun: boolean): void {
@@ -458,19 +536,19 @@ function runBackfill(dryRun: boolean): void {
   });
   const drafts = backfillIssues(entries, repo);
   console.log(`${entries.length} catalog features in ${drafts.length} backlog issues`);
-  if (!dryRun) ensureLabel();
-  const seen = dryRun ? new Set<string>() : existingMarkers();
+  if (!dryRun) ensureLabels(IOS);
+  const seen = dryRun ? new Set<string>() : existingMarkers(IOS);
   const children: { number: number; title: string }[] = [];
   for (const draft of drafts) {
     if (seen.has(draft.marker)) {
       console.log(`skip ${draft.title}: issue exists`);
       continue;
     }
-    children.push({ number: createIssue(draft, dryRun), title: draft.title });
+    children.push({ number: createIssue(draft, IOS, dryRun), title: draft.title });
   }
   const epic = backfillEpic(children);
   if (children.length === 0 || seen.has(epic.marker)) return;
-  const epicNumber = createIssue(epic, dryRun);
+  const epicNumber = createIssue(epic, IOS, dryRun);
   if (dryRun) return;
   // Attach each child as a GitHub sub-issue so the epic shows real progress.
   for (const c of children) {

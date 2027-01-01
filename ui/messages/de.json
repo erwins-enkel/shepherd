@@ -6108,7 +6108,7 @@
   "tooltip_epic_machine_title": "Wo die Kinder dieses Epics laufen",
   "tooltip_epic_machine_summary": "Jedes Kind startet auf einem Rechner. „Automatisch“ lässt es hier, außer es braucht etwas, das nur ein anderer Rechner hat.",
   "tooltip_epic_machine_auto": "Automatisch",
-  "tooltip_epic_machine_auto_body": "Ein Kind mit dem Label requires-macos, oder eines in einem so beschrifteten Epic, braucht Xcode und geht an einen verbundenen Rechner, der es hat. Jedes andere Kind läuft hier.",
+  "tooltip_epic_machine_auto_body": "Das Label requires-macos an einem Kind oder seinem Epic heißt: Es braucht Xcode. Bei requires-android-sdk braucht es das Android SDK. So ein Kind geht an einen verbundenen Rechner, der es hat. Jedes andere Kind läuft hier.",
   "tooltip_epic_machine_fixed": "Ein gewählter Rechner",
   "tooltip_epic_machine_fixed_body": "Jedes Kind geht dorthin. Kann der Rechner ein Kind nicht übernehmen, hält das Epic an, statt es woanders zu starten.",
   "tooltip_epic_machine_followup": "Auf dem anderen Rechner",
@@ -10912,5 +10912,7 @@
   "android_app_update_current": "In Google Play gibt es keine neuere Version.",
   "android_app_update_failed": "Google Play konnte nicht nach einer neueren Version gefragt werden.",
   "android_app_update_open": "Google Play öffnen",
-  "android_chat_call_missing": "Der Aufruf liegt nicht im geladenen Chat-Verlauf. Ältere Aufrufe stehen im Terminal, das sich im Browser öffnet."
+  "android_chat_call_missing": "Der Aufruf liegt nicht im geladenen Chat-Verlauf. Ältere Aufrufe stehen im Terminal, das sich im Browser öffnet.",
+  "feat_android_sdk_label_title": "Android-Aufgaben finden den passenden Rechner",
+  "feat_android_sdk_label_body": "Gib einem Issue oder Epic das Label requires-android-sdk, dann startet der Auto-Drain es nur auf einem Rechner mit Android SDK. Hat es keiner, wartet der Drain und sagt das."
 }

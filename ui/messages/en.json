@@ -6108,7 +6108,7 @@
   "tooltip_epic_machine_title": "Where this epic's children run",
   "tooltip_epic_machine_summary": "Each child starts on one machine. Automatic keeps it here unless it needs something only another machine has.",
   "tooltip_epic_machine_auto": "Automatic",
-  "tooltip_epic_machine_auto_body": "A child labelled requires-macos, or one in an epic labelled so, needs Xcode and goes to a connected machine that has it. Every other child runs here.",
+  "tooltip_epic_machine_auto_body": "The label requires-macos on a child or its epic means it needs Xcode, requires-android-sdk that it needs the Android SDK. Such a child goes to a connected machine that has it. Every other child runs here.",
   "tooltip_epic_machine_fixed": "A named machine",
   "tooltip_epic_machine_fixed_body": "Every child goes there. If that machine cannot take a child, the epic holds instead of starting it somewhere else.",
   "tooltip_epic_machine_followup": "On the other machine",
@@ -10912,5 +10912,7 @@
   "android_app_update_current": "Google Play has no newer version.",
   "android_app_update_failed": "Couldn't ask Google Play for a newer version.",
   "android_app_update_open": "Open Google Play",
-  "android_chat_call_missing": "That call isn't in the loaded chat history. Older calls are in the terminal, which opens in the browser."
+  "android_chat_call_missing": "That call isn't in the loaded chat history. Older calls are in the terminal, which opens in the browser.",
+  "feat_android_sdk_label_title": "Android tasks find the right machine",
+  "feat_android_sdk_label_body": "Label an issue or an epic requires-android-sdk, and auto-drain starts it only on a machine that has the Android SDK. If no machine has it, the drain waits and says so."
 }

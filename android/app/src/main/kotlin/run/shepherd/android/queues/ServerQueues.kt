@@ -25,6 +25,7 @@ import run.shepherd.android.herd.words
 import run.shepherd.android.merge.ManualSteps
 import run.shepherd.android.server.IssueStart
 import run.shepherd.android.server.QueueServer
+import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServerProblemException
 import run.shepherd.android.server.SessionFeed
 import run.shepherd.android.server.Versioned
@@ -138,21 +139,24 @@ class ServerQueues(
         refreshing = true
         scope.launch {
             try {
-                if (lens == HerdLens.Next) recompute()
+                val problem = if (lens == HerdLens.Next) recompute() else null
                 sources(lens).map { it.read() }.forEach { it.join() }
+                // The list could be read, but it isn't the fresh one that was asked for.
+                problem?.let(upNext::fail)
             } finally {
                 refreshing = false
             }
         }
     }
 
-    private suspend fun recompute() {
+    /** Why it failed; null when it didn't. */
+    private suspend fun recompute(): ServerProblem? =
         try {
             server.recompute()
+            null
         } catch (e: ServerProblemException) {
-            upNext.fail(e.problem)
+            e.problem
         }
-    }
 
     // What was just acted on leaves the list before the server's next one is there.
 
@@ -254,6 +258,13 @@ class ServerQueues(
 
     val issue = IssuePreview(server, scope)
 
+    fun open(item: UpNextItem) {
+        started = null
+        // What became of the last one isn't about this one.
+        if (!next.busy) next.feedback = null
+        issue.open(item)
+    }
+
     val pullRequest =
         PrPreview(server, next, { this.live }, scope) { pr, session ->
             act(UpNextPrRules.key(pr))
@@ -318,8 +329,13 @@ class ServerQueues(
 
     val restoring = lane(finished)
 
+    /** The session [restoring] is about. */
+    var restored by mutableStateOf<String?>(null)
+        private set
+
     fun restore(session: Session) {
-        if (!live) return
+        if (!live || restoring.busy) return
+        restored = session.id
         restoring.run {
             val back =
                 restoring.take(server.restore(session.id)) { words(DoneRules.restoreFailure(it.code)) } ?: return@run

@@ -178,6 +178,17 @@ class ServerQueuesTest {
         queues.refresh()
         runCurrent()
         assertEquals(listOf("finished", "recaps"), server.reads)
+        show(queues, HerdLens.Next)
+        server.upNext = offers(1)
+        server.recompute = { offline() }
+        queues.refresh()
+        runCurrent()
+        assertEquals(ServerProblem.Unreachable, queues.upNext.problem, "the list itself could be read")
+        assertEquals(listOf(1L), queues.numbers())
+        server.recompute = {}
+        queues.refresh()
+        runCurrent()
+        assertNull(queues.upNext.problem)
     }
 
     // Starting an issue.
@@ -237,6 +248,27 @@ class ServerQueuesTest {
         }
         assertEquals(emptyList(), listed)
         assertNull(queues.started)
+    }
+
+    @Test
+    fun `an opened issue doesn't show what became of another`() = test { queues ->
+        server.start = { Written.Lost }
+        queues.open(issue(1))
+        queues.start(issue(1))
+        runCurrent()
+        assertNotNull(queues.next.feedback)
+        queues.open(issue(2))
+        assertNull(queues.next.feedback)
+        // One that is on its way still gets to say how it ended.
+        val answer = CompletableDeferred<Written<IssueStart>>()
+        server.start = { answer.await() }
+        queues.start(issue(2))
+        runCurrent()
+        queues.open(issue(3))
+        assertTrue(queues.next.busy)
+        answer.complete(Written.Lost)
+        runCurrent()
+        assertNotNull(queues.next.feedback)
     }
 
     @Test
@@ -359,6 +391,7 @@ class ServerQueuesTest {
         queues.restore(session("s2"))
         runCurrent()
         assertEquals(words(R.string.restore_branch_gone), queues.restoring.feedback?.text)
+        assertEquals("s2", queues.restored, "only its own page says so")
     }
 
     // What is owed.

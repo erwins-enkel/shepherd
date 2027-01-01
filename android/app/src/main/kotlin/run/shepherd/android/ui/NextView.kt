@@ -216,10 +216,7 @@ private fun LazyListScope.issues(queues: ServerQueues, picks: NextPicks) {
                 item("issues ${group.id}") { Line(text(group.title), Palette.Muted) }
                 // A priority issue is in its own section only, so a key is there once.
                 items(group.shown(expanded), key = { "issue ${group.id} ${UpNextRules.key(it)}" }) { item ->
-                    IssueRow(item) {
-                        queues.started = null
-                        queues.issue.open(item)
-                    }
+                    IssueRow(item) { queues.open(item) }
                 }
                 if (group.items.size > group.cap)
                     item("issues ${group.id} more") {

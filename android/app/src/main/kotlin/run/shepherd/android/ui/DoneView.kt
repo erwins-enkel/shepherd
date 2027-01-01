@@ -80,7 +80,8 @@ fun RecapScreen(connection: ServerConnection, id: String, onBack: () -> Unit) {
         Line(facts(session, now), Palette.Muted)
         Line(stringResource(DoneRules.archiveReason(session.archiveReason)), Palette.Muted)
         Contents(queues, session)
-        LaneOutcome(queues.restoring)
+        // Another session's outcome is shown in the list.
+        if (queues.restored == id) LaneOutcome(queues.restoring)
         SecondTapButton(
             stringResource(R.string.donerecap_bringback),
             stringResource(R.string.donerecap_bringback_confirm),

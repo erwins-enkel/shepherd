@@ -1,0 +1,281 @@
+package run.shepherd.android.server
+
+import kotlinx.serialization.SerializationException
+import okhttp3.ResponseBody.Companion.toResponseBody
+import retrofit2.Response
+import run.shepherd.android.api.apis.DefaultApi
+import run.shepherd.android.api.models.BacklogMergeBody
+import run.shepherd.android.api.models.DependabotRebaseBody
+import run.shepherd.android.api.models.Error
+import run.shepherd.android.api.models.HeldQueueEntry
+import run.shepherd.android.api.models.HeldSpawnRequest
+import run.shepherd.android.api.models.IssueFilterSettings
+import run.shepherd.android.api.models.IssueFilterSettingsPatch
+import run.shepherd.android.api.models.MergeConfirmRefusal
+import run.shepherd.android.api.models.MergeConfirmation
+import run.shepherd.android.api.models.MergeMethod
+import run.shepherd.android.api.models.Ok
+import run.shepherd.android.api.models.PostMergeSteps
+import run.shepherd.android.api.models.Recap
+import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.SettingsPatch
+import run.shepherd.android.api.models.UpNextCachedSnapshot
+import run.shepherd.android.api.models.UpNextIssueRef
+import run.shepherd.android.api.models.UpNextItem
+import run.shepherd.android.api.models.UpNextPr
+import run.shepherd.android.api.models.UpNextPrFixRequest
+import run.shepherd.android.api.models.UpNextPrSyncRequest
+import run.shepherd.android.api.models.UpNextStartIssueRef
+import run.shepherd.android.api.models.UpNextStartItem
+import run.shepherd.android.api.models.UpNextStartRequest
+import run.shepherd.android.api.models.UpNextStartResult
+import run.shepherd.android.client.ShepherdJson
+
+/** What a read delivered that names the version the app already has. */
+sealed interface Versioned<out T> {
+    data class New<T>(val value: T, val etag: String?) : Versioned<T>
+
+    data object Same : Versioned<Nothing>
+}
+
+/** What became of an issue that was to be started. */
+sealed interface IssueStart {
+    data class Started(val session: Session) : IssueStart
+
+    /** It waits among the held tasks. */
+    data object Held : IssueStart
+
+    /** The session [desig] already has it. */
+    data class AlreadyWorked(val desig: String?) : IssueStart
+
+    /** Nothing was started. [reason] is null when the server gave none. */
+    data class Failed(val reason: String?) : IssueStart
+}
+
+/** How the server answered a merge. */
+sealed interface PrMergeAnswer {
+    data object Merged : PrMergeAnswer
+
+    data object InProgress : PrMergeAnswer
+
+    /** Nothing was merged: it is someone else's turn, or what was confirmed is out of date. */
+    data class Asks(val refusal: MergeConfirmRefusal) : PrMergeAnswer
+
+    /** It failed on the way, and may have gone through all the same. */
+    data class Unclear(val reason: String) : PrMergeAnswer
+}
+
+/**
+ * What could start next, what is finished and what is still owed.
+ *
+ * The reads throw [ServerProblemException]. Every write is sent once.
+ */
+interface QueueServer {
+    /** The value is null while the server has no recommendations yet. [compute] lets it look for newer ones. */
+    suspend fun upNext(compute: Boolean, etag: String?): Versioned<UpNextCachedSnapshot?>
+
+    /** Asks for new recommendations, those of rarely used repositories included. They are announced later. */
+    suspend fun recompute()
+
+    suspend fun held(): List<HeldQueueEntry>
+
+    /** Null from a server without this setting. */
+    suspend fun filter(): IssueFilterSettings?
+
+    suspend fun finished(etag: String?): Versioned<List<Session>>
+
+    suspend fun recaps(): Map<String, Recap>
+
+    /** With its blocks; null when there is none. */
+    suspend fun recap(id: String): Recap?
+
+    suspend fun owed(): List<PostMergeSteps>
+
+    suspend fun issueBody(repo: String, number: Long): String
+
+    suspend fun prBody(repo: String, number: Long): String
+
+    /** The pull request as it is on the forge now; null when it no longer waits for the operator. */
+    suspend fun syncPr(repo: String, number: Long): UpNextPr?
+
+    suspend fun startIssue(item: UpNextItem): Written<IssueStart>
+
+    suspend fun mergePr(
+        repo: String,
+        number: Long,
+        confirmed: MergeConfirmation,
+        method: MergeMethod?,
+        deleteBranch: Boolean,
+    ): Written<PrMergeAnswer>
+
+    suspend fun fixPr(repo: String, number: Long): Written<Session>
+
+    suspend fun rebasePr(repo: String, number: Long): Written<Unit>
+
+    suspend fun spawnHeld(id: String): Written<Session>
+
+    suspend fun discardHeld(id: String): Written<Unit>
+
+    suspend fun restore(id: String): Written<Session>
+
+    suspend fun tickStep(id: String, step: String, done: Boolean): Written<Unit>
+
+    suspend fun dismissSteps(id: String): Written<Unit>
+
+    suspend fun saveFilter(patch: IssueFilterSettingsPatch): Written<IssueFilterSettings?>
+}
+
+class QueueApi
+internal constructor(
+    private val api: DefaultApi,
+    /** Built on [sendingOnce]. */
+    private val once: DefaultApi,
+    /** The same, for what starts an agent or waits for the forge. */
+    private val slow: DefaultApi,
+    private val actions: ActionServer,
+    private val onSignInExpired: () -> Unit,
+) : QueueServer {
+    override suspend fun upNext(compute: Boolean, etag: String?): Versioned<UpNextCachedSnapshot?> =
+        versioned({ api.peekUpNext(if (compute) null else DefaultApi.PeekPeekUpNext._1, etag) }) { it }
+
+    override suspend fun recompute() {
+        reading { read { api.refreshUpNext() } }
+    }
+
+    override suspend fun held() = reading { read { api.listHeld() } }
+
+    override suspend fun filter() = reading { read { api.getSettings() } }.issueFilter
+
+    override suspend fun finished(etag: String?) =
+        versioned({ api.listDoneSessions(etag) }) { it ?: throw ServerProblemException(ServerProblem.NotShepherd) }
+
+    override suspend fun recaps() = reading { read { api.listRecaps() } }
+
+    override suspend fun recap(id: String): Recap? = reading {
+        val response = answer { api.getSessionRecap(id) }
+        // A 404 that isn't Shepherd's says nothing about the recap.
+        if (response.code() != 404) read { response }
+        else if (response.shepherdError() != null) null
+        else throw ServerProblemException(ServerProblem.NotShepherd)
+    }
+
+    override suspend fun owed() = reading { read { api.listOutstandingManualSteps() } }
+
+    override suspend fun issueBody(repo: String, number: Long) = reading { read { api.getUpNextBody(repo, number) } }.body
+
+    override suspend fun prBody(repo: String, number: Long) = reading { read { api.getUpNextPrBody(repo, number) } }.body
+
+    override suspend fun syncPr(repo: String, number: Long) =
+        reading { read { slow.syncUpNextPr(UpNextPrSyncRequest(repo, number)) } }.pr
+
+    override suspend fun startIssue(item: UpNextItem): Written<IssueStart> {
+        val ref = item.issueRef
+        val request =
+            UpNextStartRequest(listOf(UpNextStartItem(item.repoPath, UpNextStartIssueRef(ref.number, ref.url, ref.title))))
+        // That nothing could be started comes as an error with the usual body.
+        return writing({ slow.startUpNext(request).readingAt<UpNextStartResult>(502) }).map { it.outcome() }
+    }
+
+    private fun UpNextStartResult.outcome(): IssueStart {
+        val error = errors.firstOrNull()
+        return when {
+            created.isNotEmpty() -> IssueStart.Started(created.first())
+            held.isNotEmpty() -> IssueStart.Held
+            error?.code == ALREADY_WORKED -> IssueStart.AlreadyWorked(error.desig)
+            else -> IssueStart.Failed(error?.error)
+        }
+    }
+
+    override suspend fun mergePr(
+        repo: String,
+        number: Long,
+        confirmed: MergeConfirmation,
+        method: MergeMethod?,
+        deleteBranch: Boolean,
+    ): Written<PrMergeAnswer> =
+        written(
+            onSignInExpired,
+            { slow.mergeBacklogPr(BacklogMergeBody(repo, number, method, deleteBranch, confirmed)).merged() },
+            { e ->
+                Written.Done(
+                    if (e.code == "merge_enqueued" || e.code == "merge_pending") PrMergeAnswer.InProgress
+                    else PrMergeAnswer.Unclear(e.error)
+                )
+            },
+        )
+
+    /** A question about whose turn it is comes as an error with a body of its own. */
+    private fun Response<Ok>.merged(): Response<PrMergeAnswer> {
+        if (isSuccessful) return Response.success(if (body()?.ok == true) PrMergeAnswer.Merged else null)
+        val body = errorBody()?.string().orEmpty()
+        val asked =
+            try {
+                ShepherdJson.decodeFromString<MergeConfirmRefusal>(body).takeIf { code() == 409 && it.code in questions }
+            } catch (_: SerializationException) {
+                null
+            }
+        return if (asked != null) Response.success(PrMergeAnswer.Asks(asked)) else Response.error(body.toResponseBody(), raw())
+    }
+
+    override suspend fun fixPr(repo: String, number: Long) =
+        writing({ slow.startUpNextPrFix(UpNextPrFixRequest(repo, number)) }, ::nothingDone).map { it.session }
+
+    override suspend fun rebasePr(repo: String, number: Long) =
+        writing({ slow.requestDependabotRebase(DependabotRebaseBody(repo, number)) }) { it.ok }.map {}
+
+    override suspend fun spawnHeld(id: String) = writing({ slow.spawnHeld(id, HeldSpawnRequest()) }, ::nothingDone)
+
+    override suspend fun discardHeld(id: String) = writing({ once.discardHeld(id) }) { it.ok }.map {}
+
+    override suspend fun restore(id: String) = writing({ slow.restoreSession(id) })
+
+    override suspend fun tickStep(id: String, step: String, done: Boolean) = actions.tickStep(id, step, done)
+
+    override suspend fun dismissSteps(id: String) =
+        writing({ once.dismissManualSteps(id) }) { it.sessionId == id && it.clearedAt != null }.map {}
+
+    override suspend fun saveFilter(patch: IssueFilterSettingsPatch) =
+        writing({ once.patchSettings(SettingsPatch(issueFilter = patch)) }).map { it.issueFilter }
+
+    private suspend fun <T, R> versioned(request: suspend () -> Response<T>, value: (T?) -> R): Versioned<R> = reading {
+        val response = answer(request)
+        if (response.code() == 304) return@reading Versioned.Same
+        // Throws what is wrong with it.
+        if (!response.isSuccessful) read { response }
+        Versioned.New(value(response.body()), response.headers()["ETag"])
+    }
+
+    private suspend fun <T> reading(request: suspend () -> T): T =
+        try {
+            request()
+        } catch (_: SignInExpiredException) {
+            onSignInExpired()
+            throw ServerProblemException(ServerProblem.NotShepherd)
+        }
+
+    private suspend fun <T> writing(
+        request: suspend () -> Response<T>,
+        onServerError: (Error) -> Written<T>? = { null },
+        valid: (T) -> Boolean = { true },
+    ): Written<T> = written(onSignInExpired, request, onServerError, valid)
+
+    /** For the calls that leave everything as it was when they fail. */
+    private fun nothingDone(error: Error): Written.Refused = Written.Refused(error.code, error.error)
+
+    private companion object {
+        const val ALREADY_WORKED = "already_in_progress"
+        val questions =
+            setOf(MergeConfirmRefusal.Code.merge_confirm_required, MergeConfirmRefusal.Code.merge_confirm_stale)
+    }
+}
+
+/** This answer as a success if it came with [status] and has the body of one. */
+internal inline fun <reified T> Response<T>.readingAt(status: Int): Response<T> {
+    if (code() != status) return this
+    val body = errorBody()?.string().orEmpty()
+    return try {
+        Response.success(ShepherdJson.decodeFromString<T>(body))
+    } catch (_: SerializationException) {
+        Response.error(body.toResponseBody(), raw())
+    }
+}

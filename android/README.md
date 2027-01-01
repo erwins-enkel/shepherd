@@ -18,13 +18,13 @@ Bun is not needed to build the app.
 
 ## Layout
 
-| Path             | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app/`           | The Compose app: `server/` holds sign-in, storage and connections, `herd/` the rules for groups, badges and progress, `chat/` the conversation, its Markdown and drafts, `steers/` the saved steers, `prompts/` questions and terminal prompts, `actions/` what the operator does to a session, `merge/` the rules for pull requests and artifacts, `task/` the new task with its draft and attachments, `push/` the notifications, `ui/` the screens |
-| `client/`        | The generated API client, its JSON settings and helpers the contract can't express                                                                                                                                                                                                                                                                                                                                                                    |
-| `build-logic/`   | The Gradle task that turns `ui/messages` into string resources                                                                                                                                                                                                                                                                                                                                                                                        |
-| `parity/`        | What the iPhone app does and how far Android is, one file per area                                                                                                                                                                                                                                                                                                                                                                                    |
-| `release-notes/` | What testers read in Google Play, one file per change                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Path             | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/`           | The Compose app: `server/` holds sign-in, storage and connections, `herd/` the rules for groups, badges and progress, `chat/` the conversation, its Markdown and drafts, `steers/` the saved steers, `prompts/` questions and terminal prompts, `actions/` what the operator does to a session, `merge/` the rules for pull requests and artifacts, `task/` the new task with its draft and attachments, `queues/` what could start next, what is finished and what is still owed, `push/` the notifications, `ui/` the screens |
+| `client/`        | The generated API client, its JSON settings and helpers the contract can't express                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `build-logic/`   | The Gradle task that turns `ui/messages` into string resources                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `parity/`        | What the iPhone app does and how far Android is, one file per area                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `release-notes/` | What testers read in Google Play, one file per change                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 ## Build and test
 
@@ -258,6 +258,22 @@ double tap, opens the sheet. Someone else's merge always goes through the sheet.
 
 Review comments, the sign-off for protected files and manual steps come with the session list. Until they
 were read once, the card says that details are missing.
+
+## Next, Done and Owed
+
+`ServerQueues` holds what a server has beside its running sessions. A view reads only while it is on the
+screen, and again when the server announces a change (`SessionFeed.news`) or the connection is back. A failed
+read keeps what was there and says so.
+
+- **"Not worked out yet" isn't "empty".** The server answers `null` while it has no recommendations. Loading,
+  waiting, failed and empty are four states (`UpNextRules.phase`).
+- **A started issue leaves the list at once**, because the server takes a few seconds to drop it. If it is still
+  listed after two minutes, it comes back. Anything but a confirmed start hides nothing.
+- **A pull request is read again** when it opens and right before it is merged (`PrPreview`). If its revision,
+  target or recommended action changed, nothing is merged. A server that can't read single ones answers 503;
+  then the list's state counts, with its age.
+- **Held tasks, finished sessions and owed steps are never changed here first:** after each action the list is
+  read again. A step ticked here is ticked in the web app too, because both show the server's record.
 
 ## The client
 

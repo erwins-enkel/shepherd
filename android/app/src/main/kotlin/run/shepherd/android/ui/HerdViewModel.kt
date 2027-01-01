@@ -35,13 +35,18 @@ import run.shepherd.android.herd.SessionBadges
 import run.shepherd.android.herd.SessionCard
 import run.shepherd.android.herd.Words
 import run.shepherd.android.herd.words
+import run.shepherd.android.queues.UpNextSort
 import run.shepherd.android.server.FeedState
 import run.shepherd.android.server.ServerConnection
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.Servers
 
 /** How the operator arranged one server's list. Survives a restart. */
-data class HerdLayout(val byRepo: Boolean = false, val collapsedRepos: Set<String> = emptySet())
+data class HerdLayout(
+    val byRepo: Boolean = false,
+    val collapsedRepos: Set<String> = emptySet(),
+    val nextSort: UpNextSort = UpNextSort.Newest,
+)
 
 interface HerdLayoutStore {
     fun load(server: UUID): HerdLayout
@@ -54,12 +59,14 @@ class SavedHerdLayouts(private val preferences: SharedPreferences) : HerdLayoutS
         HerdLayout(
             preferences.getBoolean("$server.byRepo", false),
             preferences.getStringSet("$server.collapsedRepos", null).orEmpty().toSet(),
+            UpNextSort.of(preferences.getString("$server.nextSort", null)),
         )
 
     override fun save(server: UUID, layout: HerdLayout) =
         preferences.edit {
             putBoolean("$server.byRepo", layout.byRepo)
             putStringSet("$server.collapsedRepos", layout.collapsedRepos)
+            putString("$server.nextSort", layout.nextSort.stored)
         }
 }
 
@@ -194,7 +201,8 @@ fun herdUiState(feed: FeedState, controls: HerdControls, now: Long): HerdUiState
                 )
         }
     return HerdUiState(
-        controls = controls.copy(repo = repo?.name),
+        // The other views have repositories of their own.
+        controls = if (controls.lens.ofSessions) controls.copy(repo = repo?.name) else controls,
         repos = repos,
         content = content,
         freshness = freshness(feed),
@@ -243,6 +251,8 @@ class HerdViewModel(
     fun toggle(stage: HerdStage) = controls.update { it.copy(collapsedStages = it.collapsedStages.toggled(stage)) }
 
     fun groupByRepo(connection: ServerConnection, byRepo: Boolean) = arrange(connection) { it.copy(byRepo = byRepo) }
+
+    fun sortNext(connection: ServerConnection, sort: UpNextSort) = arrange(connection) { it.copy(nextSort = sort) }
 
     fun toggleRepo(connection: ServerConnection, name: String) =
         arrange(connection) { it.copy(collapsedRepos = it.collapsedRepos.toggled(name)) }

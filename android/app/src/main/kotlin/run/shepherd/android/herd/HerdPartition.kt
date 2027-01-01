@@ -7,8 +7,13 @@ import run.shepherd.android.api.models.GitState
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionStatus
 
-/** The views this app has so far. */
-enum class HerdLens { All, Ready }
+/** The views of the home screen, in their order. Only [All] and [Ready] show running sessions. */
+enum class HerdLens {
+    Next, All, Ready, Done, Open;
+
+    val ofSessions: Boolean
+        get() = this == All || this == Ready
+}
 
 /** The lifecycle stages from top to bottom. [HerdClassifier] decides which one applies. */
 enum class HerdStage {
@@ -94,10 +99,13 @@ object HerdPartition {
 
     /** One per repository with sessions that aren't archived. */
     fun repoChips(sessions: List<Session>): List<RepoChip> =
-        sessions
-            .filter { it.status != SessionStatus.archived }
-            .groupBy { repoName(it.repoPath) }
-            .map { (name, rows) -> RepoChip(name, rows.mapTo(mutableSetOf()) { it.repoPath }, rows.size) }
+        chipsOf(sessions.filter { it.status != SessionStatus.archived }.map { it.repoPath })
+
+    /** One per repository among [paths], which has a path for each row. */
+    fun chipsOf(paths: List<String>): List<RepoChip> =
+        paths
+            .groupBy(::repoName)
+            .map { (name, rows) -> RepoChip(name, rows.toSet(), rows.size) }
             .sortedWith(compareBy(NaturalOrder) { it.name })
 
     /** No selection means no filter. */
@@ -117,6 +125,9 @@ object HerdPartition {
     ): List<Session> =
         when (lens) {
             HerdLens.All -> sessions
+            HerdLens.Next,
+            HerdLens.Done,
+            HerdLens.Open -> emptyList()
             HerdLens.Ready ->
                 sessions.filter { session ->
                     // The operator's own shell always stays.

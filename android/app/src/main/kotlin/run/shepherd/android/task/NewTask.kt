@@ -335,6 +335,17 @@ class NewTask(
         copy(issue = LinkedIssue(issue, prompt), prompt = if (unwritten) prompt else this.prompt)
     }
 
+    /**
+     * Another screen prepares a task. It replaces the draft, so what is written is the operator's to give up
+     * first. A start that is under way stays what it is.
+     */
+    fun propose(proposal: TaskDraft) {
+        if (starting != null) return
+        discard()
+        moveTo(proposal.repo, picked = true)
+        change { proposal.copy(repoPicked = true) }
+    }
+
     fun unlink() = change { copy(issue = null, prompt = prompt.takeIf { it != issue?.prompt }.orEmpty()) }
 
     /** Another CLI has other models, so its default comes with it. */

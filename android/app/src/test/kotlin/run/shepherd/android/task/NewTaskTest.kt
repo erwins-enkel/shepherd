@@ -456,6 +456,31 @@ class NewTaskTest {
     }
 
     @Test
+    fun `a proposed task replaces the draft and stays in its repo`() = runTest {
+        val task = task(TaskDraft(prompt = "old", repo = "/repos/b", planGate = true))
+        task.propose(TaskDraft(prompt = "Review #4", repo = "/repos/a", baseBranch = "dev", planGate = false))
+        runCurrent()
+        task.enter()
+        runCurrent()
+        assertEquals(TaskDraft(prompt = "Review #4", repo = "/repos/a", repoPicked = true, baseBranch = "dev", planGate = false), disk)
+        start(task)
+        val request = server.creates.single().request
+        assertEquals(listOf("/repos/a", "dev", "Review #4", false), request.run { listOf(repoPath, baseBranch, prompt, planGateEnabled) })
+    }
+
+    @Test
+    fun `a proposal doesn't touch a start that is under way`() = runTest {
+        val task = task()
+        task.write("first")
+        val answer = CompletableDeferred<StartResult>()
+        server.answer = { answer.await() }
+        start(task)
+        task.propose(TaskDraft(prompt = "second", repo = "/repos/b"))
+        assertEquals("first", task.draft.prompt)
+        answer.complete(StartResult.Started(session("new")))
+    }
+
+    @Test
     fun `issues GitHub didn't deliver are not an empty list`() = runTest {
         server.issues = IssueListing(null, null, emptyList(), null, error = "rate limited")
         val task = task()

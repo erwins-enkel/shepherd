@@ -20,7 +20,7 @@ import run.shepherd.android.R
 import run.shepherd.android.push.PushStore
 import run.shepherd.android.server.Servers
 
-/** Signed out: the form or the scanner. Signed in: the session list, and over it a session, a new task or the settings. */
+/** Signed out: the form or the scanner. Signed in: the session list, and over it a session, a recap, a new task or the settings. */
 @Composable
 fun RootScreen(
     servers: Servers,
@@ -43,6 +43,8 @@ fun RootScreen(
             // The open session last, below it those it was reached from.
             var sessions by rememberSaveable(connection.profile.id.toString()) { mutableStateOf(listOf<String>()) }
             val session = sessions.lastOrNull()
+            // The finished session whose recap is open.
+            var recap by rememberSaveable(connection.profile.id.toString()) { mutableStateOf<String?>(null) }
             // Keeps where a screen was scrolled to while another one covers it.
             val screens = rememberSaveableStateHolder()
             LaunchedEffect(tapped) {
@@ -51,6 +53,7 @@ fun RootScreen(
                 if (target.server == connection.profile.id && target.session != null) {
                     inSettings = false
                     composing = false
+                    recap = null
                     sessions = listOf(target.session)
                 }
             }
@@ -79,9 +82,13 @@ fun RootScreen(
                         composing = false
                         sessions = listOf(it)
                     }
+                recap != null -> {
+                    BackHandler { recap = null }
+                    recap?.let { id -> RecapScreen(connection, id) { recap = null } }
+                }
                 else ->
                     screens.SaveableStateProvider("list") {
-                        HerdScreen(connection, herd, { sessions = listOf(it) }, onNew = { composing = true }) {
+                        HerdScreen(connection, herd, { sessions = listOf(it) }, { recap = it }, onNew = { composing = true }) {
                             inSettings = true
                         }
                     }

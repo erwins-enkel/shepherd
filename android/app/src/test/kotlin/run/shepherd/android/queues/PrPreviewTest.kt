@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import run.shepherd.android.R
 import run.shepherd.android.api.models.ChecksState
+import run.shepherd.android.api.models.DependabotCommandBody.Command
 import run.shepherd.android.api.models.MergeConfirmRefusal
 import run.shepherd.android.api.models.MergeConfirmation
 import run.shepherd.android.api.models.MergeResponsibility
@@ -234,4 +235,72 @@ class PrPreviewTest {
             assertEquals(listOf("rebase 4"), server.writes)
             assertEquals(words(R.string.native_ios_upnext_pr_rebase_requested, 4L), queues.said)
         }
+
+    @Test
+    fun `a review starts at once, and the pull request goes on waiting`() = test { queues ->
+        queues.review("review it")
+        runCurrent()
+        assertEquals(listOf(UpNextPrRules.reviewRequest(shown, "main", "review it")), server.created)
+        assertEquals("new", queues.started)
+        assertNull(queues.pullRequest.pr)
+        assertEquals(listOf(4L), queues.lists())
+    }
+
+    @Test
+    fun `a review that didn't start keeps its sheet`() = test { queues ->
+        server.create = { Written.Refused(null, "no room") }
+        queues.review("review it")
+        runCurrent()
+        assertEquals(words(R.string.native_actions_failed, "no room"), queues.said)
+        assertEquals(4, queues.pullRequest.pr?.number)
+        assertNull(queues.started)
+    }
+
+    @Test
+    fun `a review without a known start isn't sent`() = test(pr(4, base = null)) { queues ->
+        server.branch = { offline() }
+        queues.review("review it")
+        runCurrent()
+        assertEquals(emptyList(), server.created)
+        assertNotNull(queues.said)
+    }
+
+    private val bot = pr(4, UpNextPrBand.dependabot, kind = PrKind.dependabot)
+
+    @Test
+    fun `Dependabot rebuilds one that stays, and closes one it is to ignore`() = test(bot) { queues ->
+        val preview = queues.pullRequest
+        preview.command(Command.recreate, null)
+        runCurrent()
+        assertEquals(words(R.string.depcmd_recreate_asked, 4), queues.said)
+        assertEquals(listOf(4L), queues.lists())
+        server.done = { Written.Refused(null, "x") }
+        preview.command(Command.ignore_major, "libc")
+        runCurrent()
+        assertEquals(words(R.string.depcmd_failed, 4), queues.said)
+        assertEquals(listOf(4L), queues.lists())
+        assertEquals(4, preview.pr?.number)
+        server.done = { Written.Done(Unit) }
+        preview.command(Command.ignore_major, "libc")
+        runCurrent()
+        assertEquals(words(R.string.depcmd_ignore_asked, 4), queues.said)
+        assertEquals(emptyList(), queues.lists())
+        assertNull(preview.pr)
+        assertEquals(listOf("recreate 4 this", "ignore_major 4 libc", "ignore_major 4 libc"), server.writes)
+    }
+
+    @Test
+    fun `only Dependabot's own take its commands`() = test { queues ->
+        queues.pullRequest.command(Command.recreate, null)
+        runCurrent()
+        assertEquals(emptyList(), server.writes)
+    }
+
+    @Test
+    fun `a merged one doesn't count as ready any more`() = test { queues ->
+        assertEquals(1, queues.readyPrs)
+        ask(queues)
+        confirm(queues)
+        assertEquals(0, queues.readyPrs)
+    }
 }

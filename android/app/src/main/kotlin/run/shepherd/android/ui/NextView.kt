@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -17,7 +18,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -32,6 +35,7 @@ import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.queues.HeldRules
 import run.shepherd.android.queues.IssueFilterRules
 import run.shepherd.android.queues.ServerQueues
+import run.shepherd.android.queues.TrainPlan
 import run.shepherd.android.queues.UpNextPrRules
 import run.shepherd.android.queues.UpNextRules
 import run.shepherd.android.queues.UpNextSort
@@ -119,6 +123,10 @@ private fun HeldTask(entry: HeldQueueEntry, queues: ServerQueues) = Card {
 
 @Composable
 fun Confirmation(title: String, body: String, confirm: String, onClose: () -> Unit, onConfirm: () -> Unit) =
+    Confirmation(title, body, confirm, Palette.Red, onClose, onConfirm)
+
+@Composable
+fun Confirmation(title: String, body: String, confirm: String, color: Color, onClose: () -> Unit, onConfirm: () -> Unit) =
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(title) },
@@ -128,7 +136,7 @@ fun Confirmation(title: String, body: String, confirm: String, onClose: () -> Un
                 onClose()
                 onConfirm()
             }) {
-                Text(confirm, color = Palette.Red)
+                Text(confirm, color = color)
             }
         },
         dismissButton = { TextButton(onClose) { Text(stringResource(R.string.common_cancel)) } },
@@ -163,8 +171,22 @@ private fun LazyListScope.pullRequests(queues: ServerQueues, picks: NextPicks) {
     if (groups.isEmpty()) return
     item("prs") { Title(stringResource(R.string.native_ios_upnext_pr_section)) }
     for (group in groups) {
-        item("prs ${group.band}") { Line(text(UpNextPrRules.title(group.band)), Palette.Muted) }
+        item("prs ${group.band}") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Line(text(UpNextPrRules.title(group.band)), Palette.Muted) }
+                // Without one, each row says what it waits for.
+                UpNextPrRules.trainPlan(group.prs)?.let { TrainButton(queues, it) }
+            }
+        }
         items(group.prs, key = { "pr ${UpNextPrRules.key(it)}" }) { PrRow(it) { queues.open(it) } }
+    }
+}
+
+@Composable
+private fun TrainButton(queues: ServerQueues, plan: TrainPlan) {
+    val said = stringResource(R.string.native_ios_upnext_pr_train_aria)
+    TextButton({ queues.askTrain(plan) }, enabled = queues.live && !queues.next.busy) {
+        Text(stringResource(R.string.native_ios_upnext_pr_train_button), Modifier.semantics { contentDescription = said })
     }
 }
 

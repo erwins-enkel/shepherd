@@ -34,12 +34,17 @@ suspend fun DefaultApi.createSessionResult(
     idempotencyKey: String? = null,
 ): CreateSessionResult = createSession(request, spawnId, idempotencyKey).toCreateSessionResult()
 
+/** As [createSessionResult], but an error status is left in the response. */
+suspend fun DefaultApi.createResult(request: CreateSessionRequest): Response<CreateSessionResult> =
+    createSession(request).keepingErrors()
+
 /** Runs a waiting task on [machine]. It answers what a create does; an error status is left in the response. */
-suspend fun DefaultApi.redirectResult(dispatch: String, machine: String): Response<CreateSessionResult> {
-    val response = redirectRemoteDispatch(dispatch, RedirectRequest(TaskTarget(machine)))
-    val error = response.errorBody()
-    return if (error != null) Response.error(error, response.raw())
-    else Response.success(response.toCreateSessionResult(), response.raw())
+suspend fun DefaultApi.redirectResult(dispatch: String, machine: String): Response<CreateSessionResult> =
+    redirectRemoteDispatch(dispatch, RedirectRequest(TaskTarget(machine))).keepingErrors()
+
+private fun Response<JsonElement>.keepingErrors(): Response<CreateSessionResult> {
+    val error = errorBody()
+    return if (error != null) Response.error(error, raw()) else Response.success(toCreateSessionResult(), raw())
 }
 
 private fun Response<JsonElement>.toCreateSessionResult(): CreateSessionResult {

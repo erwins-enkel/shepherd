@@ -5,6 +5,8 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.Response
 import run.shepherd.android.api.apis.DefaultApi
 import run.shepherd.android.api.models.BacklogMergeBody
+import run.shepherd.android.api.models.CreateSessionRequest
+import run.shepherd.android.api.models.DependabotCommandBody
 import run.shepherd.android.api.models.DependabotRebaseBody
 import run.shepherd.android.api.models.HeldQueueEntry
 import run.shepherd.android.api.models.HeldSpawnRequest
@@ -28,7 +30,10 @@ import run.shepherd.android.api.models.UpNextStartIssueRef
 import run.shepherd.android.api.models.UpNextStartItem
 import run.shepherd.android.api.models.UpNextStartRequest
 import run.shepherd.android.api.models.UpNextStartResult
+import run.shepherd.android.client.CreateSessionResult
 import run.shepherd.android.client.ShepherdJson
+import run.shepherd.android.client.createResult
+import run.shepherd.android.task.Repositories
 
 /** What a read delivered that names the version the app already has. */
 sealed interface Versioned<out T> {
@@ -110,6 +115,19 @@ interface QueueServer {
     suspend fun fixPr(repo: String, number: Long): Written<Session>
 
     suspend fun rebasePr(repo: String, number: Long): Written<Unit>
+
+    /** Has Dependabot carry out [command]. On a grouped pull request an ignore names its [dependency]. */
+    suspend fun commandPr(
+        repo: String,
+        number: Long,
+        command: DependabotCommandBody.Command,
+        dependency: String?,
+    ): Written<Unit>
+
+    /** What a session starts from when nothing else is said. */
+    suspend fun defaultBranch(repo: String): String
+
+    suspend fun create(request: CreateSessionRequest): Written<CreateSessionResult>
 
     suspend fun spawnHeld(id: String): Written<Session>
 
@@ -222,6 +240,24 @@ internal constructor(
     override suspend fun rebasePr(repo: String, number: Long) =
         writing({ slow.requestDependabotRebase(DependabotRebaseBody(repo, number)) }) { it.ok }.map {}
 
+    override suspend fun commandPr(
+        repo: String,
+        number: Long,
+        command: DependabotCommandBody.Command,
+        dependency: String?,
+    ) =
+        writing({ slow.requestDependabotCommand(DependabotCommandBody(repo, number, command, dependency)) }) { it.ok }
+            .map {}
+
+    override suspend fun defaultBranch(repo: String) =
+        Repositories.baseBranch(reading { read { api.listBranches(repo) } })
+
+    override suspend fun create(request: CreateSessionRequest): Written<CreateSessionResult> {
+        val result = writing({ slow.createResult(request) }, ::nothingDone)
+        // Shepherd's own answer, but it says that the session may be running.
+        return if (result is Written.Refused && result.code in unclear) Written.Lost else result
+    }
+
     override suspend fun spawnHeld(id: String) = writing({ slow.spawnHeld(id, HeldSpawnRequest()) }, ::nothingDone)
 
     override suspend fun discardHeld(id: String) = writing({ once.discardHeld(id) }) { it.ok }.map {}
@@ -263,6 +299,7 @@ internal constructor(
 
     private companion object {
         const val ALREADY_WORKED = "already_in_progress"
+        val unclear = setOf("remote_dispatch_unknown", "dispatch_interrupted", "remote_dispatch_cancel_pending")
         val questions =
             setOf(MergeConfirmRefusal.Code.merge_confirm_required, MergeConfirmRefusal.Code.merge_confirm_stale)
     }

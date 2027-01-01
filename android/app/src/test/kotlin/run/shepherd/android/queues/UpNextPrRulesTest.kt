@@ -2,10 +2,13 @@ package run.shepherd.android.queues
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import run.shepherd.android.R
 import run.shepherd.android.api.models.ChecksState
+import run.shepherd.android.api.models.CreateSessionRequest
+import run.shepherd.android.api.models.DependabotCommandBody.Command
 import run.shepherd.android.api.models.PrKind
 import run.shepherd.android.api.models.PrReview
 import run.shepherd.android.api.models.PrReviewState
@@ -137,5 +140,98 @@ class UpNextPrRulesTest {
         assertEquals(words(R.string.native_ios_upnext_pr_lock_running), UpNextPrRules.mergeLock(running))
         assertEquals(words(R.string.native_ios_upnext_pr_lock_approval), UpNextPrRules.mergeLock(approval))
         assertNull(UpNextPrRules.mergeLock(pr(5, UpNextPrBand.review, UpNextPrAction.review)))
+    }
+
+    @Test
+    fun `only those that can be merged right now count as ready`() {
+        val prs = listOf(pr(1), pr(2, action = null), conflict, pr(3, UpNextPrBand.dependabot, kind = PrKind.dependabot), pr(4))
+        assertEquals(2, UpNextPrRules.readyCount(prs))
+        assertEquals(0, UpNextPrRules.readyCount(emptyList()))
+    }
+
+    @Test
+    fun `a review starts at the target and doesn't plan`() {
+        val request = UpNextPrRules.reviewRequest(pr(985, base = "develop"), "develop", "review it")
+        assertEquals(CreateSessionRequest("/r/web", "develop", "review it", planGateEnabled = false), request)
+    }
+
+    @Test
+    fun `a train takes the unblocked green ones of the repository with the most`() {
+        fun bot(
+            number: Long,
+            repo: String = "/r/web",
+            action: UpNextPrAction? = UpNextPrAction.merge,
+            block: UpNextPrBlockReason? = null,
+            checks: ChecksState = ChecksState.success,
+            title: String = "bump $number",
+        ) = pr(number, UpNextPrBand.dependabot, action, block, checks, PrKind.dependabot, repo, title)
+        val prs =
+            listOf(
+                bot(1, repo = "/r/api"),
+                bot(2),
+                bot(3),
+                bot(4, action = UpNextPrAction.dependabot_rebase, block = UpNextPrBlockReason.behind),
+                bot(5, action = null, checks = ChecksState.pending),
+                pr(6),
+            )
+        val plan = assertNotNull(UpNextPrRules.trainPlan(prs))
+        assertEquals(TrainPlan("/r/web", "web", listOf(prs[1], prs[2]), otherRepoCount = 1), plan)
+        assertEquals(
+            "- #2 bump 2 — https://github.test/o/web/pull/2\n- #3 bump 3 — https://github.test/o/web/pull/3",
+            UpNextPrRules.trainLines(plan),
+        )
+        assertEquals(
+            CreateSessionRequest(
+                "/r/web",
+                "main",
+                "land them",
+                planGateEnabled = false,
+                autopilotEnabled = false,
+                mergeTrainPrs = listOf(2, 3),
+            ),
+            UpNextPrRules.trainRequest(plan, "main", "land them"),
+        )
+        assertNull(UpNextPrRules.trainPlan(prs.drop(3)))
+    }
+
+    /** The cases of `up-next-prs.test.ts`. */
+    @Test
+    fun `an ignore is about the one update, or names a dependency of the group`() {
+        val grouped = "Bumps the python group with 2 updates: x.\n\n"
+        for ((body, targets) in
+            listOf(
+                "Bumps [rustls](https://x.test) from 0.23.45 to 0.23.46.\n" to listOf(null),
+                // A release note may quote another one.
+                "Bumps [a](https://x.test) from 1 to 2.\nBumps the build group\n" to listOf(null),
+                "Bumps the production-dependencies group with 1 update in the /ui directory: @pierre/diffs.\n\n" +
+                    "Updates `@pierre/diffs` from 1.6.1 to 1.6.2\n" to listOf("@pierre/diffs"),
+                "Bumps the cargo-minor-patch group in /cli with 1 update: [libc](https://x.test).\n\n" +
+                    "Updates `libc` from 0.2.189 to 0.2.191\n" to listOf("libc"),
+                "Bumps the development-dependencies group with 1 update in the /extension directory: x.\n" +
+                    "Bumps the development-dependencies group with 1 update in the /ui directory: y.\n\n" +
+                    "Updates `@types/chrome` from 0.3.6 to 0.3.7\n<details></details>\n" +
+                    "Updates `magic-string` from 1.4.4 to 1.4.5\n" +
+                    "Updates `magic-string` from 1.4.3 to 1.4.5\n" to listOf("@types/chrome", "magic-string"),
+                grouped + "Updates `uvicorn[standard]` from 0.30 to 0.31\nUpdates `pkg[a,b]` from 1 to 2\n" to
+                    listOf("uvicorn[standard]", "pkg[a,b]"),
+                grouped + "Updates `not a name` from 1 to 2\nUpdates `libc` from 1 to 2\n" to listOf("libc"),
+                "Bumps the actions group with 2 updates.\n" to emptyList(),
+            )) assertEquals(targets, UpNextPrRules.ignoreTargets(body), body)
+    }
+
+    @Test
+    fun `a command says what it does before it is sent`() {
+        val bot = pr(4, UpNextPrBand.dependabot, kind = PrKind.dependabot)
+        val major = words(R.string.depcmd_level_major)
+        assertEquals(words(R.string.depcmd_confirm_recreate_title, 4), UpNextPrRules.confirmTitle(bot, Command.recreate, null))
+        assertEquals(words(R.string.depcmd_confirm_recreate_body), UpNextPrRules.confirmBody(bot, Command.recreate, null))
+        assertEquals(
+            words(R.string.depcmd_confirm_ignore_body_this, 4, major),
+            UpNextPrRules.confirmBody(bot, Command.ignore_major, null),
+        )
+        assertEquals(
+            words(R.string.depcmd_confirm_ignore_body_dep, 4, major, "libc"),
+            UpNextPrRules.confirmBody(bot, Command.ignore_major, "libc"),
+        )
     }
 }

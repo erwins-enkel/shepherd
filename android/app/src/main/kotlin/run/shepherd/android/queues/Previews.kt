@@ -10,9 +10,11 @@ import kotlinx.coroutines.launch
 import run.shepherd.android.R
 import run.shepherd.android.actions.ActionLane
 import run.shepherd.android.actions.MergeConfirmations
+import run.shepherd.android.api.models.DependabotCommandBody.Command
 import run.shepherd.android.api.models.MergeMethod
 import run.shepherd.android.api.models.MergeResponsibility
 import run.shepherd.android.api.models.PrHandoff
+import run.shepherd.android.api.models.PrKind
 import run.shepherd.android.api.models.Recap
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.UpNextItem
@@ -265,6 +267,21 @@ class PrPreview(
         }
     }
 
+    /** Once the operator confirmed it. An ignore has Dependabot close the pull request, so that leaves the list. */
+    fun command(command: Command, dependency: String?) {
+        val shown = pr ?: return
+        if (!free || shown.kind != PrKind.dependabot) return
+        lane.run {
+            lane.take(server.commandPr(shown.repoPath, shown.number, command, dependency)) {
+                words(R.string.depcmd_failed, shown.number)
+            } ?: return@run
+            if (command == Command.recreate) return@run lane.done(words(R.string.depcmd_recreate_asked, shown.number))
+            onActed(shown, null)
+            lane.done(words(R.string.depcmd_ignore_asked, shown.number))
+            closeIf(shown)
+        }
+    }
+
     // The merge.
 
     fun ask() {
@@ -401,7 +418,7 @@ class PrPreview(
 
     private fun isShown(pr: UpNextPr): Boolean = this.pr?.let(UpNextPrRules::key) == UpNextPrRules.key(pr)
 
-    private fun closeIf(shown: UpNextPr) {
+    fun closeIf(shown: UpNextPr) {
         if (isShown(shown)) close()
     }
 

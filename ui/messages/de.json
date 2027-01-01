@@ -10846,7 +10846,6 @@
   "android_next_not_started": "#{number} wurde nicht gestartet: {reason}",
   "android_next_issue_unread": "Der Text des Issues konnte nicht geladen werden, deshalb lässt es sich nicht in „Neue Aufgabe“ öffnen. Starten kannst du es trotzdem.",
   "android_next_compose": "In „Neue Aufgabe“ öffnen",
-  "android_next_review": "Review in „Neue Aufgabe“ vorbereiten",
   "android_next_replace_draft": "Entwurf ersetzen?",
   "android_next_replace_draft_body": "In „Neue Aufgabe“ liegt ein Entwurf, den du noch nicht gestartet hast. Wenn du fortfährst, wird er verworfen.",
   "android_next_replace_draft_confirm": "Ersetzen",

@@ -1,0 +1,115 @@
+package run.shepherd.android.queues
+
+import run.shepherd.android.api.models.HeldQueueEntry
+import run.shepherd.android.api.models.IssueFilterSettings
+import run.shepherd.android.api.models.IssueFilterSettingsPatch
+import run.shepherd.android.api.models.MergeConfirmation
+import run.shepherd.android.api.models.MergeMethod
+import run.shepherd.android.api.models.PostMergeSteps
+import run.shepherd.android.api.models.Recap
+import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.UpNextCachedSnapshot
+import run.shepherd.android.api.models.UpNextItem
+import run.shepherd.android.api.models.UpNextPr
+import run.shepherd.android.herd.session
+import run.shepherd.android.server.IssueStart
+import run.shepherd.android.server.PrMergeAnswer
+import run.shepherd.android.server.QueueServer
+import run.shepherd.android.server.ServerProblem
+import run.shepherd.android.server.ServerProblemException
+import run.shepherd.android.server.Versioned
+import run.shepherd.android.server.Written
+
+/** Answers what the test sets and notes what was asked, reads and writes apart. */
+class FakeQueues : QueueServer {
+    val reads = mutableListOf<String>()
+    val writes = mutableListOf<String>()
+
+    var upNext: suspend () -> Versioned<UpNextCachedSnapshot?> = { Versioned.New(snapshot(), null) }
+    var recompute: suspend () -> Unit = {}
+    var held = listOf<HeldQueueEntry>()
+    var filter: IssueFilterSettings? = null
+    var finished: suspend () -> Versioned<List<Session>> = { Versioned.New(emptyList(), null) }
+    var recaps = mapOf<String, Recap>()
+    var owed: suspend () -> List<PostMergeSteps> = { emptyList() }
+    var body: suspend () -> String = { "body" }
+    var sync: suspend () -> UpNextPr? = { null }
+    var start: suspend () -> Written<IssueStart> = { Written.Done(IssueStart.Started(session("new"))) }
+    var merge: suspend (MergeConfirmation) -> Written<PrMergeAnswer> = { Written.Done(PrMergeAnswer.Merged) }
+    var begin: suspend () -> Written<Session> = { Written.Done(session("new")) }
+    var done: suspend () -> Written<Unit> = { Written.Done(Unit) }
+    var save: suspend (IssueFilterSettingsPatch) -> Written<IssueFilterSettings?> = { Written.Done(null) }
+
+    override suspend fun upNext(compute: Boolean, etag: String?): Versioned<UpNextCachedSnapshot?> {
+        reads += "upNext${if (compute) " compute" else ""}${etag?.let { " $it" }.orEmpty()}"
+        return upNext()
+    }
+
+    override suspend fun recompute() {
+        reads += "recompute"
+        recompute.invoke()
+    }
+
+    override suspend fun held(): List<HeldQueueEntry> = held.also { reads += "held" }
+
+    override suspend fun filter(): IssueFilterSettings? = filter.also { reads += "filter" }
+
+    override suspend fun finished(etag: String?): Versioned<List<Session>> {
+        reads += "finished${etag?.let { " $it" }.orEmpty()}"
+        return finished()
+    }
+
+    override suspend fun recaps(): Map<String, Recap> = recaps.also { reads += "recaps" }
+
+    override suspend fun recap(id: String): Recap? = recaps[id].also { reads += "recap $id" }
+
+    override suspend fun owed(): List<PostMergeSteps> {
+        reads += "owed"
+        return owed.invoke()
+    }
+
+    override suspend fun issueBody(repo: String, number: Long): String = body()
+
+    override suspend fun prBody(repo: String, number: Long): String = body()
+
+    override suspend fun syncPr(repo: String, number: Long): UpNextPr? {
+        reads += "sync $number"
+        return sync()
+    }
+
+    override suspend fun startIssue(item: UpNextItem): Written<IssueStart> {
+        writes += "start ${item.number}"
+        return start()
+    }
+
+    override suspend fun mergePr(
+        repo: String,
+        number: Long,
+        confirmed: MergeConfirmation,
+        method: MergeMethod?,
+        deleteBranch: Boolean,
+    ): Written<PrMergeAnswer> {
+        writes += "merge $number ${confirmed.headSha} ${method ?: "default"} $deleteBranch"
+        return merge(confirmed)
+    }
+
+    override suspend fun fixPr(repo: String, number: Long): Written<Session> = begin().also { writes += "fix $number" }
+
+    override suspend fun rebasePr(repo: String, number: Long): Written<Unit> = done().also { writes += "rebase $number" }
+
+    override suspend fun spawnHeld(id: String): Written<Session> = begin().also { writes += "spawn $id" }
+
+    override suspend fun discardHeld(id: String): Written<Unit> = done().also { writes += "discard $id" }
+
+    override suspend fun restore(id: String): Written<Session> = begin().also { writes += "restore $id" }
+
+    override suspend fun tickStep(id: String, step: String, done: Boolean): Written<Unit> =
+        done().also { writes += "tick $id $step $done" }
+
+    override suspend fun dismissSteps(id: String): Written<Unit> = done().also { writes += "dismiss $id" }
+
+    override suspend fun saveFilter(patch: IssueFilterSettingsPatch): Written<IssueFilterSettings?> =
+        save(patch).also { writes += "filter" }
+}
+
+fun offline(): Nothing = throw ServerProblemException(ServerProblem.Unreachable)

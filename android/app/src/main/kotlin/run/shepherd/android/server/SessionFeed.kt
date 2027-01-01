@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.encodeToJsonElement
@@ -105,6 +106,11 @@ internal constructor(
 
     /** How far the sessions that are being started have come. */
     val spawns: SharedFlow<SpawnProgressEvent> = mutableSpawns.asSharedFlow()
+
+    private val mutableNews = MutableStateFlow(emptyMap<String, Long>())
+
+    /** How often each of the [ANNOUNCED] frames came. They only say that something outside this list changed. */
+    val news: StateFlow<Map<String, Long>> = mutableNews.asStateFlow()
 
     // Everything below belongs to the one coroutine that runs [work].
     private var herd = HerdData()
@@ -200,6 +206,7 @@ internal constructor(
     private fun frame(frame: StreamEvent.Frame) {
         // Left over from a connection that was given up; the next one reads everything again.
         if (!connected) return
+        if (frame.name in ANNOUNCED) mutableNews.update { it + (frame.name to (it[frame.name] ?: 0) + 1) }
         when (frame.name) {
             in REREAD -> REREAD.getValue(frame.name).forEach(::read)
             "spawn:progress" -> progress(frame)?.let(mutableSpawns::tryEmit)
@@ -295,14 +302,33 @@ internal constructor(
             )
     }
 
-    private companion object {
+    internal companion object {
+        const val UP_NEXT_CHANGED = "upnext:changed"
+        const val HELD_CHANGED = "held:changed"
+        const val FILTER_CHANGED = "settings:issue-filter"
+        const val STEPS_CHANGED = "post-merge-steps:changed"
+        const val SESSION_NEW = "session:new"
+        const val SESSION_ARCHIVED = "session:archived"
+        const val SESSION_RECAP = "session:recap"
+
+        private val ANNOUNCED =
+            setOf(
+                UP_NEXT_CHANGED,
+                HELD_CHANGED,
+                FILTER_CHANGED,
+                STEPS_CHANGED,
+                SESSION_NEW,
+                SESSION_ARCHIVED,
+                SESSION_RECAP,
+            )
+
         /** They only say that something changed. */
-        val REREAD =
+        private val REREAD =
             setOf(Part.WorkingBlocked, Part.Blocks).let { blocked ->
                 mapOf(
                     "session:hold" to blocked,
-                    "held:changed" to blocked,
-                    "post-merge-steps:changed" to setOf(Part.OwedSteps),
+                    HELD_CHANGED to blocked,
+                    STEPS_CHANGED to setOf(Part.OwedSteps),
                 )
             }
     }

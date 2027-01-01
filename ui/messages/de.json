@@ -10842,5 +10842,16 @@
   "android_steer_unconfirmed": "Der Server hat den Steer nicht bestätigt. Er kann angekommen sein: Sieh in der Unterhaltung nach, bevor du ihn noch einmal sendest.",
   "android_steers_unconfirmed": "Der Server hat die Änderung nicht bestätigt. Sieh bei deinen Steers nach und versuche es erneut, falls sie fehlt. Doppelt gespeichert wird nichts.",
   "android_steers_move_up": "{label} nach oben",
-  "android_steers_move_down": "{label} nach unten"
+  "android_steers_move_down": "{label} nach unten",
+  "android_next_waiting": "Der Server hat noch nicht ermittelt, was als Nächstes starten könnte. Es erscheint hier, sobald er fertig ist.",
+  "android_next_not_started": "#{number} wurde nicht gestartet: {reason}",
+  "android_next_issue_unread": "Der Text des Issues konnte nicht geladen werden, deshalb lässt es sich nicht in „Neue Aufgabe“ öffnen. Starten kannst du es trotzdem.",
+  "android_next_compose": "In „Neue Aufgabe“ öffnen",
+  "android_next_review": "Review in „Neue Aufgabe“ vorbereiten",
+  "android_next_replace_draft": "Entwurf ersetzen?",
+  "android_next_replace_draft_body": "In „Neue Aufgabe“ liegt ein Entwurf, den du noch nicht gestartet hast. Wenn du fortfährst, wird er verworfen.",
+  "android_next_replace_draft_confirm": "Ersetzen",
+  "android_next_pr_gone": "Dieser Pull Request wartet nicht mehr auf dich. Er ist vielleicht gemergt oder geschlossen, oder eine Session arbeitet daran.",
+  "android_next_pr_unchecked": "Der aktuelle Stand dieses Pull Requests konnte nicht gelesen werden. Solange lässt er sich hier nicht mergen.",
+  "android_next_pr_as_listed": "Der Server kann diesen Pull Request gerade nicht prüfen. Du siehst ihn, wie er {age} in der Liste stand."
 }

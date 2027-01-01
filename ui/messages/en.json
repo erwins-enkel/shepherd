@@ -10842,5 +10842,16 @@
   "android_steer_unconfirmed": "The server didn't confirm the steer. It may have arrived: check the conversation before you send it again.",
   "android_steers_unconfirmed": "The server didn't confirm the change. Check your steers and try again if it's missing. Nothing is saved twice.",
   "android_steers_move_up": "Move {label} up",
-  "android_steers_move_down": "Move {label} down"
+  "android_steers_move_down": "Move {label} down",
+  "android_next_waiting": "The server hasn't worked out yet what could start next. It appears here as soon as it has.",
+  "android_next_not_started": "#{number} wasn't started: {reason}",
+  "android_next_issue_unread": "The issue's text couldn't be loaded, so it can't be opened in New Task. You can still start it.",
+  "android_next_compose": "Open in New Task",
+  "android_next_review": "Review in New Task",
+  "android_next_replace_draft": "Replace your draft?",
+  "android_next_replace_draft_body": "New Task holds a draft you haven't started. If you go on, it is discarded.",
+  "android_next_replace_draft_confirm": "Replace",
+  "android_next_pr_gone": "This pull request no longer waits for you. It may be merged or closed, or a session works on it.",
+  "android_next_pr_unchecked": "The current state of this pull request couldn't be read. It can't be merged here until that works.",
+  "android_next_pr_as_listed": "The server can't check this pull request right now. You see it as it was listed {age}."
 }

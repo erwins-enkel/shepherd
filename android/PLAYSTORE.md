@@ -56,8 +56,8 @@ GitHub, and download `shepherd-android-<number>` from its artifacts. Unzip it to
 
 In the [Play Console](https://play.google.com/console), with the Erwins Enkel account:
 
-1. **Create app:** name `Shepherd`, default language **English (United States) – en-US**, app, free.
-   The package name `run.shepherd.android` comes with the first bundle and can never change.
+1. **Create app:** name `Shepherd`, package name `run.shepherd.android`, default language **English (United
+   States) – en-US**, app, free. The package name can never change.
 2. **Add the German translation** (de-DE) to the store listing. The release notes are sent in both
    languages.
 
@@ -66,7 +66,8 @@ In the [Play Console](https://play.google.com/console), with the Erwins Enkel ac
 **Testing → Internal testing → Create new release:**
 
 1. Accept Play App Signing with a key made by Google.
-2. Upload `app-release.aab`. **Leave the release name as it is:** the workflow reads the commit from it.
+2. Upload `app-release.aab`. The release name fills in once the upload is processed. **Leave it as it is:**
+   the workflow reads the commit from it.
 3. Paste the release notes, save and release:
 
 ```

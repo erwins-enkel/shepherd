@@ -1133,6 +1133,7 @@ class NewTaskTest {
         val written =
             TaskDraft(
                 "do it", "/repos/b", baseBranch = "dev", model = "sonnet", effort = "low", planGate = true, autopilot = false,
+                sandboxProfile = SandboxProfile.standard, executionEffort = "high", command = CommandPin("/ship", AgentProvider.claude),
                 mode = TaskMode.Code, requirements = listOf(Capability.xcode), versions = PromptVersions(listOf("do", "do it"), 1, "do it"),
             )
         val task = task(written)

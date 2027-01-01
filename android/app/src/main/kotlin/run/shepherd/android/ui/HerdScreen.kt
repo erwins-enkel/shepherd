@@ -61,6 +61,7 @@ import run.shepherd.android.R
 import run.shepherd.android.actions.ClearMerged
 import run.shepherd.android.actions.SessionAction
 import run.shepherd.android.actions.SessionActions
+import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.herd.HerdLens
 import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.HerdStage
@@ -71,6 +72,7 @@ import run.shepherd.android.herd.words
 import run.shepherd.android.machines.Explanation
 import run.shepherd.android.queues.BatchStart
 import run.shepherd.android.queues.DoneRules
+import run.shepherd.android.queues.OwedWay
 import run.shepherd.android.queues.QueueSource
 import run.shepherd.android.queues.ServerQueues
 import run.shepherd.android.queues.owedCount
@@ -157,6 +159,10 @@ fun HerdScreen(
     val sources =
         connections.mapNotNull { at ->
             picked(at)?.let { QueueSource(at.profile.id, at.profile.name.takeIf { several }, at.queues, it) }
+        }
+    val live =
+        feeds.entries.associate { (at, feed) ->
+            at.profile.id to feed.herd.sessions.filter { it.status != SessionStatus.archived }.map { it.id }.toSet()
         }
     var sorting by rememberSaveable(lens) { mutableStateOf(false) }
     var filtering by rememberSaveable(lens) { mutableStateOf<UUID?>(null) }
@@ -321,7 +327,7 @@ fun HerdScreen(
                                     onOpenSession = onOpen,
                                 ),
                             )
-                        lens == HerdLens.Open -> openView(sources, repo?.name, now)
+                        lens == HerdLens.Open -> openView(sources, { live.getValue(it) }, repo?.name, now, onOpen)
                         lens == HerdLens.Done && !history -> doneView(sources, repo?.name, state.controls.origin, now, onRecap)
                     }
                     if (!lens.ofSessions) return@LazyColumn
@@ -411,6 +417,14 @@ fun HerdScreen(
                 queues.issue.close()
                 queues.pullRequest.close()
                 onNew(server)
+            }
+            LaunchedEffect(queues.onward) {
+                val way = queues.onward ?: return@LaunchedEffect
+                queues.wentOn()
+                when (way) {
+                    is OwedWay.NewTask -> propose(way.draft)
+                    is OwedWay.Finished -> onRecap(SessionKey(server, way.session))
+                }
             }
             if (lens == HerdLens.Next) UpNextSheets(queues, model.start, connection.steers, connection.repos.list, propose)
             merged.question?.let {

@@ -10927,5 +10927,7 @@
   "android_next_readiness_unread": "Couldn't tell which CLIs are ready. Quick starts are off until that works.",
   "android_held_branches_failed": "The branches couldn't be loaded.",
   "android_held_gone": "This task no longer waits: it was started or discarded. Nothing was changed.",
-  "android_held_issue_dropped": "Another repository drops the link to issue #{number}."
+  "android_held_issue_dropped": "Another repository drops the link to issue #{number}.",
+  "android_owed_pasted": "The steps are in {desig}'s input field but weren't submitted. Open the session and send them.",
+  "android_owed_sent": "The open steps were sent to {desig}. Its autopilot is off, so it asks you before anything risky."
 }

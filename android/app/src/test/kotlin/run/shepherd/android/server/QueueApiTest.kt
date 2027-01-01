@@ -229,6 +229,24 @@ class QueueApiTest {
     }
 
     @Test
+    fun `owed steps reach the agent or say why not`() {
+        server.on("GET /api/manual-steps/s1/prompt", 200, """{"prompt":"do it"}""")
+        assertEquals(Written.Done("do it"), call { owedPrompt("s1") })
+        server.on("GET /api/manual-steps/s1/prompt", 409, """{"error":"x","code":"nothing_open"}""")
+        assertEquals(Written.Refused("nothing_open", "x"), call { owedPrompt("s1") })
+        server.on("POST /api/manual-steps/s1/handoff", 200, """{"ok":true}""")
+        assertEquals(Written.Done(Unit), call { handOff("s1") })
+        for (code in listOf("nothing_open", "session_not_live", "not_delivered", "reply_pasted_not_submitted")) {
+            server.on("POST /api/manual-steps/s1/handoff", 409, """{"error":"x","code":"$code"}""")
+            assertEquals(Written.Refused(code, "x"), call { handOff("s1") })
+        }
+        server.on("POST /api/manual-steps/s1/handoff") { MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build() }
+        server.requests()
+        assertEquals(Written.Lost, call { handOff("s1") })
+        assertEquals(1, server.requests().size)
+    }
+
+    @Test
     fun `the other writes`() {
         server.on("POST /api/up-next/pr-fix", 409, """{"error":"busy","code":"pr_in_flight"}""")
         assertEquals(Written.Refused("pr_in_flight", "busy"), call { fixPr("/a", 4) })

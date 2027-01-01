@@ -19,6 +19,7 @@ import run.shepherd.android.api.models.IssueFilterSettings
 import run.shepherd.android.api.models.IssueFilterSettings.Forks
 import run.shepherd.android.api.models.IssueFilterSettings.Scope
 import run.shepherd.android.api.models.IssueFilterSettingsPatch
+import run.shepherd.android.api.models.PostMergeSteps
 import run.shepherd.android.api.models.Recap
 import run.shepherd.android.api.models.RecapState
 import run.shepherd.android.api.models.RecapVerdict
@@ -296,5 +297,14 @@ class QueueRulesTest {
         assertEquals("default" to "high", draft.on(AgentProvider.claude, false).let { it.model to it.effort })
         assertEquals("default", draft.copy(effort = "ultra").on(AgentProvider.claude, false).effort)
         assertEquals("default", draft.copy(effort = "ultra").with(model = "gpt-5.5").effort)
+    }
+
+    @Test
+    fun `where the session of owed steps is`() {
+        val record = PostMergeSteps("s1", "TASK-1", "/a", 1, "x", emptyList(), null, null, 1, 1, null, sessionExists = true)
+        assertEquals(OwedSession.Live, OwedRules.session(record, setOf("s1")))
+        assertEquals(OwedSession.Archived, OwedRules.session(record, setOf("s2")))
+        assertEquals(OwedSession.Gone, OwedRules.session(record.copy(sessionExists = false), emptySet()))
+        assertEquals(OwedSession.Gone, OwedRules.session(record.copy(sessionExists = null), emptySet()), "an older server doesn't say")
     }
 }

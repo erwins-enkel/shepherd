@@ -157,6 +157,7 @@ class ServerQueues(
             return
         }
         showing -= lens
+        if (lens == HerdLens.Open) onward = null
         if (lens == HerdLens.Next) compute = false
         (sources(lens) - shown().toSet()).forEach { it.rest() }
     }
@@ -515,8 +516,76 @@ class ServerQueues(
 
     fun dismiss(record: PostMergeSteps) = settle { server.dismissSteps(record.sessionId) }
 
+    /** The record whose card says what became of the last action; null when the list does. */
+    var handled by mutableStateOf<String?>(null)
+        private set
+
+    /** The session that got its steps. */
+    var handedOff by mutableStateOf<String?>(null)
+        private set
+
+    /** The sessions that couldn't be brought back. */
+    var lost by mutableStateOf(emptySet<String>())
+        private set
+
+    /** Where the last action leads. The screen takes it from here. */
+    var onward by mutableStateOf<OwedWay?>(null)
+        private set
+
+    fun wentOn() {
+        onward = null
+    }
+
+    private fun handle(record: PostMergeSteps, work: suspend () -> Unit) {
+        if (!live || settling.busy) return
+        handled = record.sessionId
+        handedOff = null
+        settling.run(work)
+    }
+
+    /** Has the session's agent do what is still open. An [archived] one is brought back first. */
+    fun handOff(record: PostMergeSteps, archived: Boolean) = handle(record) {
+        val id = record.sessionId
+        if (archived) {
+            val back = server.restore(id)
+            // Under way or already back, it isn't lost.
+            if (back is Written.Refused && back.code !in setOf("in_progress", "not_archived")) lost = lost + id
+            list(settling.take(back) { words(DoneRules.restoreFailure(it.code)) } ?: return@handle)
+        }
+        val unreached = words(R.string.owed_handoff_failed, record.desig)
+        settling.take(server.handOff(id), offline = { if (archived) unreached else words(R.string.native_actions_failed, it) }) { refusal ->
+            when (refusal.code) {
+                "nothing_open" -> words(R.string.owed_frozen_cleared_note)
+                "reply_pasted_not_submitted" -> words(R.string.android_owed_pasted, record.desig)
+                else -> unreached
+            }
+        } ?: return@handle
+        handedOff = id
+        settling.done(words(R.string.android_owed_sent, record.desig))
+    }
+
+    /** Prepares a task of its own for what is still open. */
+    fun newTask(record: PostMergeSteps) = handle(record) {
+        val answer = server.owedPrompt(record.sessionId)
+        when {
+            answer is Written.Done -> if (HerdLens.Open in showing) onward = OwedWay.NewTask(OwedRules.task(record, answer.value))
+            answer is Written.Refused && answer.code == "nothing_open" -> {
+                settling.fail(words(R.string.owed_frozen_cleared_note))
+                owed.read()
+            }
+            else -> settling.fail(words(R.string.owed_new_task_failed))
+        }
+    }
+
+    fun openDone(record: PostMergeSteps) = handle(record) {
+        finished.read().join()
+        if (finished.value.none { it.id == record.sessionId }) settling.fail(words(R.string.owed_open_done_failed, record.desig))
+        else if (HerdLens.Open in showing) onward = OwedWay.Finished(record.sessionId)
+    }
+
     private fun settle(write: suspend () -> Written<Unit>) {
         if (!live) return
+        handled = null
         settling.run {
             settling.take(write()) { words(R.string.native_actions_failed, it.reason) } ?: return@run
             owed.read().join()

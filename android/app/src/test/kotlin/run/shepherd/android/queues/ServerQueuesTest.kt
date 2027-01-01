@@ -37,6 +37,7 @@ import run.shepherd.android.herd.words
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.Versioned
 import run.shepherd.android.server.Written
+import run.shepherd.android.task.TaskDraft
 import run.shepherd.android.task.repo
 
 /** The queue cases of `QueuesModelCoreTests.swift`, `UpNextTests.swift`, `HeldQueueTests.swift` and `DonePanelTests.swift`. */
@@ -834,5 +835,124 @@ class ServerQueuesTest {
             assertEquals(2, owedCount(listOf(queues), null), lens.name)
             queues.hide(lens)
         }
+    }
+
+    private fun owedTest(body: suspend TestScope.(ServerQueues) -> Unit) = test { queues ->
+        server.owed = { listOf(record()) }
+        show(queues, HerdLens.Open)
+        body(queues)
+    }
+
+    private fun TestScope.handOff(queues: ServerQueues, archived: Boolean) {
+        queues.handOff(record(), archived)
+        runCurrent()
+    }
+
+    @Test
+    fun `a live session gets its steps, once`() = owedTest { queues ->
+        queues.handOff(record(), archived = false)
+        queues.handOff(record(), archived = false)
+        runCurrent()
+        assertEquals(listOf("hand off s1"), server.writes)
+        assertEquals("s1", queues.handedOff)
+        assertEquals("s1", queues.handled)
+        assertEquals(Feedback(words(R.string.android_owed_sent, "TASK-1"), Feedback.Tone.Done), queues.settling.feedback)
+        assertEquals(emptyList(), listed)
+    }
+
+    @Test
+    fun `an archived session comes back first`() = owedTest { queues ->
+        handOff(queues, archived = true)
+        assertEquals(listOf("restore s1", "hand off s1"), server.writes)
+        assertEquals(listOf("new"), listed.map { it.id })
+        assertEquals("s1", queues.handedOff)
+    }
+
+    @Test
+    fun `nothing is sent to a session that can't come back`() = owedTest { queues ->
+        server.begin = { Written.Refused("branch_gone", "x") }
+        handOff(queues, archived = true)
+        assertEquals(listOf("restore s1"), server.writes)
+        assertEquals(words(R.string.restore_branch_gone), queues.settling.feedback?.text)
+        assertEquals(setOf("s1"), queues.lost)
+        assertNull(queues.handedOff)
+    }
+
+    @Test
+    fun `a session that may be back isn't given up`() = owedTest { queues ->
+        for (answer in listOf(Written.Refused("in_progress", "x"), Written.Refused("not_archived", "x"), Written.Lost, Written.Offline)) {
+            server.begin = { answer }
+            handOff(queues, archived = true)
+            assertNotNull(queues.settling.feedback)
+        }
+        assertEquals(List(4) { "restore s1" }, server.writes)
+        assertEquals(emptySet(), queues.lost)
+    }
+
+    @Test
+    fun `steps that didn't arrive say how far they got`() = owedTest { queues ->
+        val unreached = words(R.string.owed_handoff_failed, "TASK-1")
+        for ((answer, text) in
+            listOf(
+                Written.Refused("not_delivered", "x") to unreached,
+                Written.Refused("session_not_live", "x") to unreached,
+                Written.Refused("reply_pasted_not_submitted", "x") to words(R.string.android_owed_pasted, "TASK-1"),
+                Written.Refused("nothing_open", "x") to words(R.string.owed_frozen_cleared_note),
+                Written.Lost to words(R.string.android_plan_unconfirmed),
+                Written.Offline to words(R.string.native_actions_failed, words(R.string.native_error_offline)),
+            )) {
+            server.handOff = { answer }
+            server.reads.clear()
+            handOff(queues, archived = false)
+            assertEquals(text, queues.settling.feedback?.text)
+            assertEquals(listOf("owed"), server.reads)
+            assertNull(queues.handedOff)
+        }
+        server.handOff = { Written.Offline }
+        handOff(queues, archived = true)
+        assertEquals(unreached, queues.settling.feedback?.text, "it is back, only without the steps")
+        assertEquals(listOf("new"), listed.map { it.id })
+    }
+
+    @Test
+    fun `a new task gets the steps from the server and no autopilot`() = owedTest { queues ->
+        queues.newTask(record())
+        runCurrent()
+        assertEquals(OwedWay.NewTask(TaskDraft(prompt = "do the steps", repo = "/a", autopilot = false)), queues.onward)
+        queues.wentOn()
+        for ((answer, text) in
+            listOf(
+                Written.Refused("nothing_open", "x") to R.string.owed_frozen_cleared_note,
+                Written.Refused(null, "x") to R.string.owed_new_task_failed,
+                Written.Lost to R.string.owed_new_task_failed,
+            )) {
+            server.prompt = { answer }
+            queues.newTask(record())
+            runCurrent()
+            assertEquals(words(text), queues.settling.feedback?.text)
+            assertNull(queues.onward)
+        }
+        // Who has left by then isn't taken there.
+        val late = CompletableDeferred<Written<String>>()
+        server.prompt = { late.await() }
+        queues.newTask(record())
+        runCurrent()
+        queues.hide(HerdLens.Open)
+        late.complete(Written.Done("x"))
+        runCurrent()
+        assertNull(queues.onward)
+        assertEquals(emptyList(), server.writes)
+    }
+
+    @Test
+    fun `an archived session opens in Done if it is there`() = owedTest { queues ->
+        queues.openDone(record())
+        runCurrent()
+        assertEquals(words(R.string.owed_open_done_failed, "TASK-1"), queues.settling.feedback?.text)
+        assertNull(queues.onward)
+        server.finished = { Versioned.New(listOf(session("s1")), null) }
+        queues.openDone(record())
+        runCurrent()
+        assertEquals(OwedWay.Finished("s1"), queues.onward)
     }
 }

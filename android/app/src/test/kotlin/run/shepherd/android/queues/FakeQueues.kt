@@ -152,6 +152,13 @@ class FakeQueues : QueueServer {
 
     override suspend fun dismissSteps(id: String): Written<Unit> = done().also { writes += "dismiss $id" }
 
+    var prompt: suspend () -> Written<String> = { Written.Done("do the steps") }
+    var handOff: suspend () -> Written<Unit> = { Written.Done(Unit) }
+
+    override suspend fun owedPrompt(id: String): Written<String> = prompt().also { reads += "prompt $id" }
+
+    override suspend fun handOff(id: String): Written<Unit> = handOff.invoke().also { writes += "hand off $id" }
+
     override suspend fun saveFilter(patch: IssueFilterSettingsPatch): Written<IssueFilterSettings?> =
         save(patch).also { writes += "filter" }
 }

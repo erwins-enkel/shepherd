@@ -139,6 +139,12 @@ interface QueueServer {
 
     suspend fun dismissSteps(id: String): Written<Unit>
 
+    /** What an agent is told about the steps that are still open. Asking changes nothing. */
+    suspend fun owedPrompt(id: String): Written<String>
+
+    /** Sends that to the session's agent, and turns its autopilot off. */
+    suspend fun handOff(id: String): Written<Unit>
+
     suspend fun saveFilter(patch: IssueFilterSettingsPatch): Written<IssueFilterSettings?>
 }
 
@@ -271,6 +277,10 @@ internal constructor(
     override suspend fun restore(id: String) = writing({ slow.restoreSession(id) })
 
     override suspend fun tickStep(id: String, step: String, done: Boolean) = actions.tickStep(id, step, done)
+
+    override suspend fun owedPrompt(id: String) = writing({ api.owedStepsPrompt(id) }).map { it.prompt }
+
+    override suspend fun handOff(id: String) = writing({ slow.handOffOwedSteps(id) }).map {}
 
     override suspend fun dismissSteps(id: String) =
         writing({ once.dismissManualSteps(id) }) { it.sessionId == id && it.clearedAt != null }.map {}

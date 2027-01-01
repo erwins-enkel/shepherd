@@ -10927,5 +10927,7 @@
   "android_next_readiness_unread": "Ob die CLIs bereit sind, ließ sich nicht lesen. Solange sind Schnellstarts aus.",
   "android_held_branches_failed": "Die Branches konnten nicht geladen werden.",
   "android_held_gone": "Diese Aufgabe wartet nicht mehr: Sie wurde gestartet oder verworfen. Geändert wurde nichts.",
-  "android_held_issue_dropped": "Ein anderes Repo löst die Verknüpfung mit Issue #{number}."
+  "android_held_issue_dropped": "Ein anderes Repo löst die Verknüpfung mit Issue #{number}.",
+  "android_owed_pasted": "Die Schritte stehen im Eingabefeld von {desig}, wurden aber nicht abgeschickt. Öffne die Session und sende sie ab.",
+  "android_owed_sent": "Die offenen Schritte sind bei {desig}. Der Autopilot der Session ist aus: Vor riskanten Schritten fragt sie dich."
 }

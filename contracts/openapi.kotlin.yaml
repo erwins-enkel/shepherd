@@ -1309,6 +1309,12 @@ components:
         manualStepsAckedAt:
           type: integer
           description: When the operator acknowledged the manual steps that are due before the merge; null while nobody has.
+        homeIssueNumber:
+          type: integer
+          description: The issue of a task that runs in another repo than the issue's own; `issueNumber` is null then.
+        homeIssueRepoPath:
+          type: string
+          description: The repo `homeIssueNumber` belongs to.
     SessionLaunchMetadata:
       type: object
       description: What the session was launched with, recorded when it was created; null on sessions older than the record. Only `placement` is described for clients; the other members are this server's own launch record and may change.
@@ -9199,6 +9205,9 @@ components:
           type: integer
         reused:
           type: boolean
+        reason:
+          description: Why it waits.
+          $ref: "#/components/schemas/HeldReason"
     UpNextStartError:
       type: object
       required:

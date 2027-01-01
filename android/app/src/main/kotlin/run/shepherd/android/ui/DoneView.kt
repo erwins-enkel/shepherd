@@ -4,8 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -17,40 +17,51 @@ import run.shepherd.android.api.models.Recap
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.herd.HerdLens
 import run.shepherd.android.herd.HerdPartition
+import run.shepherd.android.herd.SessionKey
 import run.shepherd.android.herd.SessionOrigin
 import run.shepherd.android.queues.DoneRules
+import run.shepherd.android.queues.From
+import run.shepherd.android.queues.MergedQueues
+import run.shepherd.android.queues.QueueSource
 import run.shepherd.android.queues.ServerQueues
 import run.shepherd.android.server.ServerConnection
 
-/** The finished sessions, the last one first (`DonePanel.swift`). */
+/** The finished sessions of all servers, the last one first (`DonePanel.swift`). */
 fun LazyListScope.doneView(
-    queues: ServerQueues,
+    servers: List<QueueSource>,
+    /** Those of them with the picked repository. */
+    sources: List<QueueSource>,
     repo: String?,
-    paths: Set<String>,
     origin: SessionOrigin?,
     now: Long,
-    onOpen: (String) -> Unit,
+    onOpen: (SessionKey) -> Unit,
 ) {
-    val sessions = DoneRules.finished(queues.finished.value, paths, origin)
-    item("done outcome") { LaneOutcome(queues.restoring) }
+    val sessions =
+        MergedQueues.finished(
+            sources.flatMap { at -> DoneRules.finished(at.queues.finished.value, at.paths, origin).map { From(at, it) } }
+        )
+    for (at in servers) outcome(at, "done", at.queues.restoring)
     rows(
         "done",
-        queues.finished,
+        sources.map { it.asked(it.queues.finished) },
         sessions.isEmpty(),
         { origin?.let { text(SessionOrigin.emptyText(it, narrowed = repo != null)) } ?: repo?.let { stringResource(R.string.herd_repo_filter_empty, it) } ?: stringResource(R.string.herd_done_empty) },
     ) {
-        problem("recaps", queues.recaps)
-        items(sessions, key = { "done ${it.id}" }) { Finished(it, queues.recaps.value[it.id], now) { onOpen(it.id) } }
+        for (at in sources) problem(at.key("recaps"), at.queues.recaps, at.name)
+        items(sessions, key = { it.source.key("done ${it.value.id}") }) { (at, session) ->
+            Finished(session, at.queues.recaps.value[session.id], at.name, now) { onOpen(SessionKey(at.server, session.id)) }
+        }
     }
 }
 
 @Composable
-private fun Finished(session: Session, recap: Recap?, now: Long, onOpen: () -> Unit) =
+private fun Finished(session: Session, recap: Recap?, server: String?, now: Long, onOpen: () -> Unit) =
     Box(Modifier.clickable(onClick = onOpen)) {
         Card {
             Title(DoneRules.snippet(session, recap))
             Line(facts(session, now), Palette.Muted, small = true)
             DoneRules.verdict(recap)?.let { Line(verdictText(it), verdictColor(it), small = true) }
+            server?.let { ServerName(it) }
         }
     }
 

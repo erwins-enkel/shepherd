@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -60,6 +61,7 @@ import run.shepherd.android.R
 import run.shepherd.android.actions.ClearMerged
 import run.shepherd.android.actions.SessionAction
 import run.shepherd.android.actions.SessionActions
+import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.herd.HerdLens
 import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.HerdStage
@@ -68,7 +70,10 @@ import run.shepherd.android.herd.SessionKey
 import run.shepherd.android.herd.SessionOrigin
 import run.shepherd.android.herd.words
 import run.shepherd.android.machines.Explanation
+import run.shepherd.android.queues.BatchStart
 import run.shepherd.android.queues.DoneRules
+import run.shepherd.android.queues.OwedWay
+import run.shepherd.android.queues.QueueSource
 import run.shepherd.android.queues.ServerQueues
 import run.shepherd.android.queues.owedCount
 import run.shepherd.android.server.ServerConnection
@@ -151,9 +156,19 @@ fun HerdScreen(
         if (repo == null) return emptySet()
         return repoPaths(connection).filter { HerdPartition.repoName(it) == repo.name }.toSet().ifEmpty { null }
     }
+    // What became of an action is said for every server, also for one that has nothing of the repository any more.
+    val servers = connections.map { at -> QueueSource(at.profile.id, at.profile.name.takeIf { several }, at.queues, emptySet()) }
+    val sources =
+        connections.mapNotNull { at ->
+            picked(at)?.let { QueueSource(at.profile.id, at.profile.name.takeIf { several }, at.queues, it) }
+        }
+    val live =
+        feeds.entries.associate { (at, feed) ->
+            at.profile.id to feed.herd.sessions.filter { it.status != SessionStatus.archived }.map { it.id }.toSet()
+        }
     var sorting by rememberSaveable(lens) { mutableStateOf(false) }
     var filtering by rememberSaveable(lens) { mutableStateOf<UUID?>(null) }
-    var expanded by rememberSaveable { mutableStateOf(setOf<Pair<UUID, String>>()) }
+    var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
     val refresh: () -> Unit = {
         for (connection in connections) {
             when {
@@ -177,6 +192,13 @@ fun HerdScreen(
     var explanation by remember { mutableStateOf<Explanation?>(null) }
     val list = rememberLazyListState()
     LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) swiped = null }
+    // What becomes of a start is said at the top.
+    val sent = model.start.sent
+    var seen by rememberSaveable { mutableIntStateOf(sent) }
+    LaunchedEffect(sent) {
+        if (sent != seen) list.animateScrollToItem(0)
+        seen = sent
+    }
     // A pull is no gesture for TalkBack.
     val pulls =
         listOf(R.string.commandbar_title to onSearch, R.string.native_detail_refresh to refresh).map { (name, run) ->
@@ -216,7 +238,7 @@ fun HerdScreen(
             Column(Modifier.padding(horizontal = 16.dp)) {
                 for (connection in connections) key(connection) { UsageWarnings(connection.usage, connection.profile.name.takeIf { several }) }
             }
-            CommandPullBox(refreshing, onSearch, refresh, Modifier.fillMaxSize()) {
+            CommandPullBox(refreshing, onSearch, refresh, Modifier.fillMaxWidth().weight(1f)) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     list,
@@ -249,10 +271,8 @@ fun HerdScreen(
                         val server = connection.profile.id
                         val paths = picked(connection) ?: continue
                         val feed = feeds.getValue(connection)
-                        val queues = connection.queues
                         val open = { id: String -> onOpen(SessionKey(server, id)) }
                         with(ServerRows(this, server)) {
-                            if (several && !lens.ofSessions) item("name") { Title(connection.profile.name) }
                             if (lens != HerdLens.Done && lens != HerdLens.Open)
                                 landingBand(
                                     LandingRows(
@@ -270,27 +290,13 @@ fun HerdScreen(
                                     connection.profile.name.takeIf { several },
                                 )
                             when (lens) {
-                                HerdLens.Next ->
-                                    nextView(
-                                        queues,
-                                        NextPicks(
-                                            repo?.name,
-                                            paths,
-                                            state.controls.layout.nextSort,
-                                            expanded.filter { it.first == server }.map { it.second }.toSet(),
-                                            onExpand = { group ->
-                                                val at = server to group
-                                                expanded = if (at in expanded) expanded - at else expanded + at
-                                            },
-                                            onSort = { sorting = true },
-                                            onFilter = { filtering = server },
-                                            onOpenSession = open,
-                                        ),
-                                    )
                                 HerdLens.Done ->
-                                    if (history) epicHistory(connection.epics.completed, repo?.name, paths, feed.live, now)
-                                    else doneView(queues, repo?.name, paths, state.controls.origin, now) { onRecap(SessionKey(server, it)) }
-                                HerdLens.Open -> openView(queues, repo?.name, paths, now)
+                                    if (history) {
+                                        if (several) item("name") { Title(connection.profile.name) }
+                                        epicHistory(connection.epics.completed, repo?.name, paths, feed.live, now)
+                                    }
+                                HerdLens.Next,
+                                HerdLens.Open -> Unit
                                 HerdLens.All,
                                 HerdLens.Ready -> {
                                     if (lens == HerdLens.All)
@@ -308,6 +314,24 @@ fun HerdScreen(
                                 }
                             }
                         }
+                    }
+                    when {
+                        lens == HerdLens.Next ->
+                            nextView(
+                                servers,
+                                sources,
+                                NextPicks(
+                                    repo?.name,
+                                    state.controls.layout.nextSort,
+                                    expanded,
+                                    onExpand = { expanded = if (it in expanded) expanded - it else expanded + it },
+                                    onSort = { sorting = true },
+                                    onFilter = { filtering = it },
+                                    onOpenSession = onOpen,
+                                ),
+                            )
+                        lens == HerdLens.Open -> openView(servers, sources, { live.getValue(it) }, repo?.name, now, onOpen)
+                        lens == HerdLens.Done && !history -> doneView(servers, sources, repo?.name, state.controls.origin, now, onRecap)
                     }
                     if (!lens.ofSessions) return@LazyColumn
                     val clear: @Composable () -> Unit = {
@@ -358,6 +382,7 @@ fun HerdScreen(
                     items(state.settles, key = { "settle ${it.key}" }) { PendingSettleRow(it) { explanation = it } }
                 }
             }
+            if (lens == HerdLens.Next) BatchBar(model.start, BatchStart.selected(sources))
         }
     }
     explanation?.let { ExplanationSheet(it) { explanation = null } }
@@ -396,11 +421,20 @@ fun HerdScreen(
                 queues.pullRequest.close()
                 onNew(server)
             }
-            if (lens == HerdLens.Next) UpNextSheets(queues, propose)
+            LaunchedEffect(queues.onward) {
+                val way = queues.onward ?: return@LaunchedEffect
+                queues.wentOn()
+                when (way) {
+                    is OwedWay.NewTask -> propose(way.draft)
+                    is OwedWay.Finished -> onRecap(SessionKey(server, way.session))
+                }
+            }
+            if (lens == HerdLens.Next) UpNextSheets(queues, model.start, connection.steers, connection.repos.list, propose)
             merged.question?.let {
                 ClearMergedDialog(it, !merged.busy && state.freshness(server) == Freshness.Live, merged::confirm, merged::cancel)
             }
         }
+    if (lens == HerdLens.Next) StartSheets(model.start)
     // Here and not in the row, which leaves the screen when the list moves.
     ending?.let { at ->
         // The session beside the list shows its sheets itself.

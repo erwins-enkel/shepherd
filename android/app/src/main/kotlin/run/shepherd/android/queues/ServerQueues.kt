@@ -9,9 +9,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import run.shepherd.android.R
 import run.shepherd.android.actions.ActionLane
+import run.shepherd.android.api.models.ComposeSteer
 import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.HeldQueueEntry
 import run.shepherd.android.api.models.IssueFilterSettings
@@ -21,12 +23,12 @@ import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.UpNextCachedSnapshot
 import run.shepherd.android.api.models.UpNextItem
 import run.shepherd.android.api.models.UpNextPr
+import run.shepherd.android.api.models.UsageLimits
 import run.shepherd.android.client.CreateSessionResult
 import run.shepherd.android.herd.HerdLens
 import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.words
 import run.shepherd.android.merge.ManualSteps
-import run.shepherd.android.server.IssueStart
 import run.shepherd.android.server.QueueServer
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServerProblemException
@@ -49,6 +51,7 @@ class ServerQueues(
     /** Puts a session this phone started on the list. */
     private val list: suspend (Session) -> Unit,
     private val scope: CoroutineScope,
+    usage: Flow<UsageLimits?> = flowOf(null),
 ) {
     /** Lets the server look for newer recommendations with the next read. */
     private var compute = false
@@ -67,6 +70,14 @@ class ServerQueues(
         }
     val held = Shown(scope, emptyList<HeldQueueEntry>()) { Versioned.New(server.held(), null) }
 
+    /** Which CLIs are ready, and how the operator wants them chosen. The value is null until it was read. */
+    val launch = Shown<LaunchFacts?>(scope, null) { Versioned.New(server.launchFacts(), null) }
+
+    private var limits by mutableStateOf<UsageLimits?>(null)
+
+    val launching: Launch
+        get() = Launch(launch.value, limits)
+
     /** Null on a server that has no such filter. */
     private val savedFilter = Shown<IssueFilterSettings?>(scope, null) { Versioned.New(server.filter(), null) }
     val finished = Shown(scope, emptyList<Session>()) { server.finished(it) }
@@ -77,7 +88,7 @@ class ServerQueues(
     private fun sources(lens: HerdLens): List<Shown<*>> =
         listOf(upNext, owed) +
             when (lens) {
-                HerdLens.Next -> listOf(held, savedFilter)
+                HerdLens.Next -> listOf(held, savedFilter, launch)
                 HerdLens.Done -> listOf(finished, recaps)
                 HerdLens.All,
                 HerdLens.Ready,
@@ -90,6 +101,7 @@ class ServerQueues(
             SessionFeed.UP_NEXT_CHANGED to listOf(upNext),
             SessionFeed.HELD_CHANGED to listOf(held),
             SessionFeed.FILTER_CHANGED to listOf(savedFilter),
+            SessionFeed.DIAGNOSTICS_CHANGED to listOf(launch),
             SessionFeed.STEPS_CHANGED to listOf(owed),
             SessionFeed.SESSION_ARCHIVED to listOf(finished, recaps),
             SessionFeed.SESSION_NEW to listOf(finished),
@@ -110,6 +122,7 @@ class ServerQueues(
         private set
 
     init {
+        scope.launch { usage.collect { limits = it } }
         scope.launch {
             live.distinctUntilChanged().collect { now ->
                 // Changes may have been missed meanwhile.
@@ -144,6 +157,7 @@ class ServerQueues(
             return
         }
         showing -= lens
+        if (lens == HerdLens.Open) onward = null
         if (lens == HerdLens.Next) compute = false
         (sources(lens) - shown().toSet()).forEach { it.rest() }
     }
@@ -191,9 +205,9 @@ class ServerQueues(
 
     private fun settleActed(snapshot: UpNextCachedSnapshot?) {
         if (snapshot == null) return
-        val listed =
-            snapshot.sections.flatMap { it.items }.map(UpNextRules::key) + snapshot.pullRequests.orEmpty().map(UpNextPrRules::key)
-        acted.keys.retainAll(listed.toSet())
+        val issues = snapshot.sections.flatMap { it.items }.map(UpNextRules::key).toSet()
+        acted.keys.retainAll(issues + snapshot.pullRequests.orEmpty().map(UpNextPrRules::key))
+        selected = selected intersect issues
     }
 
     /** As the server has them, without those just acted on. */
@@ -238,34 +252,59 @@ class ServerQueues(
     /** The session the last action started; the screen offers to open it. */
     var started by mutableStateOf<String?>(null)
 
-    fun start(item: UpNextItem) {
-        if (!live || next.busy) return
-        val leaves = {
-            act(UpNextRules.key(item))
-            if (issue.item == item) issue.close()
-        }
+    /** The issues that are to start together, by their keys. What leaves the server's list leaves these too. */
+    var selected by mutableStateOf(emptySet<String>())
+        private set
+
+    /** The selected issues as the server has them. */
+    val picked: List<UpNextItem>
+        get() = if (selected.isEmpty()) emptyList() else recommendations?.sections.orEmpty().flatMap { it.items }.filter { isSelected(it) }
+
+    fun isSelected(item: UpNextItem): Boolean = UpNextRules.key(item) in selected
+
+    fun toggle(item: UpNextItem) {
+        val key = UpNextRules.key(item)
+        selected = if (key in selected) selected - key else selected + key
+    }
+
+    fun deselect() {
+        selected = emptySet()
+    }
+
+    /** Without a [choice] the server decides. [queue] lets them wait until fewer agents are working. */
+    fun start(items: List<UpNextItem>, choice: StartChoice?, queue: Boolean = false) {
+        if (items.isEmpty() || next.busy) return
         started = null
+        if (!live) return next.fail(words(R.string.native_actions_failed, words(R.string.native_error_offline)))
         next.run {
-            val failed = { reason: String? ->
-                if (reason == null) words(R.string.upnext_start_failed, 1)
-                else words(R.string.android_next_not_started, item.number, reason)
-            }
-            when (val result = next.take(server.startIssue(item)) { failed(it.reason) } ?: return@run) {
-                is IssueStart.Started -> {
-                    leaves()
-                    begun(result.session)
-                }
-                IssueStart.Held -> {
-                    leaves()
-                    next.warn(words(R.string.android_newtask_held))
-                    held.read()
-                }
-                is IssueStart.AlreadyWorked -> {
-                    leaves()
-                    next.warn(words(R.string.upnext_already_working, "#${item.number}${result.desig?.let { " · $it" }.orEmpty()}"))
-                }
-                is IssueStart.Failed -> next.fail(failed(result.reason))
-            }
+            val answer = server.start(items, choice, queue)
+            // They may have been started or held all the same.
+            if (answer is Written.Lost) held.read()
+            val result =
+                next.take(answer) { refusal ->
+                    items.singleOrNull()?.let { words(R.string.android_next_not_started, it.number, refusal.reason) }
+                        ?: words(R.string.native_actions_failed, refusal.reason)
+                } ?: return@run
+            val outcome = StartRules.outcome(items, result)
+            outcome.settled.forEach { act(UpNextRules.key(it)) }
+            selected = selected - (outcome.settled + outcome.unclear).map(UpNextRules::key).toSet()
+            if (issue.item in outcome.settled) issue.close()
+            next.feedback = outcome.feedback
+            started = outcome.sessions.singleOrNull()?.id
+            if (result.held.isNotEmpty() || outcome.unclear.isNotEmpty()) held.read()
+            if (outcome.unclear.isNotEmpty()) upNext.read()
+            outcome.sessions.filter { it.host == null }.forEach { list(it) }
+        }
+    }
+
+    /** Starts the open issue with [steer] instead of the usual prompt. */
+    fun startWith(steer: ComposeSteer) {
+        val item = issue.item ?: return
+        val body = issue.body ?: return
+        create(item.repoPath, null, { StartRules.steerRequest(item, body, steer, it) }) {
+            act(UpNextRules.key(item))
+            selected = selected - UpNextRules.key(item)
+            if (issue.item == item) issue.close()
         }
     }
 
@@ -378,6 +417,53 @@ class ServerQueues(
         }
     }
 
+    /** The held task being changed. What was typed stays until it is saved or given up. */
+    var editing by mutableStateOf<HeldEdit?>(null)
+        private set
+
+    private var setAside: HeldEdit? = null
+
+    fun edit(entry: HeldQueueEntry) {
+        if (holding.busy) return
+        holding.feedback = null
+        val before = setAside?.takeIf { it.entry.id == entry.id }
+        before?.follow(entry)
+        if (before?.replaces == true) holding.warn(words(R.string.android_held_changed))
+        editing = before ?: HeldEdit(entry, server, scope)
+        setAside = null
+    }
+
+    /** Closes the sheet, and keeps what was typed for when the same task is opened again. */
+    fun leaveEdit() {
+        if (holding.busy) return
+        setAside = editing?.takeIf { it.changed }
+        editing = null
+    }
+
+    fun giveUpEdit() {
+        if (!holding.busy) editing = null
+    }
+
+    fun saveEdit() {
+        val edit = editing ?: return
+        if (!live || holding.busy || !HeldRules.canSave(edit.draft)) return
+        // It may have been changed elsewhere meanwhile. What the operator doesn't know of isn't overwritten.
+        val now = held.value.firstOrNull { it.id == edit.entry.id } ?: edit.entry
+        if (edit.follow(now)) {
+            holding.warn(words(R.string.android_held_changed))
+            return
+        }
+        holding.run {
+            val failed = { refusal: Written.Refused -> words(R.string.native_actions_failed, refusal.reason) }
+            val saved =
+                holding.take(server.updateHeld(edit.entry.id, HeldRules.editRequest(now.input, edit.draft)), refused = failed)
+                    ?: return@run
+            editing = null
+            if (!saved) holding.warn(words(R.string.android_held_gone))
+            held.read()
+        }
+    }
+
     // The filter.
 
     val filtering = lane(savedFilter)
@@ -437,8 +523,77 @@ class ServerQueues(
 
     fun dismiss(record: PostMergeSteps) = settle { server.dismissSteps(record.sessionId) }
 
+    /** The record whose card says what became of the last action; null when the list does. */
+    var handled by mutableStateOf<String?>(null)
+        private set
+
+    /** The session that got its steps. */
+    var handedOff by mutableStateOf<String?>(null)
+        private set
+
+    /** The sessions that couldn't be brought back. */
+    var lost by mutableStateOf(emptySet<String>())
+        private set
+
+    /** Where the last action leads. The screen takes it from here. */
+    var onward by mutableStateOf<OwedWay?>(null)
+        private set
+
+    fun wentOn() {
+        onward = null
+    }
+
+    private fun handle(record: PostMergeSteps, work: suspend () -> Unit) {
+        if (!live || settling.busy) return
+        handled = record.sessionId
+        handedOff = null
+        settling.run(work)
+    }
+
+    /** Has the session's agent do what is still open. An [archived] one is brought back first. */
+    fun handOff(record: PostMergeSteps, archived: Boolean) = handle(record) {
+        val id = record.sessionId
+        if (archived) {
+            val back = server.restore(id)
+            // Under way or already back, it isn't lost.
+            if (back is Written.Refused && back.code !in setOf("in_progress", "not_archived")) lost = lost + id
+            list(settling.take(back) { words(DoneRules.restoreFailure(it.code)) } ?: return@handle)
+            lost = lost - id
+        }
+        val unreached = words(R.string.owed_handoff_failed, record.desig)
+        settling.take(server.handOff(id), offline = { if (archived) unreached else words(R.string.native_actions_failed, it) }) { refusal ->
+            when (refusal.code) {
+                "nothing_open" -> words(R.string.owed_frozen_cleared_note)
+                "reply_pasted_not_submitted" -> words(R.string.android_owed_pasted, record.desig)
+                else -> unreached
+            }
+        } ?: return@handle
+        handedOff = id
+        settling.done(words(R.string.android_owed_sent, record.desig))
+    }
+
+    /** Prepares a task of its own for what is still open. */
+    fun newTask(record: PostMergeSteps) = handle(record) {
+        val answer = server.owedPrompt(record.sessionId)
+        when {
+            answer is Written.Done -> if (HerdLens.Open in showing) onward = OwedWay.NewTask(OwedRules.task(record, answer.value))
+            answer is Written.Refused && answer.code == "nothing_open" -> {
+                settling.fail(words(R.string.owed_frozen_cleared_note))
+                owed.read()
+            }
+            else -> settling.fail(words(R.string.owed_new_task_failed))
+        }
+    }
+
+    fun openDone(record: PostMergeSteps) = handle(record) {
+        finished.read().join()
+        if (finished.value.none { it.id == record.sessionId }) settling.fail(words(R.string.owed_open_done_failed, record.desig))
+        else if (HerdLens.Open in showing) onward = OwedWay.Finished(record.sessionId)
+    }
+
     private fun settle(write: suspend () -> Written<Unit>) {
         if (!live) return
+        handled = null
         settling.run {
             settling.take(write()) { words(R.string.native_actions_failed, it.reason) } ?: return@run
             owed.read().join()

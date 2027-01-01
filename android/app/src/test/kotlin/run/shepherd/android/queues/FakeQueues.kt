@@ -1,5 +1,6 @@
 package run.shepherd.android.queues
 
+import run.shepherd.android.api.models.BranchListing
 import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.DependabotCommandBody
 import run.shepherd.android.api.models.HeldQueueEntry
@@ -13,9 +14,9 @@ import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.UpNextCachedSnapshot
 import run.shepherd.android.api.models.UpNextItem
 import run.shepherd.android.api.models.UpNextPr
+import run.shepherd.android.api.models.UpNextStartResult
 import run.shepherd.android.client.CreateSessionResult
 import run.shepherd.android.herd.session
-import run.shepherd.android.server.IssueStart
 import run.shepherd.android.server.PrMergeAnswer
 import run.shepherd.android.server.QueueServer
 import run.shepherd.android.server.ServerProblem
@@ -37,7 +38,12 @@ class FakeQueues : QueueServer {
     var owed: suspend () -> List<PostMergeSteps> = { emptyList() }
     var body: suspend () -> String = { "body" }
     var sync: suspend () -> UpNextPr? = { null }
-    var start: suspend () -> Written<IssueStart> = { Written.Done(IssueStart.Started(session("new"))) }
+    var facts: suspend () -> LaunchFacts = { offline() }
+
+    /** Starts what it is asked for. */
+    var start: suspend (List<UpNextItem>) -> Written<UpNextStartResult> = { items ->
+        Written.Done(UpNextStartResult(items.map { session(if (items.size == 1) "new" else "new ${it.number}").copy(issueNumber = it.number) }, emptyList(), emptyList()))
+    }
     var merge: suspend (MergeConfirmation) -> Written<PrMergeAnswer> = { Written.Done(PrMergeAnswer.Merged) }
     var begin: suspend () -> Written<Session> = { Written.Done(session("new")) }
     var branch: suspend () -> String = { "trunk" }
@@ -83,9 +89,15 @@ class FakeQueues : QueueServer {
         return sync()
     }
 
-    override suspend fun startIssue(item: UpNextItem): Written<IssueStart> {
-        writes += "start ${item.number}"
-        return start()
+    override suspend fun launchFacts(): LaunchFacts {
+        reads += "facts"
+        return facts()
+    }
+
+    override suspend fun start(items: List<UpNextItem>, choice: StartChoice?, queue: Boolean): Written<UpNextStartResult> {
+        val how = listOfNotNull(choice?.provider?.value, choice?.model, choice?.effort, "queue".takeIf { queue })
+        writes += (listOf("start", items.joinToString(",") { it.number.toString() }) + how).joinToString(" ")
+        return start(items)
     }
 
     override suspend fun mergePr(
@@ -119,6 +131,18 @@ class FakeQueues : QueueServer {
 
     override suspend fun spawnHeld(id: String): Written<Session> = begin().also { writes += "spawn $id" }
 
+    var update: suspend () -> Written<Boolean> = { Written.Done(true) }
+    val updated = mutableListOf<CreateSessionRequest>()
+    var branches: suspend (String) -> BranchListing = { BranchListing(listOf("main", "trunk"), "main", "trunk") }
+
+    override suspend fun updateHeld(id: String, request: CreateSessionRequest): Written<Boolean> {
+        writes += "update $id"
+        updated += request
+        return update()
+    }
+
+    override suspend fun branches(repo: String): BranchListing = branches.invoke(repo)
+
     override suspend fun discardHeld(id: String): Written<Unit> = done().also { writes += "discard $id" }
 
     override suspend fun restore(id: String): Written<Session> = begin().also { writes += "restore $id" }
@@ -127,6 +151,13 @@ class FakeQueues : QueueServer {
         done().also { writes += "tick $id $step $done" }
 
     override suspend fun dismissSteps(id: String): Written<Unit> = done().also { writes += "dismiss $id" }
+
+    var prompt: suspend () -> Written<String> = { Written.Done("do the steps") }
+    var handOff: suspend () -> Written<Unit> = { Written.Done(Unit) }
+
+    override suspend fun owedPrompt(id: String): Written<String> = prompt().also { reads += "prompt $id" }
+
+    override suspend fun handOff(id: String): Written<Unit> = handOff.invoke().also { writes += "hand off $id" }
 
     override suspend fun saveFilter(patch: IssueFilterSettingsPatch): Written<IssueFilterSettings?> =
         save(patch).also { writes += "filter" }

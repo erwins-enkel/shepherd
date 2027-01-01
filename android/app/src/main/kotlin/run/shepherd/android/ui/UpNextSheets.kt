@@ -17,6 +17,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -35,6 +37,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import run.shepherd.android.R
 import run.shepherd.android.actions.MergeConfirmations
+import run.shepherd.android.api.models.ComposeSteer
 import run.shepherd.android.api.models.DependabotCommandBody.Command
 import run.shepherd.android.api.models.IssueFilterSettings
 import run.shepherd.android.api.models.IssueFilterSettings.Forks
@@ -42,23 +45,30 @@ import run.shepherd.android.api.models.IssueFilterSettings.Scope
 import run.shepherd.android.api.models.IssueRef
 import run.shepherd.android.api.models.PrKind
 import run.shepherd.android.api.models.Repo
+import run.shepherd.android.api.models.UpNextItem
 import run.shepherd.android.api.models.UpNextPr
 import run.shepherd.android.api.models.UpNextPrAction
+import run.shepherd.android.queues.BatchStart
 import run.shepherd.android.queues.IssueFilterRules
 import run.shepherd.android.queues.PrPreview
+import run.shepherd.android.queues.QuickStart
+import run.shepherd.android.queues.QuickStartRules
 import run.shepherd.android.queues.ServerQueues
 import run.shepherd.android.queues.TrainPlan
 import run.shepherd.android.queues.UpNextPrRules
 import run.shepherd.android.queues.UpNextSort
 import run.shepherd.android.repo.RepoState
+import run.shepherd.android.steers.ServerSteers
+import run.shepherd.android.steers.title
 import run.shepherd.android.task.TaskDraft
 
-/** The issue, the pull request or the merge train that is open. [onCompose] prepares a task in the New Task form. */
+/** The issue, the pull request, the merge train or the held task that is open. [onCompose] prepares a task in the New Task form. */
 @Composable
-fun UpNextSheets(queues: ServerQueues, onCompose: (TaskDraft) -> Unit) {
-    if (queues.issue.item != null) IssueSheet(queues, onCompose)
+fun UpNextSheets(queues: ServerQueues, start: BatchStart, steers: ServerSteers, repos: RepoState<List<Repo>>, onCompose: (TaskDraft) -> Unit) {
+    if (queues.issue.item != null) IssueSheet(queues, start, steers, onCompose)
     if (queues.pullRequest.pr != null) PrSheet(queues)
     queues.train?.let { TrainSheet(queues, it) }
+    queues.editing?.let { HeldEditSheet(queues, it, repos) }
 }
 
 @Composable
@@ -70,7 +80,7 @@ fun Scrolling(content: @Composable ColumnScope.() -> Unit) =
     )
 
 @Composable
-private fun IssueSheet(queues: ServerQueues, onCompose: (TaskDraft) -> Unit) {
+private fun IssueSheet(queues: ServerQueues, start: BatchStart, steers: ServerSteers, onCompose: (TaskDraft) -> Unit) {
     val preview = queues.issue
     val item = preview.item ?: return
     val open = rememberLinkOpener()
@@ -79,8 +89,21 @@ private fun IssueSheet(queues: ServerQueues, onCompose: (TaskDraft) -> Unit) {
             SheetTitle("#${item.number} ${item.title}")
             IssueFacts(item)
             LaneOutcome(queues.next)
-            WideButton(stringResource(R.string.upnext_start), queues.live && !queues.next.busy, Palette.Green) { queues.start(item) }
+            val free = queues.live && !queues.next.busy
+            val batch = mapOf(queues to listOf(item))
+            WideButton(stringResource(R.string.upnext_start), free, Palette.Green) { start.request(batch) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton({ start.request(batch, ask = true) }, enabled = free && BatchStart.asks(batch)) {
+                    Text(stringResource(R.string.upnext_start_ellipsis))
+                }
+                TextButton({ start.request(batch, queue = true) }, enabled = free) { Text(stringResource(R.string.upnext_queue)) }
+            }
+            QuickStarts(queues, item, free, start::sentAlone)
             val body = preview.body
+            IssueSteers(steers, item, free && body != null) {
+                queues.startWith(it)
+                start.sentAlone()
+            }
             // The task carries the issue's text, so it can't be prepared without it.
             val draft = body?.let { issueTask(item.repoPath, IssueRef(item.number, item.url, item.title, it)) }
             WideButton(stringResource(R.string.android_next_compose), draft != null && !queues.next.busy) {
@@ -97,6 +120,44 @@ private fun IssueSheet(queues: ServerQueues, onCompose: (TaskDraft) -> Unit) {
             }
         }
     }
+}
+
+/** Starts with everything chosen in the settings. */
+@Composable
+private fun QuickStarts(queues: ServerQueues, item: UpNextItem, free: Boolean, onSent: () -> Unit) {
+    val launch = queues.launch
+    val all = QuickStartRules.quickStarts(queues.launching, current = launch.loaded && launch.problem == null, System.currentTimeMillis())
+    if (launch.problem != null) StatusLine(stringResource(R.string.android_next_readiness_unread), Palette.Amber)
+    if (all.isEmpty()) return
+    Title(stringResource(R.string.upnext_quickstart_menu_head))
+    for (quick in all) {
+        val cli = stringResource(providerLabel(quick.provider))
+        val state =
+            when (val state = quick.state) {
+                QuickStart.State.Ready,
+                QuickStart.State.Unread -> null
+                QuickStart.State.Blocked -> stringResource(R.string.upnext_quickstart_blocked)
+                is QuickStart.State.Held ->
+                    state.until?.let { stringResource(R.string.upnext_quickstart_hold, asOf(LocalContext.current, it)) }
+                        ?: stringResource(R.string.upnext_quickstart_hold_nodate)
+            }
+        val parts = listOfNotNull(cli, modelText(quick.choice.model ?: "default", details = false), effortText(quick.choice.effort ?: "default"), state)
+        WideButton(parts.joinToString(" · "), free && quick.enabled, Palette.Ink) {
+            queues.start(listOf(item), quick.choice)
+            onSent()
+        }
+    }
+}
+
+/** Starts the issue with a saved prompt. Its text goes along, so it has to be there. */
+@Composable
+private fun IssueSteers(steers: ServerSteers, item: UpNextItem, enabled: Boolean, onStart: (ComposeSteer) -> Unit) {
+    LaunchedEffect(steers) { steers.load() }
+    LoadProblem(steers)
+    val all = steers.issueSteers(item)
+    if (all.isEmpty()) return
+    Title(stringResource(R.string.upnext_preview_menu_steers))
+    for (steer in all) WideButton(steer.title, enabled, Palette.Ink) { onStart(steer) }
 }
 
 @Composable

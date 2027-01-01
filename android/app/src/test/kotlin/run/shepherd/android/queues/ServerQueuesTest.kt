@@ -15,22 +15,30 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import run.shepherd.android.R
 import run.shepherd.android.actions.Feedback
+import run.shepherd.android.api.models.AgentProvider
+import run.shepherd.android.api.models.ComposeSteer
+import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.HeldQueueEntry
 import run.shepherd.android.api.models.HeldQueueInput
 import run.shepherd.android.api.models.HeldTask
 import run.shepherd.android.api.models.IssueFilterSettings
+import run.shepherd.android.api.models.IssueRef
 import run.shepherd.android.api.models.MergeStep
 import run.shepherd.android.api.models.PostMergeSteps
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.UpNextCachedSnapshot
+import run.shepherd.android.api.models.UpNextStartError
+import run.shepherd.android.api.models.UpNextStartHeld
+import run.shepherd.android.api.models.UpNextStartResult
 import run.shepherd.android.client.CreateSessionResult
 import run.shepherd.android.herd.HerdLens
 import run.shepherd.android.herd.session
 import run.shepherd.android.herd.words
-import run.shepherd.android.server.IssueStart
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.Versioned
 import run.shepherd.android.server.Written
+import run.shepherd.android.task.TaskDraft
+import run.shepherd.android.task.repo
 
 /** The queue cases of `QueuesModelCoreTests.swift`, `UpNextTests.swift`, `HeldQueueTests.swift` and `DonePanelTests.swift`. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -71,7 +79,7 @@ class ServerQueuesTest {
         assertEquals(emptyList(), server.reads)
         queues.show(HerdLens.Next)
         runCurrent()
-        assertEquals(listOf("upNext compute", "owed", "held", "filter"), server.reads)
+        assertEquals(listOf("upNext compute", "owed", "held", "filter", "facts"), server.reads)
         server.reads.clear()
         announce("session:archived")
         assertEquals(emptyList(), server.reads)
@@ -80,6 +88,8 @@ class ServerQueuesTest {
         announce("held:changed")
         announce("settings:issue-filter")
         assertEquals(listOf("upNext", "held", "filter"), server.reads)
+        announce("diagnostics:status")
+        assertEquals("facts", server.reads.removeLast())
         queues.hide(HerdLens.Next)
         announce("upnext:changed")
         announce("post-merge-steps:changed")
@@ -137,10 +147,10 @@ class ServerQueuesTest {
         queues.hide(HerdLens.All)
         queues.show(HerdLens.Next)
         runCurrent()
-        assertEquals(listOf("upNext", "owed", "owed", "held", "filter"), server.reads)
+        assertEquals(listOf("upNext", "owed", "owed", "held", "filter", "facts"), server.reads)
         answer.complete(Versioned.New(snapshot(), null))
         runCurrent()
-        assertEquals(listOf("upNext", "owed", "owed", "held", "filter", "upNext compute"), server.reads)
+        assertEquals(listOf("upNext", "owed", "owed", "held", "filter", "facts", "upNext compute"), server.reads)
     }
 
     @Test
@@ -344,7 +354,7 @@ class ServerQueuesTest {
         queues.refresh()
         assertTrue(queues.refreshing)
         runCurrent()
-        assertEquals(listOf("recompute", "upNext", "owed", "held", "filter"), server.reads)
+        assertEquals(listOf("recompute", "upNext", "owed", "held", "filter", "facts"), server.reads)
         assertFalse(queues.refreshing)
         queues.hide(HerdLens.Next)
         show(queues, HerdLens.Done)
@@ -364,15 +374,18 @@ class ServerQueuesTest {
         assertNull(queues.upNext.problem)
     }
 
-    // Starting an issue.
+    // Starting issues.
+
+    private fun answer(created: List<Session> = emptyList(), held: List<UpNextStartHeld> = emptyList(), errors: List<UpNextStartError> = emptyList()) =
+        Written.Done(UpNextStartResult(created, held, errors))
 
     @Test
     fun `a started issue leaves the list at once and its session joins the herd`() = test { queues ->
         server.upNext = offers(1, 2)
         show(queues, HerdLens.Next)
         queues.issue.open(issue(1))
-        queues.start(issue(1))
-        queues.start(issue(1))
+        queues.start(listOf(issue(1)), null)
+        queues.start(listOf(issue(1)), null)
         runCurrent()
         assertEquals(listOf("start 1"), server.writes)
         assertEquals(listOf(2L), queues.numbers())
@@ -395,7 +408,7 @@ class ServerQueuesTest {
     fun `an issue the server keeps listing comes back`() = test { queues ->
         server.upNext = offers(1)
         show(queues, HerdLens.Next)
-        queues.start(issue(1))
+        queues.start(listOf(issue(1)), null)
         runCurrent()
         assertEquals(emptyList(), queues.numbers())
         advanceTimeBy(120_001)
@@ -410,11 +423,11 @@ class ServerQueuesTest {
             listOf(
                 Written.Lost to words(R.string.android_plan_unconfirmed),
                 Written.Refused(null, "no") to words(R.string.android_next_not_started, 1L, "no"),
-                Written.Done(IssueStart.Failed("no forge")) to words(R.string.android_next_not_started, 1L, "no forge"),
-                Written.Done(IssueStart.Failed(null)) to words(R.string.upnext_start_failed, 1),
+                answer(errors = listOf(UpNextStartError(1, "no forge"))) to words(R.string.android_next_not_started, 1L, "no forge"),
+                answer() to words(R.string.upnext_start_failed, 1),
             )) {
             server.start = { answer }
-            queues.start(issue(1))
+            queues.start(listOf(issue(1)), null)
             runCurrent()
             assertEquals(text, queues.next.feedback?.text)
             assertEquals(listOf(1L), queues.numbers())
@@ -427,15 +440,15 @@ class ServerQueuesTest {
     fun `an opened issue doesn't show what became of another`() = test { queues ->
         server.start = { Written.Lost }
         queues.open(issue(1))
-        queues.start(issue(1))
+        queues.start(listOf(issue(1)), null)
         runCurrent()
         assertNotNull(queues.next.feedback)
         queues.open(issue(2))
         assertNull(queues.next.feedback)
         // One that is on its way still gets to say how it ended.
-        val answer = CompletableDeferred<Written<IssueStart>>()
+        val answer = CompletableDeferred<Written<UpNextStartResult>>()
         server.start = { answer.await() }
-        queues.start(issue(2))
+        queues.start(listOf(issue(2)), null)
         runCurrent()
         queues.open(issue(3))
         assertTrue(queues.next.busy)
@@ -448,24 +461,106 @@ class ServerQueuesTest {
     fun `a held or already running issue leaves the list without a session to open`() = test { queues ->
         server.upNext = offers(1, 2)
         show(queues, HerdLens.Next)
-        server.start = { Written.Done(IssueStart.Held) }
-        queues.start(issue(1))
+        server.start = { answer(held = listOf(UpNextStartHeld("h", "/a", 1))) }
+        queues.start(listOf(issue(1)), null)
         runCurrent()
         assertTrue("held" in server.reads)
         assertEquals(Feedback(words(R.string.android_newtask_held), Feedback.Tone.Warning), queues.next.feedback)
-        server.start = { Written.Done(IssueStart.AlreadyWorked("TASK-3")) }
-        queues.start(issue(2))
+        server.start = { answer(errors = listOf(UpNextStartError(2, "busy", "already_in_progress", "TASK-3"))) }
+        queues.start(listOf(issue(2)), null)
         runCurrent()
         assertEquals(words(R.string.upnext_already_working, "#2 · TASK-3"), queues.next.feedback?.text)
         assertEquals(emptyList(), queues.numbers())
         assertNull(queues.started)
     }
 
+    private fun ServerQueues.select(vararg numbers: Long) = numbers.forEach { toggle(issue(it)) }
+
+    private fun ServerQueues.chosen() = picked.map { it.number }
+
+    @Test
+    fun `what is selected stays only while it is listed`() = test { queues ->
+        server.upNext = offers(1, 2)
+        show(queues, HerdLens.Next)
+        queues.select(1, 2)
+        assertEquals(listOf(1L, 2L), queues.chosen())
+        server.upNext = { offline() }
+        announce("upnext:changed")
+        assertEquals(listOf(1L, 2L), queues.chosen())
+        server.upNext = offers(2)
+        announce("upnext:changed")
+        server.upNext = offers(1, 2)
+        announce("upnext:changed")
+        assertEquals(listOf(2L), queues.chosen(), "one that comes back isn't selected again")
+        queues.select(2)
+        assertEquals(emptyList(), queues.chosen())
+    }
+
+    @Test
+    fun `each issue leaves the list and the selection by what became of it`() = test { queues ->
+        server.upNext = offers(1, 2, 3, 4)
+        show(queues, HerdLens.Next)
+        queues.select(1, 2, 3, 4)
+        server.start = {
+            answer(listOf(session("s1").copy(issueNumber = 1)), listOf(UpNextStartHeld("h", "/a", 2)), listOf(UpNextStartError(3, "no"), UpNextStartError(99, "?")))
+        }
+        queues.start(queues.picked, StartChoice(AgentProvider.codex), queue = true)
+        runCurrent()
+        assertEquals(listOf("start 1,2,3,4 codex queue"), server.writes)
+        assertEquals(listOf(3L, 4L), queues.numbers())
+        assertEquals(listOf(3L), queues.chosen(), "nobody knows about 4")
+        assertEquals(setOf("held", "upNext"), server.reads.toSet())
+        assertEquals("s1", queues.started)
+        assertEquals(listOf("s1"), listed.map { it.id })
+    }
+
+    @Test
+    fun `a start nobody confirmed hides nothing and keeps the selection`() = test { queues ->
+        server.upNext = offers(1, 2)
+        show(queues, HerdLens.Next)
+        queues.select(1, 2)
+        server.start = { Written.Lost }
+        queues.start(queues.picked, null)
+        runCurrent()
+        assertEquals(Feedback(words(R.string.android_plan_unconfirmed), Feedback.Tone.Warning), queues.next.feedback)
+        assertEquals(listOf(1L, 2L), queues.numbers())
+        assertEquals(listOf(1L, 2L), queues.chosen())
+        assertEquals(setOf("held", "upNext"), server.reads.toSet())
+        assertEquals(1, server.writes.size)
+    }
+
+    @Test
+    fun `an issue starts with a steer as its prompt and its whole text`() = test { queues ->
+        server.upNext = offers(1)
+        show(queues, HerdLens.Next)
+        queues.select(1)
+        val steer = ComposeSteer("s", "Plan", " plan it ", inSteerBar = false, onIssues = true, agentProviders = listOf(AgentProvider.codex))
+        queues.startWith(steer)
+        queues.open(issue(1))
+        queues.startWith(steer)
+        runCurrent()
+        assertEquals(emptyList(), server.created, "its text isn't there yet")
+        server.create = { Written.Refused(null, "no room") }
+        queues.startWith(steer)
+        runCurrent()
+        assertNotNull(queues.issue.item, "a failure stays where it was asked for")
+        assertEquals(words(R.string.native_actions_failed, "no room"), queues.next.feedback?.text)
+        server.create = { Written.Done(CreateSessionResult.Created(session("new"))) }
+        queues.startWith(steer.copy(agentProviders = listOf(AgentProvider.codex, AgentProvider.claude)))
+        runCurrent()
+        val ref = IssueRef(1, "https://example.test/1", "Task", "body")
+        val first = CreateSessionRequest("/a", "trunk", "plan it", agentProvider = AgentProvider.codex, force = true, issueRef = ref)
+        assertEquals(listOf(first, first.copy(agentProvider = null)), server.created)
+        assertEquals("new", queues.started)
+        assertNull(queues.issue.item)
+        assertEquals(emptyList(), queues.numbers() + queues.chosen())
+    }
+
     @Test
     fun `nothing is sent without a connection`() = test { queues ->
         live.value = false
         runCurrent()
-        queues.start(issue(1))
+        queues.start(listOf(issue(1)), null)
         queues.spawn(entry)
         queues.discard(entry)
         queues.restore(session("s1"))
@@ -504,6 +599,152 @@ class ServerQueuesTest {
         runCurrent()
         assertEquals(words(R.string.topbar_held_spawn_failed), queues.holding.feedback?.text)
         assertEquals(listOf(entry), queues.held.value)
+    }
+
+    @Test
+    fun `an edited task is sent whole, and read again`() = test { queues ->
+        server.held = listOf(entry)
+        show(queues, HerdLens.Next)
+        queues.edit(entry)
+        runCurrent()
+        assertEquals(listOf("main", "trunk"), queues.editing?.branches?.branches)
+        queues.editing!!.let { it.change(it.draft.copy(prompt = "do it well")) }
+        // Something else changed it meanwhile.
+        server.held = listOf(entry.copy(input = entry.input.copy(images = listOf("/new.png"))))
+        announce("held:changed")
+        server.reads.clear()
+        queues.saveEdit()
+        runCurrent()
+        assertEquals(listOf(CreateSessionRequest("/a", "main", "do it well", images = listOf("/new.png"))), server.updated)
+        assertNull(queues.editing)
+        assertNull(queues.holding.feedback)
+        assertEquals(listOf("held"), server.reads)
+    }
+
+    @Test
+    fun `an edit that fails keeps what was typed, one that comes too late says so`() = test { queues ->
+        server.held = listOf(entry)
+        show(queues, HerdLens.Next)
+        queues.edit(entry)
+        queues.editing!!.let { it.change(it.draft.copy(prompt = "typed")) }
+        for (answer in listOf(Written.Refused(null, "no"), Written.Offline, Written.Lost)) {
+            server.update = { answer }
+            queues.saveEdit()
+            runCurrent()
+            assertEquals("typed", queues.editing?.draft?.prompt)
+            assertNotNull(queues.holding.feedback)
+        }
+        queues.leaveEdit()
+        assertNull(queues.editing)
+        queues.edit(entry)
+        assertEquals("typed", queues.editing?.draft?.prompt, "closing the sheet isn't giving up")
+        server.held = emptyList()
+        server.update = { Written.Done(false) }
+        queues.saveEdit()
+        runCurrent()
+        assertNull(queues.editing)
+        assertEquals(Feedback(words(R.string.android_held_gone), Feedback.Tone.Warning), queues.holding.feedback)
+        assertEquals(emptyList(), queues.held.value)
+        queues.edit(entry)
+        queues.editing!!.let { it.change(it.draft.copy(prompt = "typed")) }
+        queues.giveUpEdit()
+        queues.edit(entry)
+        assertEquals("do it", queues.editing?.draft?.prompt)
+    }
+
+    private fun entry(change: HeldQueueInput.() -> HeldQueueInput) = entry.copy(input = entry.input.change())
+
+    private fun ServerQueues.type(change: HeldDraft.() -> HeldDraft) = editing!!.let { it.change(it.draft.change()) }
+
+    @Test
+    fun `a sheet closed without a change shows the task as it is now`() = test { queues ->
+        queues.edit(entry)
+        queues.leaveEdit()
+        queues.edit(entry { copy(prompt = "from the web") })
+        assertEquals("from the web", queues.editing?.draft?.prompt)
+        assertNull(queues.holding.feedback)
+    }
+
+    @Test
+    fun `what was typed goes on top of what was changed elsewhere`() = test { queues ->
+        queues.edit(entry)
+        queues.type { copy(model = "opus") }
+        queues.leaveEdit()
+        val now = entry { copy(prompt = "from the web", baseBranch = "trunk") }
+        queues.edit(now)
+        assertEquals(HeldRules.draft(now.input).copy(model = "opus"), queues.editing?.draft)
+        assertNull(queues.holding.feedback)
+        queues.saveEdit()
+        runCurrent()
+        assertEquals(listOf("from the web" to "opus"), server.updated.map { it.prompt to it.model })
+    }
+
+    @Test
+    fun `a change elsewhere reaches an open sheet before it is saved`() = test { queues ->
+        server.held = listOf(entry)
+        show(queues, HerdLens.Next)
+        queues.edit(entry)
+        queues.type { copy(model = "opus") }
+        server.held = listOf(entry { copy(prompt = "from the web") })
+        announce("held:changed")
+        queues.saveEdit()
+        runCurrent()
+        assertEquals(listOf("from the web" to "opus"), server.updated.map { it.prompt to it.model })
+    }
+
+    @Test
+    fun `the same thing changed in both places is said before it is overwritten`() = test { queues ->
+        val changed = Feedback(words(R.string.android_held_changed), Feedback.Tone.Warning)
+        server.held = listOf(entry)
+        show(queues, HerdLens.Next)
+        queues.edit(entry)
+        queues.type { copy(prompt = "typed") }
+        server.held = listOf(entry { copy(prompt = "from the web") })
+        announce("held:changed")
+        queues.saveEdit()
+        runCurrent()
+        assertEquals(changed, queues.holding.feedback)
+        assertEquals("typed", queues.editing?.draft?.prompt)
+        assertEquals(emptyList(), server.updated)
+        // The operator knows now.
+        queues.saveEdit()
+        runCurrent()
+        assertEquals(listOf("typed"), server.updated.map { it.prompt })
+        // The same when the sheet was closed in between.
+        queues.edit(entry)
+        queues.type { copy(prompt = "typed") }
+        queues.leaveEdit()
+        // And it is said every time.
+        repeat(2) {
+            queues.edit(entry { copy(prompt = "from the web") })
+            assertEquals(changed, queues.holding.feedback)
+            assertEquals("typed", queues.editing?.draft?.prompt)
+            queues.leaveEdit()
+        }
+        // Until nothing is replaced any more.
+        queues.edit(entry { copy(prompt = "from the web") })
+        queues.type { copy(prompt = "from the web", model = "opus") }
+        queues.leaveEdit()
+        queues.edit(entry { copy(prompt = "from the web") })
+        assertNull(queues.holding.feedback)
+        assertEquals("opus", queues.editing?.draft?.model)
+    }
+
+    @Test
+    fun `another repository starts from its own default branch`() = test { queues ->
+        queues.edit(entry)
+        runCurrent()
+        val edit = queues.editing!!
+        assertEquals("main", edit.draft.branch, "the task's own, not the default")
+        edit.pick(repo("b"))
+        assertEquals("/repos/b" to "", edit.draft.let { it.repo to it.branch })
+        runCurrent()
+        assertEquals("trunk", edit.draft.branch)
+        server.branches = { offline() }
+        edit.pick(repo("x").copy(path = "/link", realPath = "/a"))
+        runCurrent()
+        assertEquals("/a" to "main", edit.draft.let { it.repo to it.branch }, "its own, written in another way")
+        assertTrue(edit.branchesFailed)
     }
 
     // The filter.
@@ -672,5 +913,127 @@ class ServerQueuesTest {
             assertEquals(2, owedCount(listOf(queues), null), lens.name)
             queues.hide(lens)
         }
+    }
+
+    private fun owedTest(body: suspend TestScope.(ServerQueues) -> Unit) = test { queues ->
+        server.owed = { listOf(record()) }
+        show(queues, HerdLens.Open)
+        body(queues)
+    }
+
+    private fun TestScope.handOff(queues: ServerQueues, archived: Boolean) {
+        queues.handOff(record(), archived)
+        runCurrent()
+    }
+
+    @Test
+    fun `a live session gets its steps, once`() = owedTest { queues ->
+        queues.handOff(record(), archived = false)
+        queues.handOff(record(), archived = false)
+        runCurrent()
+        assertEquals(listOf("hand off s1"), server.writes)
+        assertEquals("s1", queues.handedOff)
+        assertEquals("s1", queues.handled)
+        assertEquals(Feedback(words(R.string.android_owed_sent, "TASK-1"), Feedback.Tone.Done), queues.settling.feedback)
+        assertEquals(emptyList(), listed)
+    }
+
+    @Test
+    fun `an archived session comes back first`() = owedTest { queues ->
+        handOff(queues, archived = true)
+        assertEquals(listOf("restore s1", "hand off s1"), server.writes)
+        assertEquals(listOf("new"), listed.map { it.id })
+        assertEquals("s1", queues.handedOff)
+    }
+
+    @Test
+    fun `nothing is sent to a session that can't come back`() = owedTest { queues ->
+        server.begin = { Written.Refused("branch_gone", "x") }
+        handOff(queues, archived = true)
+        assertEquals(listOf("restore s1"), server.writes)
+        assertEquals(words(R.string.restore_branch_gone), queues.settling.feedback?.text)
+        assertEquals(setOf("s1"), queues.lost)
+        assertNull(queues.handedOff)
+        server.begin = { Written.Done(session("s1")) }
+        handOff(queues, archived = true)
+        assertEquals(emptySet(), queues.lost, "no second way to the same steps")
+    }
+
+    @Test
+    fun `a session that may be back isn't given up`() = owedTest { queues ->
+        for (answer in listOf(Written.Refused("in_progress", "x"), Written.Refused("not_archived", "x"), Written.Lost, Written.Offline)) {
+            server.begin = { answer }
+            handOff(queues, archived = true)
+            assertNotNull(queues.settling.feedback)
+        }
+        assertEquals(List(4) { "restore s1" }, server.writes)
+        assertEquals(emptySet(), queues.lost)
+    }
+
+    @Test
+    fun `steps that didn't arrive say how far they got`() = owedTest { queues ->
+        val unreached = words(R.string.owed_handoff_failed, "TASK-1")
+        for ((answer, text) in
+            listOf(
+                Written.Refused("not_delivered", "x") to unreached,
+                Written.Refused("session_not_live", "x") to unreached,
+                Written.Refused("reply_pasted_not_submitted", "x") to words(R.string.android_owed_pasted, "TASK-1"),
+                Written.Refused("nothing_open", "x") to words(R.string.owed_frozen_cleared_note),
+                Written.Lost to words(R.string.android_plan_unconfirmed),
+                Written.Offline to words(R.string.native_actions_failed, words(R.string.native_error_offline)),
+            )) {
+            server.handOff = { answer }
+            server.reads.clear()
+            handOff(queues, archived = false)
+            assertEquals(text, queues.settling.feedback?.text)
+            assertEquals(listOf("owed"), server.reads)
+            assertNull(queues.handedOff)
+        }
+        server.handOff = { Written.Offline }
+        handOff(queues, archived = true)
+        assertEquals(unreached, queues.settling.feedback?.text, "it is back, only without the steps")
+        assertEquals(listOf("new"), listed.map { it.id })
+    }
+
+    @Test
+    fun `a new task gets the steps from the server and no autopilot`() = owedTest { queues ->
+        queues.newTask(record())
+        runCurrent()
+        assertEquals(OwedWay.NewTask(TaskDraft(prompt = "do the steps", repo = "/a", autopilot = false)), queues.onward)
+        queues.wentOn()
+        for ((answer, text) in
+            listOf(
+                Written.Refused("nothing_open", "x") to R.string.owed_frozen_cleared_note,
+                Written.Refused(null, "x") to R.string.owed_new_task_failed,
+                Written.Lost to R.string.owed_new_task_failed,
+            )) {
+            server.prompt = { answer }
+            queues.newTask(record())
+            runCurrent()
+            assertEquals(words(text), queues.settling.feedback?.text)
+            assertNull(queues.onward)
+        }
+        // Who has left by then isn't taken there.
+        val late = CompletableDeferred<Written<String>>()
+        server.prompt = { late.await() }
+        queues.newTask(record())
+        runCurrent()
+        queues.hide(HerdLens.Open)
+        late.complete(Written.Done("x"))
+        runCurrent()
+        assertNull(queues.onward)
+        assertEquals(emptyList(), server.writes)
+    }
+
+    @Test
+    fun `an archived session opens in Done if it is there`() = owedTest { queues ->
+        queues.openDone(record())
+        runCurrent()
+        assertEquals(words(R.string.owed_open_done_failed, "TASK-1"), queues.settling.feedback?.text)
+        assertNull(queues.onward)
+        server.finished = { Versioned.New(listOf(session("s1")), null) }
+        queues.openDone(record())
+        runCurrent()
+        assertEquals(OwedWay.Finished("s1"), queues.onward)
     }
 }

@@ -10,12 +10,15 @@ import kotlinx.coroutines.launch
 import run.shepherd.android.R
 import run.shepherd.android.actions.ActionLane
 import run.shepherd.android.actions.MergeConfirmations
+import run.shepherd.android.api.models.BranchListing
 import run.shepherd.android.api.models.DependabotCommandBody.Command
+import run.shepherd.android.api.models.HeldQueueEntry
 import run.shepherd.android.api.models.MergeMethod
 import run.shepherd.android.api.models.MergeResponsibility
 import run.shepherd.android.api.models.PrHandoff
 import run.shepherd.android.api.models.PrKind
 import run.shepherd.android.api.models.Recap
+import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.UpNextItem
 import run.shepherd.android.api.models.UpNextPr
@@ -25,6 +28,7 @@ import run.shepherd.android.server.QueueServer
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServerProblemException
 import run.shepherd.android.server.Written
+import run.shepherd.android.task.Repositories
 
 /** The issue the operator looks at, with its text. Used on the main thread. */
 class IssuePreview(private val server: QueueServer, private val scope: CoroutineScope) {
@@ -65,6 +69,81 @@ class IssuePreview(private val server: QueueServer, private val scope: Coroutine
         item = null
         body = null
         failed = false
+    }
+}
+
+/** A held task being changed, with the branches its repository has. Used on the main thread. */
+class HeldEdit(entry: HeldQueueEntry, private val server: QueueServer, private val scope: CoroutineScope) {
+    /** What the changes are based on. */
+    var entry by mutableStateOf(entry)
+        private set
+
+    var draft by mutableStateOf(HeldRules.draft(entry.input))
+        private set
+
+    /** Null until they were read. */
+    var branches by mutableStateOf<BranchListing?>(null)
+        private set
+
+    var branchesFailed by mutableStateOf(false)
+        private set
+
+    private var reading: Job? = null
+
+    init {
+        readBranches()
+    }
+
+    fun change(to: HeldDraft) {
+        draft = to
+    }
+
+    val changed: Boolean
+        get() = draft != HeldRules.draft(entry.input)
+
+    /** What the task was before something was changed both here and elsewhere. */
+    private var contested: HeldDraft? = null
+
+    /** Saving replaces something that was changed elsewhere meanwhile. */
+    val replaces: Boolean
+        get() = contested?.let { draft.collides(HeldRules.draft(entry.input), it) } == true
+
+    /** Takes over what was changed elsewhere, but not over what was typed here. Returns whether the two collide. */
+    fun follow(now: HeldQueueEntry): Boolean {
+        val base = HeldRules.draft(entry.input)
+        val next = HeldRules.draft(now.input)
+        val collides = draft.collides(next, base)
+        val repo = draft.repo
+        draft = draft.onto(next, base)
+        entry = now
+        if (collides && contested == null) contested = base
+        if (draft.repo != repo) readBranches()
+        return collides
+    }
+
+    /** In another repository the task starts from that one's default branch. The same one may be written in two ways. */
+    fun pick(repo: Repo) {
+        val own = entry.input.repoPath
+        val path = if (own == repo.path || own == repo.realPath) own else repo.path
+        if (path == draft.repo) return
+        draft = draft.copy(repo = path, branch = entry.input.baseBranch.takeIf { path == own }.orEmpty())
+        readBranches()
+    }
+
+    fun readBranches() {
+        reading?.cancel()
+        branches = null
+        branchesFailed = false
+        reading =
+            scope.launch {
+                try {
+                    val read = server.branches(draft.repo)
+                    branches = read
+                    if (draft.branch.isBlank()) draft = draft.copy(branch = Repositories.baseBranch(read))
+                } catch (_: ServerProblemException) {
+                    branchesFailed = true
+                }
+            }
     }
 }
 

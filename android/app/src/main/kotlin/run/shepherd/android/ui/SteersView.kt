@@ -122,7 +122,7 @@ private fun SteerChip(steer: ComposeSteer, iconsOnly: Boolean, phase: Phase?, en
 }
 
 @Composable
-private fun LoadProblem(steers: ServerSteers) {
+fun LoadProblem(steers: ServerSteers) {
     val problem = steers.loadProblem ?: return
     StatusLine(stringResource(R.string.native_ios_steers_load_failed, messageText(message(problem))), Palette.Red)
 }

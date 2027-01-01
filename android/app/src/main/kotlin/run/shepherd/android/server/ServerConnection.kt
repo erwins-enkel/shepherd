@@ -275,6 +275,7 @@ class ServerConnection(
             feed.news,
             list = feed::add,
             scope = mainScope,
+            usage = usage.state.map { it.limits },
         )
     }
 

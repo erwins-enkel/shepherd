@@ -405,7 +405,9 @@ list and reads once per visit; a read that failed never counts as "no pull reque
 
 ## Next, Done and Owed
 
-`ServerQueues` holds what a server has beside its running sessions. A view reads only while it is on the
+`ServerQueues` holds what a server has beside its running sessions. `MergedQueues` puts those of all servers
+into one list, and each row keeps its server (`QueueSource`), because two servers may have the same repository
+or session. A view reads only while it is on the
 screen, and again when the server announces a change (`SessionFeed.news`) or the connection is back. A failed
 read keeps what was there and says so.
 
@@ -416,6 +418,9 @@ read keeps what was there and says so.
   waiting, failed and empty are four states (`UpNextRules.phase`).
 - **A started issue leaves the list at once**, because the server takes a few seconds to drop it. If it is still
   listed after two minutes, it comes back. Anything but a confirmed start hides nothing.
+- **Several issues start with one request per server** (`BatchStart`). Each server says what became of each
+  issue. One that isn't started stays selected, and an answer that got lost is never sent again by itself. Only
+  CLIs that are ready on every server involved can be picked; a model left alone is the repository's.
 - **A pull request is read again** when it opens and right before it is merged (`PrPreview`). If its revision,
   target or recommended action changed, nothing is merged. A server that can't read single ones answers 503;
   then the list's state counts, with its age.
@@ -423,6 +428,12 @@ read keeps what was there and says so.
   them as a whole, so a change sends all of them, also those of repositories the app doesn't list.
 - **Held tasks, finished sessions and owed steps are never changed here first:** after each action the list is
   read again. A step ticked here is ticked in the web app too, because both show the server's record.
+- **Editing a held task replaces it as a whole** on the server, so the app sends back everything it has,
+  also what the sheet doesn't show (`HeldRules.editRequest`).
+  Only what was changed in the sheet goes on top of the newest version; if the same thing was changed
+  elsewhere too, the app says so before it replaces it.
+- **Owed steps reach an agent only with a second tap** and with its autopilot off, because they may change
+  production. An archived session is brought back first; if that fails, nothing is sent.
 
 ## Repository settings
 

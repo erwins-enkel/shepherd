@@ -5,8 +5,7 @@
       "id": "queues",
       "feature": "Up Next, Done and Open lists",
       "ios": ["Sessions/SessionQueueRows.swift", "MultiServer/IOSMergedQueueRows.swift"],
-      "status": "partial",
-      "reason": "One server at a time. No batch start or selection, queued start, steers, choice of CLI and model or quick start from Next; held tasks can't be edited; owed steps can't be handed to an agent (#4836)."
+      "status": "done"
     },
     {
       "id": "up-next-filter",

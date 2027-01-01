@@ -4,11 +4,23 @@ import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.ComposeSteer
 import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.UpNextItem
+import run.shepherd.android.api.models.UpNextKind
 
 /** Which saved steers a session offers. Ported from `SteerScope` in `SteerLibrary.swift`. */
 object SteerScope {
     fun barSteers(steers: List<ComposeSteer>, repoName: String?, provider: AgentProvider?): List<ComposeSteer> =
         steers.filter { it.inSteerBar && applies(it, repoName, provider) }
+
+    /**
+     * Those an issue can be started with. An epic has none: its run starts the issues in it, and a task of one's
+     * own would get in its way.
+     */
+    fun issueSteers(steers: List<ComposeSteer>, item: UpNextItem, repos: List<Repo>): List<ComposeSteer> {
+        if (item.kind == UpNextKind.epic && item.epicParent == null) return emptyList()
+        val name = repos.firstOrNull { it.path == item.repoPath }?.name
+        return steers.filter { it.onIssues && applies(it, name, provider = null) }
+    }
 
     /**
      * What this server calls the repo of [session]. A session of a connected machine has a path of that machine,

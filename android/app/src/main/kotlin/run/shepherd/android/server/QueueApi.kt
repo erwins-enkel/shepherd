@@ -1,10 +1,13 @@
 package run.shepherd.android.server
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.SerializationException
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.Response
 import run.shepherd.android.api.apis.DefaultApi
 import run.shepherd.android.api.models.BacklogMergeBody
+import run.shepherd.android.api.models.BranchListing
 import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.DependabotCommandBody
 import run.shepherd.android.api.models.DependabotRebaseBody
@@ -33,6 +36,8 @@ import run.shepherd.android.api.models.UpNextStartResult
 import run.shepherd.android.client.CreateSessionResult
 import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.client.createResult
+import run.shepherd.android.queues.LaunchFacts
+import run.shepherd.android.queues.StartChoice
 import run.shepherd.android.task.Repositories
 
 /** What a read delivered that names the version the app already has. */
@@ -40,20 +45,6 @@ sealed interface Versioned<out T> {
     data class New<T>(val value: T, val etag: String?) : Versioned<T>
 
     data object Same : Versioned<Nothing>
-}
-
-/** What became of an issue that was to be started. */
-sealed interface IssueStart {
-    data class Started(val session: Session) : IssueStart
-
-    /** It waits among the held tasks. */
-    data object Held : IssueStart
-
-    /** The session [desig] already has it. */
-    data class AlreadyWorked(val desig: String?) : IssueStart
-
-    /** Nothing was started. [reason] is null when the server gave none. */
-    data class Failed(val reason: String?) : IssueStart
 }
 
 /** How the server answered a merge. */
@@ -102,7 +93,11 @@ interface QueueServer {
     /** The pull request as it is on the forge now; null when it no longer waits for the operator. */
     suspend fun syncPr(repo: String, number: Long): UpNextPr?
 
-    suspend fun startIssue(item: UpNextItem): Written<IssueStart>
+    /** What decides which CLI works. */
+    suspend fun launchFacts(): LaunchFacts
+
+    /** [queue] lets them wait until fewer agents are working. */
+    suspend fun start(items: List<UpNextItem>, choice: StartChoice?, queue: Boolean): Written<UpNextStartResult>
 
     suspend fun mergePr(
         repo: String,
@@ -131,6 +126,11 @@ interface QueueServer {
 
     suspend fun spawnHeld(id: String): Written<Session>
 
+    /** False when the task no longer waits. */
+    suspend fun updateHeld(id: String, request: CreateSessionRequest): Written<Boolean>
+
+    suspend fun branches(repo: String): BranchListing
+
     suspend fun discardHeld(id: String): Written<Unit>
 
     suspend fun restore(id: String): Written<Session>
@@ -138,6 +138,12 @@ interface QueueServer {
     suspend fun tickStep(id: String, step: String, done: Boolean): Written<Unit>
 
     suspend fun dismissSteps(id: String): Written<Unit>
+
+    /** What an agent is told about the steps that are still open. Asking changes nothing. */
+    suspend fun owedPrompt(id: String): Written<String>
+
+    /** Sends that to the session's agent, and turns its autopilot off. */
+    suspend fun handOff(id: String): Written<Unit>
 
     suspend fun saveFilter(patch: IssueFilterSettingsPatch): Written<IssueFilterSettings?>
 }
@@ -179,22 +185,22 @@ internal constructor(
     override suspend fun syncPr(repo: String, number: Long) =
         reading { read { slow.syncUpNextPr(UpNextPrSyncRequest(repo, number)) } }.pr
 
-    override suspend fun startIssue(item: UpNextItem): Written<IssueStart> {
-        val ref = item.issueRef
-        val request =
-            UpNextStartRequest(listOf(UpNextStartItem(item.repoPath, UpNextStartIssueRef(ref.number, ref.url, ref.title))))
-        // That nothing could be started comes as an error with the usual body.
-        return writing({ slow.startUpNext(request).readingAt<UpNextStartResult>(502) }).map { it.outcome() }
+    override suspend fun launchFacts() = coroutineScope {
+        val diagnostics = async { reading { read { api.getDiagnostics() } } }
+        LaunchFacts(settings = reading { read { api.getSettings() } }, diagnostics = diagnostics.await())
     }
 
-    private fun UpNextStartResult.outcome(): IssueStart {
-        val error = errors.firstOrNull()
-        return when {
-            created.isNotEmpty() -> IssueStart.Started(created.first())
-            held.isNotEmpty() -> IssueStart.Held
-            error?.code == ALREADY_WORKED -> IssueStart.AlreadyWorked(error.desig)
-            else -> IssueStart.Failed(error?.error)
-        }
+    override suspend fun start(items: List<UpNextItem>, choice: StartChoice?, queue: Boolean): Written<UpNextStartResult> {
+        val request =
+            UpNextStartRequest(
+                items.map { UpNextStartItem(it.repoPath, UpNextStartIssueRef(it.issueRef.number, it.issueRef.url, it.issueRef.title)) },
+                agentProvider = choice?.provider,
+                queue = true.takeIf { queue },
+                model = choice?.model,
+                effort = choice?.effort,
+            )
+        // That nothing could be started comes as an error with the usual body.
+        return writing({ slow.startUpNext(request).readingAt<UpNextStartResult>(502) })
     }
 
     override suspend fun mergePr(
@@ -254,11 +260,27 @@ internal constructor(
 
     override suspend fun spawnHeld(id: String) = writing({ slow.spawnHeld(id, HeldSpawnRequest()) }, ::nothingDone)
 
+    override suspend fun updateHeld(id: String, request: CreateSessionRequest): Written<Boolean> =
+        writing({
+            val answer = once.updateHeld(id, request)
+            when {
+                answer.isSuccessful -> Response.success(true)
+                answer.code() == 404 && answer.shepherdError() != null -> Response.success(false)
+                else -> Response.error(answer.errorBody() ?: "".toResponseBody(), answer.raw())
+            }
+        })
+
+    override suspend fun branches(repo: String) = reading { read { api.listBranches(repo) } }
+
     override suspend fun discardHeld(id: String) = writing({ once.discardHeld(id) }) { it.ok }.map {}
 
     override suspend fun restore(id: String) = writing({ slow.restoreSession(id) })
 
     override suspend fun tickStep(id: String, step: String, done: Boolean) = actions.tickStep(id, step, done)
+
+    override suspend fun owedPrompt(id: String) = writing({ api.owedStepsPrompt(id) }).map { it.prompt }
+
+    override suspend fun handOff(id: String) = writing({ slow.handOffOwedSteps(id) }).map {}
 
     override suspend fun dismissSteps(id: String) =
         writing({ once.dismissManualSteps(id) }) { it.sessionId == id && it.clearedAt != null }.map {}
@@ -292,7 +314,6 @@ internal constructor(
     private fun nothingDone(error: Refusal): Written.Refused = Written.Refused(error.code, error.error)
 
     private companion object {
-        const val ALREADY_WORKED = "already_in_progress"
         val unclear = setOf("remote_dispatch_unknown", "dispatch_interrupted", "remote_dispatch_cancel_pending")
         val questions =
             setOf(MergeConfirmRefusal.Code.merge_confirm_required, MergeConfirmRefusal.Code.merge_confirm_stale)

@@ -11,15 +11,19 @@ import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
+import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.DependabotCommandBody
+import run.shepherd.android.api.models.HeldReason
 import run.shepherd.android.api.models.IssueFilterSettingsPatch
 import run.shepherd.android.api.models.MergeConfirmation
 import run.shepherd.android.api.models.MergeMethod
+import run.shepherd.android.api.models.UpNextStartResult
 import run.shepherd.android.client.CreateSessionResult
 import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.client.shepherdApi
 import run.shepherd.android.herd.sessionJson
+import run.shepherd.android.queues.StartChoice
 import run.shepherd.android.queues.issue
 
 class QueueApiTest {
@@ -80,27 +84,39 @@ class QueueApiTest {
     }
 
     @Test
-    fun `starting an issue reports which of the three lists it landed in, whatever the status`() {
-        fun start(code: Int, created: String = "", held: String = "", errors: String = ""): Written<IssueStart> {
+    fun `starting issues reports all three lists, whatever the status`() {
+        fun start(code: Int, created: String = "", held: String = "", errors: String = "", choice: StartChoice? = null, queue: Boolean = false): Written<UpNextStartResult> {
             server.on("POST /api/up-next/start", code, """{"created":[$created],"held":[$held],"errors":[$errors]}""")
-            return call { startIssue(issue(7)) }
+            return call { start(listOf(issue(7), issue(8, "/b")), choice, queue) }
         }
-        val started = assertIs<Written.Done<IssueStart>>(start(201, created = sessionJson("s9"))).value
-        assertEquals("s9", assertIs<IssueStart.Started>(started).session.id)
-        assertEquals(
-            """{"items":[{"repoPath":"/a","issueRef":{"number":7,"url":"https://example.test/7","title":"Task"}}]}""",
-            last().body?.utf8(),
-        )
-        assertEquals(Written.Done(IssueStart.Held), start(200, held = """{"id":"h","repoPath":"/a","number":7}"""))
-        assertEquals(
-            Written.Done(IssueStart.AlreadyWorked("TASK-3")),
-            start(200, errors = """{"number":7,"error":"busy","code":"already_in_progress","desig":"TASK-3"}"""),
-        )
-        assertEquals(Written.Done(IssueStart.Failed("no forge")), start(502, errors = """{"number":7,"error":"no forge"}"""))
-        assertEquals(Written.Done(IssueStart.Failed(null)), start(502))
+        val items =
+            """"items":[{"repoPath":"/a","issueRef":{"number":7,"url":"https://example.test/7","title":"Task"}},""" +
+                """{"repoPath":"/b","issueRef":{"number":8,"url":"https://example.test/8","title":"Task"}}]"""
+        val home = sessionJson("s9").replace("\"issueNumber\":null", "\"issueNumber\":null,\"homeIssueNumber\":7,\"homeIssueRepoPath\":\"/a\"")
+        val all =
+            start(
+                201,
+                home,
+                """{"id":"h","repoPath":"/b","number":8,"reason":"queued"}""",
+                """{"number":9,"error":"busy","code":"already_in_progress","desig":"TASK-3"}""",
+            )
+        val result = assertIs<Written.Done<UpNextStartResult>>(all).value
+        assertEquals(7L to "/a", result.created.single().let { it.homeIssueNumber to it.homeIssueRepoPath })
+        assertEquals(HeldReason.queued, result.held.single().reason)
+        assertEquals("TASK-3", result.errors.single().desig)
+        assertEquals("{$items}", last().body?.utf8())
+
+        start(200, held = """{"id":"h","repoPath":"/b","number":8}""", choice = StartChoice(AgentProvider.codex), queue = true)
+        assertEquals("""{$items,"agentProvider":"codex","queue":true}""", last().body?.utf8())
+        // The word is the CLI's own default; leaving it out is the repository's.
+        start(200, choice = StartChoice(AgentProvider.claude, "default", "high"))
+        assertEquals("""{$items,"agentProvider":"claude","model":"default","effort":"high"}""", last().body?.utf8())
+
+        val failed = start(502, errors = """{"number":7,"error":"no forge"}""")
+        assertEquals("no forge", assertIs<Written.Done<UpNextStartResult>>(failed).value.errors.single().error)
         // Some proxy's 502 leaves it open.
         server.on("POST /api/up-next/start", 502, "<html>")
-        assertEquals(Written.Lost, call { startIssue(issue(7)) })
+        assertEquals(Written.Lost, call { start(listOf(issue(7)), null, false) })
     }
 
     @Test
@@ -108,8 +124,26 @@ class QueueApiTest {
         server.on("POST /api/up-next/start") {
             MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
         }
-        assertEquals(Written.Lost, call { startIssue(issue(7)) })
+        assertEquals(Written.Lost, call { start(listOf(issue(7)), null, false) })
         assertEquals(1, server.requests().size)
+    }
+
+    @Test
+    fun `a held task is replaced, gone or stays as it was`() {
+        val request = CreateSessionRequest("/a", "main", "new", planGateEnabled = true, attachmentNames = listOf("a.png"))
+        fun update() = call { updateHeld("h1", request) }
+        server.on("PATCH /api/held/h1", 200, """{"id":"h1","repoPath":"/a","input":{"repoPath":"/a","baseBranch":"main","prompt":"new"},"createdAt":1}""")
+        assertEquals(Written.Done(true), update())
+        assertEquals(
+            ShepherdJson.parseToJsonElement("""{"repoPath":"/a","baseBranch":"main","prompt":"new","planGateEnabled":true,"attachmentNames":["a.png"]}"""),
+            ShepherdJson.parseToJsonElement(last().body?.utf8().orEmpty()),
+        )
+        server.on("PATCH /api/held/h1", 404, refusal("not found"))
+        assertEquals(Written.Done(false), update())
+        server.on("PATCH /api/held/h1", 404, "<html>")
+        assertEquals(Written.Lost, update(), "a foreign 404 says nothing about the task")
+        server.on("PATCH /api/held/h1", 400, refusal("no such branch"))
+        assertEquals(Written.Refused(null, "no such branch"), update())
     }
 
     @Test
@@ -192,6 +226,24 @@ class QueueApiTest {
         assertEquals("trunk", call { defaultBranch("/a") })
         server.on("GET /api/branches", 500, refusal("x"))
         assertFailsWith<ServerProblemException> { call { defaultBranch("/a") } }
+    }
+
+    @Test
+    fun `owed steps reach the agent or say why not`() {
+        server.on("GET /api/manual-steps/s1/prompt", 200, """{"prompt":"do it"}""")
+        assertEquals(Written.Done("do it"), call { owedPrompt("s1") })
+        server.on("GET /api/manual-steps/s1/prompt", 409, """{"error":"x","code":"nothing_open"}""")
+        assertEquals(Written.Refused("nothing_open", "x"), call { owedPrompt("s1") })
+        server.on("POST /api/manual-steps/s1/handoff", 200, """{"ok":true}""")
+        assertEquals(Written.Done(Unit), call { handOff("s1") })
+        for (code in listOf("nothing_open", "session_not_live", "not_delivered", "reply_pasted_not_submitted")) {
+            server.on("POST /api/manual-steps/s1/handoff", 409, """{"error":"x","code":"$code"}""")
+            assertEquals(Written.Refused(code, "x"), call { handOff("s1") })
+        }
+        server.on("POST /api/manual-steps/s1/handoff") { MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build() }
+        server.requests()
+        assertEquals(Written.Lost, call { handOff("s1") })
+        assertEquals(1, server.requests().size)
     }
 
     @Test

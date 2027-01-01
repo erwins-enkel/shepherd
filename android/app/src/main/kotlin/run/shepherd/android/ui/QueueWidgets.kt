@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.Text
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import run.shepherd.android.R
 import run.shepherd.android.actions.ActionLane
+import run.shepherd.android.queues.QueueSource
 import run.shepherd.android.queues.SecondTap
 import run.shepherd.android.queues.Shown
 
@@ -40,26 +42,73 @@ fun LaneOutcome(lane: ActionLane) {
     lane.feedback?.let { FeedbackLine(it) { lane.feedback = null } }
 }
 
-/** Why what is below may be out of date. */
-fun LazyListScope.problem(key: String, source: Shown<*>) {
-    source.problem?.let { item("$key problem") { Notice(messageText(message(it))) } }
-}
+fun QueueSource.asked(list: Shown<*>) = Asked(name, list, ::key)
 
 /**
- * The rows of [source], or why there are none: it is being read, it couldn't be read, or there really is
- * nothing, which [empty] says.
+ * What became of the last action on that server. An empty row would leave a gap. [more]: there is [content] besides,
+ * which stays when a success has gone by itself.
  */
-fun LazyListScope.rows(key: String, source: Shown<*>, none: Boolean, empty: @Composable () -> String, rows: LazyListScope.() -> Unit) {
-    val problem = source.problem
-    when {
-        !none -> {
-            problem(key, source)
-            rows()
+fun LazyListScope.outcome(source: QueueSource, key: String, lane: ActionLane, more: Boolean = false, content: @Composable () -> Unit = {}) {
+    if (!lane.busy && lane.feedback == null && !more) return
+    item(source.key("$key outcome")) {
+        Column {
+            source.name?.let { ServerName(it) }
+            LaneOutcome(lane)
+            content()
         }
-        problem != null -> item("$key failed") { Failure(problem, Modifier.padding(4.dp), { source.read(); Unit }.takeUnless { source.loading }) }
-        !source.loaded -> item("$key loading") { Loading() }
-        else -> item("$key empty") { Text(empty(), Modifier.padding(4.dp, 24.dp), color = Palette.Muted) }
     }
+}
+
+/** Which server a row is from. */
+@Composable
+fun ServerName(name: String) {
+    val said = stringResource(R.string.native_ios_server_hint, name)
+    Text(name, Modifier.semantics { contentDescription = said }, color = Palette.Muted, style = MaterialTheme.typography.labelMedium)
+}
+
+/** Why what [source] has may be out of date. */
+fun LazyListScope.problem(key: String, source: Shown<*>, server: String? = null) {
+    source.problem?.let { problem ->
+        item("$key problem") { Notice(listOfNotNull(server, messageText(message(problem))).joinToString(": ")) }
+    }
+}
+
+/** What one server was asked for. [name] is null when there is no other. */
+class Asked(val name: String?, val source: Shown<*>, val key: (String) -> String = { it })
+
+/** The rows of [source], or why there are none. */
+fun LazyListScope.rows(key: String, source: Shown<*>, none: Boolean, empty: @Composable () -> String, rows: LazyListScope.() -> Unit) =
+    rows(key, listOf(Asked(null, source)), none, empty, rows)
+
+/**
+ * The rows of all [lists], or why there are none: they are being read, they couldn't be read, or there really
+ * is nothing, which [empty] says. A server that owes its answer is named, whatever the others have.
+ */
+fun LazyListScope.rows(key: String, lists: List<Asked>, none: Boolean, empty: @Composable () -> String, rows: LazyListScope.() -> Unit) {
+    for (list in lists) {
+        val source = list.source
+        val problem = source.problem
+        when {
+            problem != null && !none -> problem(list.key(key), source, list.name)
+            problem != null ->
+                item(list.key("$key failed")) {
+                    Column {
+                        list.name?.let { ServerName(it) }
+                        Failure(problem, Modifier.padding(4.dp), { source.read(); Unit }.takeUnless { source.loading })
+                    }
+                }
+            !source.loaded ->
+                item(list.key("$key loading")) {
+                    Column {
+                        list.name?.let { ServerName(it) }
+                        Loading()
+                    }
+                }
+        }
+    }
+    if (!none) rows()
+    else if (lists.all { it.source.loaded && it.source.problem == null })
+        item("$key empty") { Text(empty(), Modifier.padding(4.dp, 24.dp), color = Palette.Muted) }
 }
 
 /** Does something only with a second tap, which [confirm] asks for. */

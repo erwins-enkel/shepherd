@@ -62,6 +62,7 @@ import run.shepherd.android.herd.SessionKey
 import run.shepherd.android.herd.SessionOrigin
 import run.shepherd.android.herd.Words
 import run.shepherd.android.herd.words
+import run.shepherd.android.queues.BatchStart
 import run.shepherd.android.queues.UpNextSort
 import run.shepherd.android.server.FeedState
 import run.shepherd.android.server.ServerConnection
@@ -496,6 +497,9 @@ class HerdViewModel(
     private val connections = servers.state.filter { it.restored }.map { it.connections }.distinctUntilChanged()
 
     private var layoutLoaded = false
+
+    /** The start of issues from Next, which outlives a turn of the phone. */
+    val start = BatchStart()
 
     val state: StateFlow<HerdUiState> =
         connections

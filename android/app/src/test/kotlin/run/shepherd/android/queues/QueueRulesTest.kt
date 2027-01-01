@@ -5,18 +5,30 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.descriptors.elementNames
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 import run.shepherd.android.R
+import run.shepherd.android.api.models.AgentProvider
+import run.shepherd.android.api.models.CreateSessionRequest
+import run.shepherd.android.api.models.HeldQueueInput
 import run.shepherd.android.api.models.HeldReason
 import run.shepherd.android.api.models.IssueFilterSettings
 import run.shepherd.android.api.models.IssueFilterSettings.Forks
 import run.shepherd.android.api.models.IssueFilterSettings.Scope
 import run.shepherd.android.api.models.IssueFilterSettingsPatch
+import run.shepherd.android.api.models.PostMergeSteps
 import run.shepherd.android.api.models.Recap
 import run.shepherd.android.api.models.RecapState
 import run.shepherd.android.api.models.RecapVerdict
+import run.shepherd.android.api.models.SessionContinuation
+import run.shepherd.android.api.models.SessionContinuationFrom
 import run.shepherd.android.api.models.UpNextFilterStats
 import run.shepherd.android.api.models.UpNextFilterStatsHiddenBy
 import run.shepherd.android.api.models.UpNextFilterStatsOptionCounts
+import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.herd.SessionOrigin
 import run.shepherd.android.herd.session
 import run.shepherd.android.herd.words
@@ -60,9 +72,9 @@ class QueueRulesTest {
                 words(R.string.upnext_filter_empty_by_labels, 1L),
                 words(R.string.upnext_filter_empty_by_repo, 2L),
             ),
-            IssueFilterRules.reasons(stats, emptySet()),
+            IssueFilterRules.reasons(listOf(stats, null), picked = false),
         )
-        assertTrue(IssueFilterRules.reasons(stats, setOf("/a")).isEmpty())
+        assertTrue(IssueFilterRules.reasons(listOf(stats), picked = true).isEmpty())
     }
 
     @Test
@@ -215,5 +227,84 @@ class QueueRulesTest {
         assertEquals(R.string.native_held_reason_usage, HeldRules.reason(HeldReason.usage))
         assertEquals(R.string.native_held_reason_unknown, HeldRules.reason(HeldReason.unknown_default_open_api))
         assertEquals(R.string.native_held_reason_unknown, HeldRules.reason(null))
+    }
+
+    // Changing a held task.
+
+    /** Everything a task can have, as the server sends it. */
+    private val everything =
+        ShepherdJson.decodeFromString<HeldQueueInput>(
+            """{"repoPath":"/a","baseBranch":"feature/base","prompt":"Fix the queue","queue":true,"afterSession":"s0","afterSessionId":"s0",
+                "heldClaim":{"repoPath":"/a","number":7},"baseCommit":"abc","agentProvider":"codex","model":"gpt-test","effort":"high",
+                "executionEffort":"low","images":["/tmp/1.png"],"planGateEnabled":true,"autopilotEnabled":false,"sandboxProfile":"standard",
+                "plain":false,"force":true,"mergeTrainPrs":[12,34],"issueRef":{"number":7,"url":"u","title":"t","body":"b"},
+                "research":false,"epicAuthoring":false,"bootstrap":false,"attachmentNames":["shot.png"],
+                "launchUiState":{"researchChecked":false,"planGateChecked":true,"autopilotChecked":false},
+                "requirements":["browser"],"auto":true}"""
+        )
+
+    private fun fields(input: Any): Map<String, JsonElement> =
+        when (input) {
+            is HeldQueueInput -> ShepherdJson.encodeToJsonElement(input).jsonObject
+            is CreateSessionRequest -> ShepherdJson.encodeToJsonElement(input).jsonObject
+            else -> error("")
+        }
+
+    @Test
+    fun `an edit sends back everything it doesn't show`() {
+        val kept = fields(everything) - setOf("auto", "heldClaim", "afterSession", "afterSessionId", "queue")
+        val draft = HeldRules.draft(everything)
+        assertEquals(kept, fields(HeldRules.editRequest(everything, draft)))
+        val edited = HeldRules.editRequest(everything, draft.copy(prompt = "Edited", branch = "main", effort = "default"))
+        assertEquals(kept - "effort" + mapOf("prompt" to JsonPrimitive("Edited"), "baseBranch" to JsonPrimitive("main")), fields(edited))
+        // What the server keeps by itself is all that is missing here, so a new field of the contract is noticed.
+        val shared = HeldQueueInput.serializer().descriptor.elementNames.toSet() intersect CreateSessionRequest.serializer().descriptor.elementNames.toSet()
+        assertEquals(setOf("afterSession", "queue", "placement", "continuation"), shared - fields(edited).keys - "effort")
+        val from = SessionContinuationFrom("studio", "TASK-1", AgentProvider.codex)
+        val continued =
+            HeldQueueInput("/a", "main", "x", continuation = SessionContinuation("work", "abc", SessionContinuation.HandoffMode.summarize, from, listOf("more")))
+        assertEquals(continued.continuation, HeldRules.editRequest(continued, HeldRules.draft(continued)).continuation)
+    }
+
+    @Test
+    fun `an edit needs a repository, a branch and a prompt of any length`() {
+        val draft = HeldRules.draft(everything)
+        assertTrue(HeldRules.canSave(draft.copy(prompt = "a".repeat(8_001))))
+        for (bad in listOf(draft.copy(prompt = " \n "), draft.copy(repo = " "), draft.copy(branch = " "))) assertFalse(HeldRules.canSave(bad))
+    }
+
+    @Test
+    fun `another repository drops the linked issue, back in its own it is linked again`() {
+        val moved = HeldRules.draft(everything).copy(repo = "/b")
+        assertEquals(7L, HeldRules.droppedIssue(everything, moved)?.number)
+        assertNull(HeldRules.editRequest(everything, moved).issueRef)
+        assertNull(HeldRules.droppedIssue(everything, moved.copy(repo = "/a")))
+        assertNull(HeldRules.droppedIssue(everything.copy(issueRef = null), moved))
+    }
+
+    @Test
+    fun `some tasks can't change their repository`() {
+        val free = HeldQueueInput("/a", "main", "x", mergeTrainPrs = emptyList(), bootstrap = false)
+        assertFalse(HeldRules.repoFixed(free))
+        for (fixed in listOf(free.copy(baseCommit = "abc"), free.copy(mergeTrainPrs = listOf(1)), free.copy(bootstrap = true)))
+            assertTrue(HeldRules.repoFixed(fixed))
+    }
+
+    @Test
+    fun `another CLI keeps only what it has too`() {
+        val draft = HeldRules.draft(everything)
+        assertEquals(draft, draft.on(AgentProvider.codex, false), "a model this app doesn't know stays with its CLI")
+        assertEquals("default" to "high", draft.on(AgentProvider.claude, false).let { it.model to it.effort })
+        assertEquals("default", draft.copy(effort = "ultra").on(AgentProvider.claude, false).effort)
+        assertEquals("default", draft.copy(effort = "ultra").with(model = "gpt-5.5").effort)
+    }
+
+    @Test
+    fun `where the session of owed steps is`() {
+        val record = PostMergeSteps("s1", "TASK-1", "/a", 1, "x", emptyList(), null, null, 1, 1, null, sessionExists = true)
+        assertEquals(OwedSession.Live, OwedRules.session(record, setOf("s1")))
+        assertEquals(OwedSession.Archived, OwedRules.session(record, setOf("s2")))
+        assertEquals(OwedSession.Gone, OwedRules.session(record.copy(sessionExists = false), emptySet()))
+        assertEquals(OwedSession.Gone, OwedRules.session(record.copy(sessionExists = null), emptySet()), "an older server doesn't say")
     }
 }

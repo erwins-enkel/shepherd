@@ -100,6 +100,25 @@ class ServerQueuesTest {
     }
 
     @Test
+    fun `a list stays up to date when what was open beside it closes`() = test { queues ->
+        show(queues, HerdLens.Done)
+        show(queues, HerdLens.Done)
+        queues.hide(HerdLens.Done)
+        announce("session:recap")
+        assertEquals(listOf("recaps"), server.reads)
+        live.value = false
+        runCurrent()
+        live.value = true
+        runCurrent()
+        queues.refresh()
+        runCurrent()
+        assertEquals(listOf("recaps", "finished", "recaps", "finished", "recaps"), server.reads)
+        queues.hide(HerdLens.Done)
+        announce("session:recap")
+        assertEquals(5, server.reads.size)
+    }
+
+    @Test
     fun `recommendations that were never worked out are known to be missing`() = test { queues ->
         server.upNext = { Versioned.New(null, null) }
         assertFalse(queues.upNext.loaded)
@@ -174,6 +193,7 @@ class ServerQueuesTest {
         runCurrent()
         assertEquals(listOf("recompute", "upNext", "held", "filter"), server.reads)
         assertFalse(queues.refreshing)
+        queues.hide(HerdLens.Next)
         show(queues, HerdLens.Done)
         queues.refresh()
         runCurrent()

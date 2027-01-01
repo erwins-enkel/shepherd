@@ -66,14 +66,13 @@ class ServerQueues(
     val recaps = Shown(scope, emptyMap<String, Recap>()) { Versioned.New(server.recaps(), null) }
     val owed = Shown(scope, emptyList<PostMergeSteps>()) { Versioned.New(server.owed(), null) }
 
-    private fun sources(lens: HerdLens?): List<Shown<*>> =
+    private fun sources(lens: HerdLens): List<Shown<*>> =
         when (lens) {
             HerdLens.Next -> listOf(upNext, held, savedFilter)
             HerdLens.Done -> listOf(finished, recaps)
             HerdLens.Open -> listOf(owed)
             HerdLens.All,
-            HerdLens.Ready,
-            null -> emptyList()
+            HerdLens.Ready -> emptyList()
         }
 
     /** Which of them a change concerns. */
@@ -88,7 +87,10 @@ class ServerQueues(
             SessionFeed.SESSION_RECAP to listOf(recaps),
         )
 
-    private var showing: HerdLens? = null
+    /** How many screens show each of them: beside the finished sessions, one of them may be open. */
+    private val showing = mutableMapOf<HerdLens, Int>()
+
+    private fun shown(): List<Shown<*>> = showing.keys.flatMap(::sources)
 
     /** Nothing is sent without a connection: what is on the screen may be out of date. */
     var live by mutableStateOf(false)
@@ -102,7 +104,7 @@ class ServerQueues(
         scope.launch {
             live.distinctUntilChanged().collect { now ->
                 // Changes may have been missed meanwhile.
-                if (now && !this@ServerQueues.live) sources(showing).forEach { it.read() }
+                if (now && !this@ServerQueues.live) shown().forEach { it.read() }
                 this@ServerQueues.live = now
             }
         }
@@ -114,33 +116,36 @@ class ServerQueues(
                 if (before == null) return@collect
                 val names = now.filter { (name, count) -> before[name] != count }.keys
                 val wanted = names.flatMap { changed[it].orEmpty() }.toSet()
-                sources(showing).filter { it in wanted }.forEach { it.read() }
+                shown().filter { it in wanted }.forEach { it.read() }
             }
         }
     }
 
-    /** [lens] is on the screen now. */
+    /** A screen shows [lens] now. It calls [hide] when it goes. */
     fun show(lens: HerdLens) {
-        showing = lens
+        showing[lens] = (showing[lens] ?: 0) + 1
         if (lens == HerdLens.Next) compute = true
         sources(lens).forEach { it.read() }
     }
 
     fun hide(lens: HerdLens) {
-        if (showing != lens) return
-        showing = null
+        val left = (showing[lens] ?: return) - 1
+        if (left > 0) {
+            showing[lens] = left
+            return
+        }
+        showing -= lens
         sources(lens).forEach { it.rest() }
     }
 
     /** What the operator asks for by pulling the list down. */
     fun refresh() {
-        val lens = showing ?: return
-        if (refreshing) return
+        if (refreshing || showing.isEmpty()) return
         refreshing = true
         scope.launch {
             try {
-                val problem = if (lens == HerdLens.Next) recompute() else null
-                sources(lens).map { it.read() }.forEach { it.join() }
+                val problem = if (HerdLens.Next in showing) recompute() else null
+                shown().map { it.read() }.forEach { it.join() }
                 // The list could be read, but it isn't the fresh one that was asked for.
                 problem?.let(upNext::fail)
             } finally {

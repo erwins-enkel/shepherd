@@ -1,5 +1,6 @@
 package run.shepherd.android.plan
 
+import androidx.compose.ui.text.input.TextFieldValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -55,6 +56,22 @@ class SessionQueueTest {
         assertEquals(listOf("save step1:Step 1, step0:Step 0", "save step0:Step 0"), desk.server.calls)
         desk.now = waiting.copy(queue = queue(pending, pending, pending), queueNews = 1)
         assertEquals(3, desk.steps().size, "the list has something newer")
+    }
+
+    @Test
+    fun `what was dictated for one draft doesn't get into the next`() = runTest {
+        val queue = desk().queue
+        queue.write(queue().steps[0])
+        val first = queue.detail()
+        first.edit(TextFieldValue("for the first"))
+        assertEquals("for the first", queue.draft!!.detail)
+        queue.discard()
+        queue.write(queue().steps[1])
+        val before = queue.draft
+        first.edit(TextFieldValue("late"))
+        assertEquals(before, queue.draft)
+        queue.detail().edit(TextFieldValue("for the second"))
+        assertEquals("for the second", queue.draft!!.detail)
     }
 
     @Test

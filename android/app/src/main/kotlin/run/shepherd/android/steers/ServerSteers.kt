@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import run.shepherd.android.api.models.ComposeSteer
 import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.Session
+import run.shepherd.android.dictation.WritingField
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServerProblemException
 import run.shepherd.android.server.SteerServer
@@ -62,6 +63,10 @@ class ServerSteers(
     var draft by mutableStateOf<Draft?>(null)
         private set
 
+    /** Tells a draft from the ones before it. */
+    var writing = 0
+        private set
+
     /** Counts the lists that changes took from the server, so a read that began before one doesn't undo it. */
     private var adopted = 0
 
@@ -96,12 +101,21 @@ class ServerSteers(
     /** Opens the editor; null writes a new steer. */
     fun write(steer: ComposeSteer?) {
         if (saving) return
+        writing++
         saveProblem = null
         draft = Draft(steer ?: ComposeSteer(newId(), "", "", inSteerBar = true, onIssues = false), isNew = steer == null)
     }
 
     fun edit(change: ComposeSteer.() -> ComposeSteer) {
         if (!saving) draft = draft?.let { it.copy(steer = it.steer.change()) }
+    }
+
+    /** The prompt of the draft being written now. What is dictated late doesn't get into another one. */
+    fun text(): WritingField {
+        val mine = writing
+        return WritingField({ draft?.takeIf { writing == mine }?.steer?.text.orEmpty() }) { text ->
+            if (writing == mine) edit { copy(text = text.take(SteerRules.MAX_TEXT)) }
+        }
     }
 
     fun discard() {

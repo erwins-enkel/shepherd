@@ -99,12 +99,13 @@ fun EpicScreen(connection: ServerConnection, key: EpicKey, onBack: () -> Unit, o
             WideButton(stringResource(R.string.native_ios_epic_parent_link, key.parent.toString()), color = Palette.Muted) { link(url) }
         }
     }
+    // Also before the epic is there: the list beside it leaves the question to this screen.
+    control.takeover?.let { TakeoverQuestion(key.parent, it, control) }
     if (digest == null) return
     digest.epic.children.firstOrNull { it.number == child }?.let { step ->
         ChildSheet(digest, step, EpicRules.session(step, key.repo, sessions), feed.live, { child = null }, onOpenSession, propose)
     }
     if (settings) EpicSettingsSheet(connection, control, digest.epic, feed.live) { settings = false }
-    control.takeover?.let { TakeoverQuestion(key.parent, it, control) }
 }
 
 private fun waits(child: EpicChild) = !child.isMerged && !child.isReady && !child.isInFlight

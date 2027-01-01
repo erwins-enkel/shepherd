@@ -259,6 +259,7 @@ private fun Connected(
                     notices()
                 },
                 opened = session.takeIf { twoPanes },
+                openedEpic = epic.takeIf { twoPanes && session == null },
                 // Beside the list something may be open already.
                 onOpen = {
                     sessions = listOf(it)
@@ -272,6 +273,7 @@ private fun Connected(
                 },
                 onEpic = {
                     sessions = emptyList()
+                    recap = null
                     epic = it
                 },
                 onNew = { newTaskOn = it ?: herd.taskServer(known.connections) },

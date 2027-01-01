@@ -292,7 +292,7 @@ class Servers(
                         // A dead token that can't be deleted is refused again at the next start.
                         forget(profile.id)
                         // Said before it leaves the list, so that it never just vanishes.
-                        mutableState.update { it.with(profile, ServersNotice.SignInExpired) }
+                        mutableState.update { it.with(connection.profile, ServersNotice.SignInExpired) }
                         end(connection)
                     }
                 }

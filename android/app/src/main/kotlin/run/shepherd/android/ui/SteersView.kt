@@ -243,10 +243,7 @@ private fun Tool(text: String, description: String, enabled: Boolean, onClick: (
 /** Name, emoji, prompt and places. Which repos and CLIs it is for stays as it is. */
 @Composable
 private fun SteerEditor(steers: ServerSteers, dictations: Dictations, draft: ServerSteers.Draft) {
-    val voice =
-        remember(steers, dictations) {
-            dictations.detached({ steers.draft?.steer?.text.orEmpty() }) { steers.edit { copy(text = it.take(SteerRules.MAX_TEXT)) } }
-        }
+    val voice = remember(steers, dictations, steers.writing) { dictations.detached(steers.text()) }
     val steer = draft.steer
     val free = !steers.saving
     SheetTitle(stringResource(if (draft.isNew) R.string.native_ios_steers_add else R.string.native_ios_steers_edit_title))
@@ -295,7 +292,10 @@ private fun SteerEditor(steers: ServerSteers, dictations: Dictations, draft: Ser
         free && SteerRules.valid(steer) && !voice.active,
         onClick = steers::saveDraft,
     )
-    WideButton(stringResource(R.string.common_cancel), free, Palette.Muted, steers::discard)
+    WideButton(stringResource(R.string.common_cancel), free, Palette.Muted) {
+        voice.cancel()
+        steers.discard()
+    }
 }
 
 @Composable

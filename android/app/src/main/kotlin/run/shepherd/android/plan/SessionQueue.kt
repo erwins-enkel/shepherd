@@ -9,6 +9,7 @@ import run.shepherd.android.R
 import run.shepherd.android.api.models.BuildQueue
 import run.shepherd.android.api.models.BuildStep
 import run.shepherd.android.api.models.BuildStepStatus
+import run.shepherd.android.dictation.WritingField
 import run.shepherd.android.herd.Words
 import run.shepherd.android.herd.words
 import run.shepherd.android.server.PlanServer
@@ -36,6 +37,10 @@ class SessionQueue(
     var draft by mutableStateOf<Draft?>(null)
         private set
 
+    /** Tells a draft from the ones before it. */
+    var writing = 0
+        private set
+
     var busy by mutableStateOf(false)
         private set
 
@@ -58,12 +63,21 @@ class SessionQueue(
         rules.canStart && !busy && !now.prompting && started != rules.queue
 
     fun write(step: BuildStep?) {
+        writing++
         draft = Draft(step?.id, step?.title.orEmpty(), step?.detail.orEmpty())
         notice = null
     }
 
     fun edit(title: String, detail: String) {
         draft = draft?.copy(title = title, detail = detail)
+    }
+
+    /** The detail of the draft being written now. What is dictated late doesn't get into another one. */
+    fun detail(): WritingField {
+        val mine = writing
+        return WritingField({ draft?.takeIf { writing == mine }?.detail.orEmpty() }) { text ->
+            if (writing == mine) draft = draft?.copy(detail = text)
+        }
     }
 
     fun discard() {

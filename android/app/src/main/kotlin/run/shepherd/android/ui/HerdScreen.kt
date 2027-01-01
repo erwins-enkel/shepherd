@@ -97,8 +97,8 @@ private fun Follow(connection: ServerConnection, lens: HerdLens, history: Boolea
 }
 
 /**
- * The home screen: what there is to do and what was done on every connected server. [opened]: the session that is open
- * beside it. [onNew] may name a server.
+ * The home screen: what there is to do and what was done on every connected server. [opened] and
+ * [openedEpic]: what is open beside it. [onNew] may name a server.
  */
 @Composable
 fun HerdScreen(
@@ -106,6 +106,7 @@ fun HerdScreen(
     model: HerdViewModel,
     notices: @Composable () -> Unit,
     opened: SessionKey?,
+    openedEpic: ServerEpic?,
     onOpen: (SessionKey) -> Unit,
     onRecap: (SessionKey) -> Unit,
     onEpic: (ServerEpic) -> Unit,
@@ -275,7 +276,7 @@ fun HerdScreen(
                     }
                     if (state.controls.layout.byRepo && state.merged.isNotEmpty()) item("clear merged") { clear() }
                     content(state, refresh, clear, {
-                        connections.firstOrNull { at -> at.profile.id == it }?.let { EpicRows(it, model::unfold, onEpic, onOpen) }
+                        connections.firstOrNull { at -> at.profile.id == it }?.let { EpicRows(it, openedEpic, model::unfold, onEpic, onOpen) }
                     }, onToggle = { section ->
                         when (section) {
                             is HerdSection.Stage -> model.toggle(section.stage)
@@ -491,7 +492,8 @@ private fun SessionRow(
             )
             QuickMenu(row, menu && offers, { menu = false }, onRepo, onAction)
         }
-        ActionOutcome(actions, Modifier.padding(horizontal = 4.dp))
+        // The session beside the list says it itself.
+        if (!opened) ActionOutcome(actions, Modifier.padding(horizontal = 4.dp))
     }
 }
 

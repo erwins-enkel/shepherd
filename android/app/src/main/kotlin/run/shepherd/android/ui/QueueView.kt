@@ -218,10 +218,7 @@ private fun StepView(index: Int, step: BuildStep) {
 @Composable
 private fun StepEditor(queue: SessionQueue, dictations: Dictations, writes: Boolean) {
     val draft = queue.draft ?: return
-    val voice =
-        remember(queue, dictations) {
-            dictations.detached({ queue.draft?.detail.orEmpty() }) { queue.edit(queue.draft?.title.orEmpty(), it) }
-        }
+    val voice = remember(queue, dictations, queue.writing) { dictations.detached(queue.detail()) }
     val title = stringResource(R.string.buildqueue_step_title_aria)
     OutlinedTextField(
         draft.title,
@@ -243,5 +240,8 @@ private fun StepEditor(queue: SessionQueue, dictations: Dictations, writes: Bool
     DictationBar(dictations, voice, enabled = !queue.busy)
     val valid = QueueRules.valid(draft.title, draft.detail)
     WideButton(stringResource(R.string.common_save), writes && valid && !queue.busy && !voice.active, onClick = queue::saveDraft)
-    WideButton(stringResource(R.string.common_cancel), !queue.busy, Palette.Muted, queue::discard)
+    WideButton(stringResource(R.string.common_cancel), !queue.busy, Palette.Muted) {
+        voice.cancel()
+        queue.discard()
+    }
 }

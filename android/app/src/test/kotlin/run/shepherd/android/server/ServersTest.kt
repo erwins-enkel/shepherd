@@ -445,9 +445,11 @@ class ServersTest {
     @Test
     fun `an expired sign-in says which server it is about and leaves the other alone`() {
         val servers = both()
+        assertNull(runBlocking { servers.rename(servers.of(other).id, "Studio") })
         other.on("GET /api/me", 401, refusal("unauthorized"))
         servers.state.value.connections.last().check()
         val state = servers.await { it.connections.size == 1 }
+        assertEquals("Studio", state.notices.single().server?.name)
         assertEquals(other.url, state.notices.single().server?.baseUrl)
         assertEquals(listOf(server.url), state.connections.map { it.profile.baseUrl })
         assertEquals(2, state.profiles.size)

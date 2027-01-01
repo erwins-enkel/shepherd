@@ -107,11 +107,14 @@ internal constructor(
             throw ServerProblemException(ServerProblem.NotShepherd)
         }
 
-    /** Sends [text] to the agent and resumes a stopped session first. Null when it was delivered. */
-    suspend fun reply(id: String, text: String): SendProblem? {
+    /**
+     * Sends [text] to the agent. [resume] lets the server start any stopped agent first. Without it, the server
+     * still does so for Codex and for a session paused by its usage limit. Null when it was delivered.
+     */
+    suspend fun reply(id: String, text: String, resume: Boolean = true): SendProblem? {
         val response =
             try {
-                replies.replySession(id, ReplyRequest(text, resume = true))
+                replies.replySession(id, ReplyRequest(text, resume = resume))
             } catch (_: SerializationException) {
                 return SendProblem.Server(ServerProblem.NotShepherd)
             } catch (e: IOException) {

@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import run.shepherd.android.R
 import run.shepherd.android.actions.ActionSheet
+import run.shepherd.android.actions.PrSituation
 import run.shepherd.android.actions.RelaunchForm
 import run.shepherd.android.actions.SessionActions
 import run.shepherd.android.api.models.ComposeReplaceRequest.HandoffMode
@@ -42,7 +43,7 @@ import run.shepherd.android.task.Repositories
 /** The sheet of the action that needs more than a tap. It stays while its action is on the way. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ActionSheets(actions: SessionActions, session: Session) {
+fun ActionSheets(actions: SessionActions, session: Session, pullRequest: PrSituation? = null) {
     val sheet = actions.sheet ?: return
     val free = !actions.busy
     ModalBottomSheet(
@@ -62,6 +63,8 @@ fun ActionSheets(actions: SessionActions, session: Session) {
                 }
             ActionSheet.ContinueWith -> ContinueSheet(actions)
             ActionSheet.End -> DecommissionSheet(actions, session)
+            ActionSheet.Merge -> MergeSheet(actions, session, pullRequest)
+            ActionSheet.Comments -> ReviewFeedbackSheet(actions, pullRequest)
         }
     }
 }

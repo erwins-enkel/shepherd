@@ -245,7 +245,10 @@ class Decommission(
 
     private suspend fun merge(git: GitState): Boolean {
         val result = server.merge(id, MergeConfirmations.payload(git))
-        if (result != Written.Done(MergeStep.InProgress)) return settle(result)
+        val step = (result as? Written.Done)?.value
+        // Whatever the server said, the merge may have gone through.
+        if (step is MergeStep.Unclear) return settle(Written.Lost)
+        if (step != MergeStep.InProgress) return settle(result)
         merging = true
         // Says so itself, and leaves the session alone.
         readPrAgain()

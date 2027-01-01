@@ -11,7 +11,9 @@ import run.shepherd.android.api.models.ComposeReplaceRequest
 import run.shepherd.android.api.models.ForgeKind
 import run.shepherd.android.api.models.GitState
 import run.shepherd.android.api.models.MergeConfirmation
+import run.shepherd.android.api.models.MergeMethod
 import run.shepherd.android.api.models.MergeStateStatus
+import run.shepherd.android.api.models.PrReviewTrigger
 import run.shepherd.android.api.models.PrState
 import run.shepherd.android.api.models.RelaunchRequest
 import run.shepherd.android.api.models.RelaunchResult
@@ -26,6 +28,7 @@ import run.shepherd.android.herd.git
 import run.shepherd.android.herd.session
 import run.shepherd.android.server.ActionServer
 import run.shepherd.android.server.MergeStep
+import run.shepherd.android.server.SendProblem
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServerProblemException
 import run.shepherd.android.server.Written
@@ -58,6 +61,7 @@ class FakeActions : ActionServer {
     var steered: Written<Boolean> = Written.Done(true)
     var relaunched: Written<RelaunchResult> = Written.Done(RelaunchResult(session("s2"), archived = true))
     var replaced: Written<Session> = Written.Done(session())
+    var reviewed: Written<PrReviewTrigger> = Written.Done(PrReviewTrigger.started)
     var merged: Written<MergeStep> = Written.Done(MergeStep.Merged)
     var closed: Written<Unit> = Written.Done(Unit)
     var archived: Written<Unit> = Written.Done(Unit)
@@ -76,6 +80,7 @@ class FakeActions : ActionServer {
     var relaunch: RelaunchRequest? = null
     val replacements = mutableListOf<ComposeReplaceRequest>()
     val merges = mutableListOf<MergeConfirmation>()
+    val choices = mutableListOf<Pair<MergeMethod?, Boolean>>()
 
     private suspend fun <T> write(call: String, result: () -> T): T {
         calls += call
@@ -108,11 +113,27 @@ class FakeActions : ActionServer {
 
     override suspend fun autoMerge(id: String, on: Boolean) = write("automerge $on") { plain }
 
-    override suspend fun merge(id: String, confirmed: MergeConfirmation) =
+    override suspend fun merge(id: String, confirmed: MergeConfirmation, method: MergeMethod?, deleteBranch: Boolean) =
         write("merge") {
             merges += confirmed
+            choices += method to deleteBranch
             merged.also { gitAfter?.invoke() }
         }
+
+    override suspend fun review(id: String) = write("review") { reviewed }
+
+    override suspend fun sendComments(id: String, comments: List<String>) = write("send ${comments.joinToString(",")}") { plain }
+
+    override suspend fun dismissComments(id: String, comments: List<String>) =
+        write("dismiss ${comments.joinToString(",")}") { plain }
+
+    override suspend fun signOff(id: String, head: String) = write("sign off $head") { plain }
+
+    override suspend fun acknowledgeSteps(id: String) = write("acknowledge") { plain }
+
+    override suspend fun tickStep(id: String, step: String, done: Boolean) = write("tick $step $done") { plain }
+
+    override suspend fun hideArtifacts(id: String) = write("hide") { plain }
 
     override suspend fun close(id: String) = write("close") { closed.also { gitAfter?.invoke() } }
 
@@ -140,6 +161,11 @@ class FakeActions : ActionServer {
 class Bench(scope: CoroutineScope, var now: ActionSituation? = situation(), val server: FakeActions = FakeActions()) {
     var refreshes = 0
     var ids = 0
+
+    /** What the list says about the pull request. */
+    var pr: PrSituation? = null
+    val steers = mutableListOf<String>()
+    var steered: SendProblem? = null
     val listed = mutableListOf<Pair<String, Feedback>>()
     val actions =
         SessionActions(
@@ -150,6 +176,8 @@ class Bench(scope: CoroutineScope, var now: ActionSituation? = situation(), val 
             { session, done -> listed += session.id to done },
             scope,
             { "request ${++ids}" },
+            { pr },
+            { text -> steered.also { steers += text } },
         )
 
     init {

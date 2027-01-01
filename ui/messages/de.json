@@ -10827,5 +10827,14 @@
   "android_voice_never_sends": "Das Diktat schreibt nur den Text. Abschicken musst du ihn selbst.",
   "android_voice_use_server": "Nur mein Server",
   "android_voice_download": "Für Offline-Nutzung laden",
-  "android_voice_no_send": "Es wird nichts automatisch gesendet"
+  "android_voice_no_send": "Es wird nichts automatisch gesendet",
+  "android_merge_changed": "Der Pull Request hat sich seit der Anzeige geändert. Von hier wurde nichts gemergt. Prüfe ihn, bevor du mergst.",
+  "android_merge_not_ready": "Die Session ist nicht als bereit markiert. Markiere sie als bereit, sobald der Agent fertig ist, und merge dann.",
+  "android_merge_unknown_gate": "Diese App-Version erkennt nicht, wer für den Merge zuständig ist. Merge im Browser.",
+  "android_merge_in_progress": "Der Merge läuft. Der Status ändert sich hier, sobald er fertig ist.",
+  "android_merge_hold_hint": "Zum Mergen gedrückt halten. Tippen zeigt zuerst die Details.",
+  "android_merge_step_not_sent": "Nicht gesendet. Der Agent läuft nicht oder war nicht eingabebereit.",
+  "android_merge_steps_due": "Vor dem Merge zu erledigen:",
+  "android_merge_step_unreadable": "Ein Schritt, der hier nicht angezeigt werden kann. Sieh im Pull Request nach.",
+  "android_merge_details_missing": "Einige Details konnten nicht geladen werden. Review-Kommentare, eine Freigabe oder manuelle Schritte fehlen hier eventuell."
 }

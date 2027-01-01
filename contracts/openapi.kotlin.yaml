@@ -1306,6 +1306,9 @@ components:
         codexLaunchId:
           type: string
           description: Id Shepherd gave the Codex launch; empty or absent when it launched without one.
+        manualStepsAckedAt:
+          type: integer
+          description: When the operator acknowledged the manual steps that are due before the merge; null while nobody has.
     SessionLaunchMetadata:
       type: object
       description: What the session was launched with, recorded when it was created; null on sessions older than the record. Only `placement` is described for clients; the other members are this server's own launch record and may change.

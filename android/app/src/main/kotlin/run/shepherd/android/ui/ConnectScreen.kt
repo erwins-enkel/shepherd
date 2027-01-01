@@ -19,18 +19,18 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import run.shepherd.android.R
-import run.shepherd.android.server.ServersNotice
+import run.shepherd.android.server.ServerNotice
 
 /** Signed out: scan the QR code, or enter address and password. */
 @Composable
-fun ConnectScreen(state: ConnectUiState, notice: ServersNotice?, model: ConnectViewModel) {
+fun ConnectScreen(state: ConnectUiState, notices: List<ServerNotice>, model: ConnectViewModel) {
     val focus = LocalFocusManager.current
     val submit = {
         focus.clearFocus()
         model.signIn()
     }
     Page(stringResource(R.string.native_welcome_title)) {
-        notice?.let { StatusLine(noticeText(it), Palette.Amber) }
+        for (notice in notices) StatusLine(noticeText(notice), Palette.Amber)
         WideButton(stringResource(R.string.native_pairing_connect), enabled = !state.busy) {
             focus.clearFocus()
             model.openScanner()

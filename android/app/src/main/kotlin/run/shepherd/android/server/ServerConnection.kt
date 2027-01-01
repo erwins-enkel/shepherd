@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import run.shepherd.android.actions.ServerActions
 import run.shepherd.android.chat.ChatStore
@@ -63,7 +64,8 @@ class ServerConnection(
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     internal val scope = CoroutineScope(SupervisorJob() + dispatcher)
-    private val signedIn = http.signedIn(credential)
+    /** With a queue of its own: OkHttp runs only so many calls at once, and a server that hangs would hold up the others. */
+    private val signedIn = http.newBuilder().dispatcher(Dispatcher()).build().signedIn(credential)
     private val api = shepherdApi(profile.baseUrl, signedIn)
     private val mutableState = MutableStateFlow<ServerState>(ServerState.Checking)
     private var check: Job? = null

@@ -10,6 +10,7 @@ import run.shepherd.android.server.AddressError
 import run.shepherd.android.server.AnswerOutcome
 import run.shepherd.android.server.SendProblem
 import run.shepherd.android.server.ServerProblem
+import run.shepherd.android.server.ServerNotice
 import run.shepherd.android.server.ServersNotice
 import run.shepherd.android.server.SignInProblem
 import run.shepherd.android.server.StartProblem
@@ -161,10 +162,10 @@ fun outcomeText(outcome: AnswerOutcome): Int =
 fun messageText(message: Message): String = stringResource(message.text, *message.arguments.toTypedArray())
 
 @Composable
-fun noticeText(notice: ServersNotice): String =
-    when (notice) {
+fun noticeText(notice: ServerNotice): String =
+    when (val what = notice.what) {
         ServersNotice.SignInExpired -> stringResource(R.string.android_signin_expired)
         ServersNotice.SignInUnreadable -> stringResource(R.string.android_signin_unreadable)
         is ServersNotice.NotRevoked ->
-            stringResource(R.string.android_signout_failed, messageText(message(notice.reason)))
+            stringResource(R.string.android_signout_failed, messageText(message(what.reason)))
     }

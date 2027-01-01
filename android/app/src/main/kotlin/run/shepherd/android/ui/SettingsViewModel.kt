@@ -19,6 +19,6 @@ class SettingsViewModel(private val servers: Servers) : ViewModel() {
     fun signOut(connection: ServerConnection) {
         if (state.value.signingOut) return
         mutableState.value = SettingsUiState(signingOut = true)
-        viewModelScope.launch { mutableState.value = SettingsUiState(problem = servers.signOut(connection)) }
+        viewModelScope.launch { mutableState.value = SettingsUiState(problem = servers.remove(connection.profile.id)) }
     }
 }

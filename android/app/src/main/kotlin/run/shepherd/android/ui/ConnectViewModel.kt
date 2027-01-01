@@ -34,7 +34,7 @@ class ConnectViewModel(private val servers: Servers) : ViewModel() {
         // A known server without a sign-in: only the password or a scan is missing.
         viewModelScope.launch {
             servers.state.collect { known ->
-                val profile = known.profiles.firstOrNull()
+                val profile = known.profiles.firstOrNull { known.signedIn(it.id) == null }
                 if (profile != null && known.connections.isEmpty()) {
                     mutableState.update { if (it.address.isEmpty()) it.copy(address = profile.address) else it }
                 }

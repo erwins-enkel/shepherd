@@ -122,6 +122,6 @@ fun RootScreen(
         // Signed out since: the notification has nowhere to lead.
         tapped != null -> LaunchedEffect(tapped) { noteTarget.target.value = null }
         form.scanning -> ScanScreen(onCode = connect::openLink, onCancel = connect::closeScanner)
-        else -> ConnectScreen(form, known.notice, connect)
+        else -> ConnectScreen(form, known.notices, connect)
     }
 }

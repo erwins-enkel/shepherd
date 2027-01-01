@@ -89,14 +89,36 @@ class EpicHoldTest {
         assertEquals(words(R.string.epic_hold_epic_unreadable), text("epic_unreadable"))
         assertEquals(words(R.string.epic_hold_epic_base_unavailable, "epic/193-x"), text("epic_base_unavailable", "epic/193-x"))
         assertEquals(words(R.string.epic_hold_target_repo_drain_off, "o/target"), text("target_repo_drain_off", "o/target"))
+        assertEquals(words(R.string.drain_paused_credits), text("credits"))
+        assertEquals(words(R.string.drain_paused_memory), text("memory_pressure"))
+    }
+
+    @Test
+    fun `a hold counts although the server doesn't call the run paused`() {
+        fun hold(reason: String, detail: String) = assertNotNull(EpicHold.of(drain(reason, detail, paused = false), 193), reason)
+        val needs = listOf(words(R.string.settings_machines_cap_xcode), Words.Plain("new:thing")).joined(", ")
+        val texts =
+            mapOf(
+                hold("machine_offline", "Studio") to words(R.string.epic_hold_machine_offline, "Studio"),
+                hold("machine_unfit", "Studio") to words(R.string.epic_hold_machine_unfit, "Studio"),
+                hold("machine_stacked", "Studio") to words(R.string.epic_hold_machine_stacked, "Studio"),
+                hold("no_suitable_machine", "xcode, new:thing") to words(R.string.epic_hold_no_suitable_machine, needs),
+                hold("awaiting_signoff", "TASK-99") to words(R.string.epic_hold_awaiting_signoff, "TASK-99"),
+            )
+        for ((hold, text) in texts) {
+            assertEquals(text, hold.text)
+            assertEquals(text, hold.detail)
+            assertEquals(EpicHold.Tone.Halt, hold.tone)
+        }
+        assertEquals(listOf(EpicHold.Action.OpenSession("s-7")), hold("awaiting_signoff", "TASK-07").actions)
     }
 
     @Test
     fun `an unknown reason is explained while it stops the run, without an action`() {
-        val unknown = assertNotNull(EpicHold.of(drain("memory_pressure"), 193))
-        assertEquals(words(R.string.native_ios_epic_hold_unknown_text, "memory_pressure"), unknown.text)
+        val unknown = assertNotNull(EpicHold.of(drain("new_reason"), 193))
+        assertEquals(words(R.string.native_ios_epic_hold_unknown_text, "new_reason"), unknown.text)
         assertEquals(emptyList(), unknown.actions)
-        assertNull(EpicHold.of(drain("cap", paused = false), 193))
+        for (quiet in listOf("cap", "empty")) assertNull(EpicHold.of(drain(quiet, paused = false), 193))
     }
 
     @Test

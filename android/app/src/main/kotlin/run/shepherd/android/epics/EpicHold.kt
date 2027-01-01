@@ -71,9 +71,12 @@ data class EpicHold(
                     words(full, detail),
                     listOfNotNull(session(drain, detail)?.let(Action::OpenSession)),
                 )
+            /** One with a single text. */
+            fun plain(text: Words, actions: List<Action> = emptyList()) =
+                hold(R.string.native_ios_epic_hold_unknown_what, text, text, actions)
             return when (reason) {
                 "bootstrap_incomplete" -> {
-                    val missing = bootstrapMissing(detail)
+                    val missing = named(detail, foundations)
                     hold(
                         R.string.epic_rowhold_bootstrap_what,
                         words(R.string.epic_rowhold_bootstrap_text, missing),
@@ -125,18 +128,23 @@ data class EpicHold(
                         words(R.string.epic_hold_epic_claim_orphaned, detail),
                         listOfNotNull(detail.toLongOrNull()?.takeIf { it > 0 }?.let(Action::ReleaseClaim)),
                     )
-                else -> {
-                    // Those without an action here, and one this app doesn't know, are explained as long as they stop the run.
-                    if (!drain.paused) return null
-                    val text =
-                        when (reason) {
-                            "epic_unreadable" -> words(R.string.epic_hold_epic_unreadable)
-                            "epic_base_unavailable" -> words(R.string.epic_hold_epic_base_unavailable, detail)
-                            "target_repo_drain_off" -> words(R.string.epic_hold_target_repo_drain_off, detail)
-                            else -> words(R.string.native_ios_epic_hold_unknown_text, reason)
-                        }
-                    hold(R.string.native_ios_epic_hold_unknown_what, text, text, emptyList())
-                }
+                "epic_unreadable" -> plain(words(R.string.epic_hold_epic_unreadable))
+                "epic_base_unavailable" -> plain(words(R.string.epic_hold_epic_base_unavailable, detail))
+                "target_repo_drain_off" -> plain(words(R.string.epic_hold_target_repo_drain_off, detail))
+                "credits" -> plain(words(R.string.drain_paused_credits))
+                "memory_pressure" -> plain(words(R.string.drain_paused_memory))
+                // The server doesn't call the next five paused, but no child starts.
+                "machine_offline" -> plain(words(R.string.epic_hold_machine_offline, detail))
+                "machine_unfit" -> plain(words(R.string.epic_hold_machine_unfit, detail))
+                "no_suitable_machine" -> plain(words(R.string.epic_hold_no_suitable_machine, named(detail, capabilities)))
+                "machine_stacked" -> plain(words(R.string.epic_hold_machine_stacked, detail))
+                "awaiting_signoff" ->
+                    plain(
+                        words(R.string.epic_hold_awaiting_signoff, detail),
+                        listOfNotNull(session(drain, detail)?.let(Action::OpenSession)),
+                    )
+                // One this app doesn't know is explained as long as it stops the run. Full slots and nothing to start don't.
+                else -> if (drain.paused) plain(words(R.string.native_ios_epic_hold_unknown_text, reason)) else null
             }
         }
 
@@ -165,12 +173,31 @@ data class EpicHold(
                 "dependency_automation" to R.string.readiness_g_dependency_automation_title,
             )
 
-        /** What the foundation lacks. A phase, and what this app doesn't know, stays as the server wrote it. */
-        private fun bootstrapMissing(detail: String): Words =
+        /** What a machine can have (`CAPABILITY` in the web app's `machines.ts`). */
+        private val capabilities =
+            mapOf(
+                "platform:linux" to R.string.settings_machines_platform_linux,
+                "platform:macos" to R.string.settings_machines_platform_macos,
+                "platform:windows" to R.string.settings_machines_platform_windows,
+                "xcode" to R.string.settings_machines_cap_xcode,
+                "sdk:macos" to R.string.settings_machines_cap_sdk_macos,
+                "sdk:ios" to R.string.settings_machines_cap_sdk_ios,
+                "ios-simulator" to R.string.settings_machines_cap_ios_simulator,
+                "android-sdk" to R.string.settings_machines_cap_android_sdk,
+                "agent:claude" to R.string.settings_machines_cap_agent_claude,
+                "agent:codex" to R.string.settings_machines_cap_agent_codex,
+                "sandbox:trusted" to R.string.settings_machines_cap_sandbox_trusted,
+                "sandbox:standard" to R.string.settings_machines_cap_sandbox_standard,
+                "sandbox:autonomous" to R.string.settings_machines_cap_sandbox_autonomous,
+            )
+
+        /** The list in [detail] in words. What isn't in [names], such as a phase, stays as the server wrote it. */
+        private fun named(detail: String, names: Map<String, Int>): Words =
             detail
                 .split(',')
+                .map { it.trim() }
                 .filter { it.isNotEmpty() }
-                .map { part -> foundations[part]?.let { words(it) } ?: Words.Plain(part) }
+                .map { part -> names[part]?.let { words(it) } ?: Words.Plain(part) }
                 .joined(", ")
     }
 }

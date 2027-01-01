@@ -3,9 +3,12 @@ package run.shepherd.android.queues
 import run.shepherd.android.R
 import run.shepherd.android.actions.Feedback
 import run.shepherd.android.api.models.AgentProvider
+import run.shepherd.android.api.models.ComposeSteer
+import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.DiagnosticState
 import run.shepherd.android.api.models.DiagnosticsSnapshot
 import run.shepherd.android.api.models.HeldReason
+import run.shepherd.android.api.models.IssueRef
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.Settings
 import run.shepherd.android.api.models.UpNextItem
@@ -96,6 +99,17 @@ object StartRules {
 
     /** Starting by hand ignores the limits of a repository, so many at once are asked about. */
     fun needsConfirmation(count: Int): Boolean = count > 3
+
+    /** The steer's own CLI counts only if it names one (`onquickissue` in the web app). The operator wants this one now. */
+    fun steerRequest(item: UpNextItem, body: String, steer: ComposeSteer, baseBranch: String) =
+        CreateSessionRequest(
+            item.repoPath,
+            baseBranch,
+            steer.text.trim(),
+            agentProvider = steer.agentProviders?.singleOrNull(),
+            force = true,
+            issueRef = IssueRef(item.issueRef.number, item.issueRef.url, item.issueRef.title, body),
+        )
 
     private enum class Kind { Started, Held, Skipped, Failed }
 

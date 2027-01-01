@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import run.shepherd.android.R
 import run.shepherd.android.actions.ActionLane
+import run.shepherd.android.api.models.ComposeSteer
 import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.HeldQueueEntry
 import run.shepherd.android.api.models.IssueFilterSettings
@@ -292,6 +293,17 @@ class ServerQueues(
             if (result.held.isNotEmpty() || outcome.unclear.isNotEmpty()) held.read()
             if (outcome.unclear.isNotEmpty()) upNext.read()
             outcome.sessions.filter { it.host == null }.forEach { list(it) }
+        }
+    }
+
+    /** Starts the open issue with [steer] instead of the usual prompt. */
+    fun startWith(steer: ComposeSteer) {
+        val item = issue.item ?: return
+        val body = issue.body ?: return
+        create(item.repoPath, null, { StartRules.steerRequest(item, body, steer, it) }) {
+            act(UpNextRules.key(item))
+            selected = selected - UpNextRules.key(item)
+            if (issue.item == item) issue.close()
         }
     }
 

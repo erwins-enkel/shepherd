@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import run.shepherd.android.api.models.ComposeSteer
 import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.UpNextItem
 import run.shepherd.android.dictation.WritingField
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServerProblemException
@@ -72,6 +73,8 @@ class ServerSteers(
 
     fun barSteers(session: Session): List<ComposeSteer> =
         SteerScope.barSteers(steers.orEmpty(), SteerScope.repoName(session, repos), session.agentProvider)
+
+    fun issueSteers(item: UpNextItem): List<ComposeSteer> = SteerScope.issueSteers(steers.orEmpty(), item, repos)
 
     suspend fun load() {
         val before = adopted

@@ -16,10 +16,13 @@ import kotlinx.coroutines.test.runTest
 import run.shepherd.android.R
 import run.shepherd.android.actions.Feedback
 import run.shepherd.android.api.models.AgentProvider
+import run.shepherd.android.api.models.ComposeSteer
+import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.HeldQueueEntry
 import run.shepherd.android.api.models.HeldQueueInput
 import run.shepherd.android.api.models.HeldTask
 import run.shepherd.android.api.models.IssueFilterSettings
+import run.shepherd.android.api.models.IssueRef
 import run.shepherd.android.api.models.MergeStep
 import run.shepherd.android.api.models.PostMergeSteps
 import run.shepherd.android.api.models.Session
@@ -522,6 +525,33 @@ class ServerQueuesTest {
         assertEquals(listOf(1L, 2L), queues.chosen())
         assertEquals(setOf("held", "upNext"), server.reads.toSet())
         assertEquals(1, server.writes.size)
+    }
+
+    @Test
+    fun `an issue starts with a steer as its prompt and its whole text`() = test { queues ->
+        server.upNext = offers(1)
+        show(queues, HerdLens.Next)
+        queues.select(1)
+        val steer = ComposeSteer("s", "Plan", " plan it ", inSteerBar = false, onIssues = true, agentProviders = listOf(AgentProvider.codex))
+        queues.startWith(steer)
+        queues.open(issue(1))
+        queues.startWith(steer)
+        runCurrent()
+        assertEquals(emptyList(), server.created, "its text isn't there yet")
+        server.create = { Written.Refused(null, "no room") }
+        queues.startWith(steer)
+        runCurrent()
+        assertNotNull(queues.issue.item, "a failure stays where it was asked for")
+        assertEquals(words(R.string.native_actions_failed, "no room"), queues.next.feedback?.text)
+        server.create = { Written.Done(CreateSessionResult.Created(session("new"))) }
+        queues.startWith(steer.copy(agentProviders = listOf(AgentProvider.codex, AgentProvider.claude)))
+        runCurrent()
+        val ref = IssueRef(1, "https://example.test/1", "Task", "body")
+        val first = CreateSessionRequest("/a", "trunk", "plan it", agentProvider = AgentProvider.codex, force = true, issueRef = ref)
+        assertEquals(listOf(first, first.copy(agentProvider = null)), server.created)
+        assertEquals("new", queues.started)
+        assertNull(queues.issue.item)
+        assertEquals(emptyList(), queues.numbers() + queues.chosen())
     }
 
     @Test

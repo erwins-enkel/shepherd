@@ -29,5 +29,8 @@ object Readiness {
     fun holdLikely(settings: Settings?, limits: UsageLimits?, provider: AgentProvider?): Boolean =
         provider == AgentProvider.claude &&
             settings?.usageHoldEnabled == true &&
-            maxOf(limits?.session5h?.pct ?: 0.0, limits?.week?.pct ?: 0.0) >= (settings.usageHoldPct ?: 80.0)
+            maxOf(limits?.session5h?.pct ?: 0.0, limits?.week?.pct ?: 0.0) >= holdAt(settings)
+
+    /** From which usage on the server holds tasks back, in percent. */
+    fun holdAt(settings: Settings): Double = settings.usageHoldPct ?: 80.0
 }

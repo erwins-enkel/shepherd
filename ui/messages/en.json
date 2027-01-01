@@ -10923,5 +10923,6 @@
   "android_steer_prompt_unknown": "It isn't known yet whether the agent is waiting for an answer.",
   "android_remote_epic_run": "This run is controlled on {machine}. Here you can only follow it.",
   "android_remote_epic_gone": "This epic no longer runs on {machine}.",
-  "android_next_default_engine": "Default leaves the model and effort to each repository's own settings."
+  "android_next_default_engine": "Default leaves the model and effort to each repository's own settings.",
+  "android_next_readiness_unread": "Couldn't tell which CLIs are ready. Quick starts are off until that works."
 }

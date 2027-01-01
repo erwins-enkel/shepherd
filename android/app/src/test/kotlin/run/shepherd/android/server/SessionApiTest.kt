@@ -12,8 +12,12 @@ import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
+import run.shepherd.android.api.models.PlanQuotaStatus
 import run.shepherd.android.api.models.RawAnswer
+import run.shepherd.android.api.models.RepoAccess
+import run.shepherd.android.api.models.SharedRepoRequest
 import run.shepherd.android.client.shepherdApi
+import run.shepherd.android.grants.RepoAnswer
 
 class SessionApiTest {
     private val server = FakeShepherd()
@@ -74,6 +78,55 @@ class SessionApiTest {
         assertEquals(0, expired)
         answer(401, refusal("unauthorized"))
         assertEquals(1, expired)
+    }
+
+    private fun <T> permission(code: Int, body: String, ask: suspend (SessionApi) -> T): T {
+        for (route in listOf("POST /api/sessions/s1/gh-permission-request", "POST /api/sessions/s1/shared-repo-request", "DELETE /api/sessions/s1/shared-repo-grants", "POST /api/sessions/s1/quota/resume"))
+            server.on(route, code, body)
+        return runBlocking { ask(api()) }
+    }
+
+    @Test
+    fun `an answer to a permission request says whether it is still open`() {
+        suspend fun SessionApi.grant() = answerGhRequest("s1", granted = true)
+        assertEquals(Written.Done(Unit), permission(200, """{"ok":true}""") { it.grant() })
+        assertEquals("""{"outcome":"granted"}""", server.requests().single().second.body?.utf8())
+        assertEquals(Written.Done(Unit), permission(404, refusal("no open gh permission request")) { it.grant() })
+        val coded = """{"error":"no","code":"c"}"""
+        assertEquals(Written.Refused("c", "no"), permission(404, coded) { it.grant() })
+        assertEquals(Written.Refused("c", "no"), permission(409, coded) { it.grant() })
+        assertEquals(Written.Refused("c", "no"), permission(502, coded) { it.grant() }, "the request stays open")
+        assertEquals(Written.Lost, permission(502, "bad gateway") { it.grant() })
+        assertEquals(Written.Lost, permission(404, "<html>") { it.grant() })
+        assertEquals(Written.Lost, permission(504, """{"error":"x","code":"machine_timeout","machine":"Mac"}""") { it.grant() })
+        val away = """{"error":"x","code":"machine_unreachable","reason":"disconnected","machine":"Mac"}"""
+        assertEquals(Written.Refused("machine_unreachable", "x"), permission(502, away) { it.grant() })
+    }
+
+    @Test
+    fun `an answer about another repository names exactly the request and its access`() {
+        fun body(answer: RepoAnswer, access: RepoAccess? = null): String? {
+            permission(200, """{"ok":true}""") { it.answerRepoRequest("s1", SharedRepoRequest("q1", "a/b", "r", 1, access), answer) }
+            return server.requests().single().second.body?.utf8()
+        }
+        assertEquals("""{"requestId":"q1","outcome":"granted","access":"read","remember":false}""", body(RepoAnswer.Session))
+        assertEquals("""{"requestId":"q1","outcome":"granted","access":"read","remember":true}""", body(RepoAnswer.Always))
+        assertEquals(
+            """{"requestId":"q1","outcome":"granted","access":"create_issues","remember":false}""",
+            body(RepoAnswer.Session, RepoAccess.create_issues),
+        )
+        assertEquals("""{"requestId":"q1","outcome":"denied"}""", body(RepoAnswer.Deny))
+        permission(200, """{"ok":true}""") { it.revokeRepoGrant("s1", "a/b", RepoAccess.create_issues) }
+        val query = server.requests().single().second.url
+        assertEquals("a/b" to "create_issues", query.queryParameter("repo") to query.queryParameter("access"))
+    }
+
+    @Test
+    fun `a hold answers with what became of it`() {
+        suspend fun SessionApi.resume() = resolveQuota("s1", resume = true)
+        assertEquals(Written.Done(PlanQuotaStatus.prMinusMerged), permission(202, """{"ok":true,"status":"pr-merged"}""") { it.resume() })
+        assertEquals(Written.Refused(null, "no forge"), permission(404, refusal("no forge")) { it.resume() })
+        assertEquals(Written.Lost, permission(502, refusal("GitHub is down")) { it.resume() })
     }
 
     @Test

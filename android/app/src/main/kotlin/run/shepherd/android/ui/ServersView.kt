@@ -59,6 +59,9 @@ fun ServersView(known: ServersState, model: SettingsViewModel, onSignIn: (String
                 Detail(stringResource(R.string.native_welcome_remote_url_label), profile.address)
                 if (connection != null) {
                     sources.firstOrNull { it.server == profile.id }?.let { Machines(it, merged) { onSignIn("") } }
+                    UsageSection(connection.usage)
+                    LatencySection(connection.latency)
+                    UpdatesSection(connection)
                     NotificationsSection(connection)
                 }
                 problems[profile.id]?.let { StatusLine(messageText(message(it)), Palette.Red) }

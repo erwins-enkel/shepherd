@@ -105,7 +105,7 @@ object EpicGroups {
             needsRework = stages[HerdStage.NeedsRework] ?: 0,
             mergeBlocked = stages[HerdStage.BranchProtectionBlocked] ?: 0,
             ready = stages[HerdStage.Ready] ?: 0,
-            blocked = sessions.count { HerdPartition.displayStatus(it, herd.workingBlocked) == SessionStatus.blocked },
+            blocked = sessions.count { herd.shown(it) == SessionStatus.blocked },
         )
     }
 }

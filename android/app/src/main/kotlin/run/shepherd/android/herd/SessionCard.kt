@@ -41,7 +41,7 @@ data class SessionCard(
             val block = data.blocks[session.id]
             val activity = data.activity[session.id]
             val gate = data.planGates[session.id]
-            val shown = HerdPartition.displayStatus(session, data.workingBlocked)
+            val shown = data.shown(session)
             val badges = SessionBadges.items(session, block, git, verdict, reviewing, showCli, now).toMutableList()
             ClaudeShipBadge.of(git)?.let { badges.add(badges.indexOfFirst { badge -> badge.id == "pr" } + 1, it) }
             PlanGateChip.badge(session, gate, session.id in data.planReviewRunning)?.let(badges::add)

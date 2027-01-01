@@ -18,7 +18,7 @@ class HerdPartitionTest {
         workingBlocked: Map<String, Boolean> = emptyMap(),
         inReview: (String) -> Boolean = { false },
         stage: (String) -> HerdStage = { HerdStage.Active },
-    ) = HerdPartition.shown(sessions, lens, workingBlocked, { stage(it.id) }, { inReview(it.id) }).map { it.id }
+    ) = HerdPartition.shown(sessions, lens, { HerdPartition.displayStatus(it, workingBlocked) }, { stage(it.id) }, { inReview(it.id) }).map { it.id }
 
     @Test
     fun `working while blocked repaints only blocked sessions`() {
@@ -28,6 +28,16 @@ class HerdPartitionTest {
         assertEquals(SessionStatus.blocked, HerdPartition.displayStatus(blocked, mapOf("a" to false)))
         assertEquals(SessionStatus.blocked, HerdPartition.displayStatus(blocked, emptyMap()))
         assertEquals(SessionStatus.idle, HerdPartition.displayStatus(idle, mapOf("b" to true)))
+    }
+
+    @Test
+    fun `a command in the background repaints only resting sessions`() {
+        val busy = mapOf("a" to true)
+        fun shown(status: SessionStatus) = HerdPartition.displayStatus(session("a", status), emptyMap(), busy)
+        assertEquals(SessionStatus.running, shown(SessionStatus.idle))
+        assertEquals(SessionStatus.running, shown(SessionStatus.done))
+        assertEquals(SessionStatus.blocked, shown(SessionStatus.blocked))
+        assertEquals(SessionStatus.archived, shown(SessionStatus.archived))
     }
 
     @Test

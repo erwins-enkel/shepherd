@@ -105,6 +105,10 @@ private fun HerdData.keep(id: (String) -> Boolean): HerdData =
         reviewComments = reviewComments?.filterKeys(id),
         agentAlive = agentAlive?.filterKeys(id),
         owedSteps = owedSteps?.filterKeys(id),
+        ghRequests = ghRequests?.filterKeys(id),
+        repoRequests = repoRequests?.filterKeys(id),
+        subagents = subagents?.filterKeys(id),
+        backgroundBusy = backgroundBusy?.filterKeys(id),
     )
 
 private fun HerdData.withCompleted(epic: CompletedEpic): HerdData =
@@ -152,6 +156,25 @@ private val changes: Map<String, Change> =
             patch { copy(goalCondition = it.read("goalCondition", goalCondition), goalState = it.read("goalState", goalState)) },
         "session:halt" to
             patch { copy(haltReason = it.read("haltReason", haltReason), haltedAt = it.read("haltedAt", haltedAt)) },
+        "session:gh-grants" to patch { copy(ghGrants = it.read("ghGrants")) },
+        "session:shared-repo-grants" to patch { copy(sharedRepoGrants = it.read("sharedRepoGrants")) },
+        "session:usage-pause" to patch { copy(usagePause = it.read("usagePause")) },
+        "session:codex-speed" to
+            patch {
+                copy(
+                    codexSpeed = it.read("codexSpeed", codexSpeed),
+                    codexSpeedLaunch = it.read("codexSpeedLaunch", codexSpeedLaunch),
+                    codexSpeedObserved = it.read("codexSpeedObserved", codexSpeedObserved),
+                    codexStandardBlocked = it.read("codexStandardBlocked", codexStandardBlocked),
+                )
+            },
+        "session:gh-permission-request" to
+            { id, data -> copy(ghRequests = ghRequests?.with(id, data.read("request"))) },
+        "session:shared-repo-request" to
+            { id, data -> copy(repoRequests = repoRequests?.with(id, data.read("request"))) },
+        "session:subagents" to { id, data -> copy(subagents = subagents?.with(id, data.read("subagents"))) },
+        "session:background-busy" to
+            { id, data -> copy(backgroundBusy = backgroundBusy?.with(id, data.read<Boolean>("busy"))) },
         "session:plangate" to
             { id, data ->
                 val phased =

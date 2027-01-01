@@ -125,6 +125,8 @@ fun SessionScreen(
                     QueueBar(connection, id)
                     // While something is being typed, the conversation needs the space.
                     if (pullRequest != null && !WindowInsets.isImeVisible) PullRequestBar(actions, pullRequest)
+                    if (!WindowInsets.isImeVisible)
+                        CodexSpeedStrip(connection, session, herd.activity[id]?.codexSpeedObserved, feed.live)
                     Tabs(connection, session, herd, onOpen)
                 }
                 feed.loaded ->
@@ -198,6 +200,6 @@ private fun Tabs(connection: ServerConnection, session: Session, herd: HerdData,
         SessionTab.Chat -> ChatView(connection, session, onOpen)
         SessionTab.Plan -> PlanView(connection, session.id, onOpen)
         SessionTab.Activity -> ActivityView(connection, session.id, session.host?.instanceId)
-        SessionTab.Info -> InfoView(session, herd)
+        SessionTab.Info -> InfoView(connection, session, herd)
     }
 }

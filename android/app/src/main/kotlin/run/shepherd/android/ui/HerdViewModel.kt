@@ -234,7 +234,7 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
             HerdPartition.shown(
                     listed.filtered().map { it.session },
                     controls.lens,
-                    source.feed.herd.workingBlocked,
+                    source.feed.herd::shown,
                     { byId.getValue(it.id).stage },
                     { source.feed.herd.inReview(it.id) },
                 )

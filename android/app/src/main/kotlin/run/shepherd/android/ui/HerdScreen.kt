@@ -172,6 +172,9 @@ fun HerdScreen(
             Column(Modifier.padding(horizontal = 16.dp)) { notices() }
             // With one server the error screen says the same with more detail.
             if (several || !lens.ofSessions || state.content !is HerdContent.Failed) ServerLines(state, model::dismiss)
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                for (connection in connections) key(connection) { UsageWarnings(connection.usage, connection.profile.name.takeIf { several }) }
+            }
             PullToRefreshBox(refreshing, refresh, Modifier.fillMaxSize()) {
                 LazyColumn(
                     Modifier.fillMaxSize(),

@@ -200,6 +200,24 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   save shows only until the server says anything about that queue (`queueNews`), even if it is the same again.
 - **`plan/` is ported from Swift**, test cases included. Change a rule on both sides.
 
+## Permissions, usage and updates
+
+- **Permission requests** stand above the message field (`grants/`). The card names the permission and the
+  repository before anything can be granted. The name comes from the server (`Repo.remoteSlug`); without one
+  the card shows the checkout's path, never a guess. An answer counts only for the request that was tapped.
+  Grants are listed under Info and can be taken back there.
+- **Critic holds** show in the same place, with a new review or without one. A stalled plan stays in the Plan tab.
+- **Usage** (`usage/`): a window without a value is "unknown" and has no bar. What Claude itself reported counts
+  as a whole; its gaps aren't filled with the server's estimates. The list warns above 50 %, never with old values.
+- **Connection speed** (`latency/`) times only the client for plain reads. Uploads, agent starts and connected
+  machines take their own time and don't count.
+- **Updates** (`updates/`): the app follows a server update through the restart, also with the sheet closed, and
+  gives up after three minutes without an answer. Local changes are only thrown away with the signature that was
+  shown. For herdr and Codex the server alone says what can be done. An action whose answer got lost is called
+  uncertain, neither done nor failed.
+- **Codex speed** (`speed/`) is display only: the server takes a new speed only from an operator signed in with
+  the password.
+
 ## Push notifications
 
 - **Web Push, no Firebase.** The phone's Google services take a server's own Web Push key, so the server

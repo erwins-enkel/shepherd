@@ -43,7 +43,7 @@ class Listed(
             ?: HerdPartition.repoName(session.repoPath)
 
     val status: HerdStatus?
-        get() = HerdStatus.of(HerdPartition.displayStatus(session, herd.workingBlocked), stage)
+        get() = HerdStatus.of(herd.shown(session), stage)
 }
 
 /** Which server shows which session, so that each is in the list once (`IOSMergedSessionPresentation.swift`). */

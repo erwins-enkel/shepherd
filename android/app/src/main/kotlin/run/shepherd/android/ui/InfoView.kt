@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -18,25 +19,34 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
 import run.shepherd.android.api.models.Recap
 import run.shepherd.android.api.models.RecapState
 import run.shepherd.android.api.models.RecapVerdict
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.chat.ChatMarkdown
+import run.shepherd.android.grants.GrantSituation
 import run.shepherd.android.herd.HerdData
-import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.SessionBadges
 import run.shepherd.android.herd.SessionCard
+import run.shepherd.android.server.ServerConnection
 
 @Composable
-fun InfoView(session: Session, herd: HerdData) =
+fun InfoView(connection: ServerConnection, session: Session, herd: HerdData) {
+    val feed by connection.feed.state.collectAsStateWithLifecycle()
+    val host = session.host?.instanceId
+    val grants = remember(connection, session.id, host) { connection.grants.of(session.id, host) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         herd.recaps[session.id]?.let { RecapView(it) }
-        val status = SessionCard.statusText(HerdPartition.displayStatus(session, herd.workingBlocked))
+        val status = SessionCard.statusText(herd.shown(session))
+        session.usagePause?.let { UsagePauseView(it) }
+        GrantSituation.of(feed, session.id)?.let { Grants(grants, it) }
+        if (feed.live && (herd.ghRequests == null || herd.repoRequests == null))
+            Line(stringResource(R.string.android_grants_requests_unread), Palette.Muted, small = true)
         Field(stringResource(R.string.native_detail_status_label), stringResource(status))
         Field(stringResource(R.string.native_ios_detail_task), session.desig)
         session.host?.let { Field(stringResource(R.string.native_connect_detail_server), stringResource(R.string.remote_runs_on, it.name)) }
@@ -45,6 +55,7 @@ fun InfoView(session: Session, herd: HerdData) =
         session.branch?.let { Field(stringResource(R.string.native_ios_detail_branch), it) }
         Field(stringResource(R.string.newtask_prompt_label), session.prompt)
     }
+}
 
 @Composable
 private fun Field(label: String, value: String) =

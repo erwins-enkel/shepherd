@@ -23,6 +23,7 @@ import run.shepherd.android.api.models.UpNextItem
 import run.shepherd.android.api.models.UpNextPr
 import run.shepherd.android.client.CreateSessionResult
 import run.shepherd.android.herd.HerdLens
+import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.words
 import run.shepherd.android.merge.ManualSteps
 import run.shepherd.android.server.IssueStart
@@ -72,15 +73,15 @@ class ServerQueues(
     val recaps = Shown(scope, emptyMap<String, Recap>()) { Versioned.New(server.recaps(), null) }
     val owed = Shown(scope, emptyList<PostMergeSteps>()) { Versioned.New(server.owed(), null) }
 
-    /** Every view shows how many pull requests are ready to be merged. */
+    /** Every view shows how many pull requests are ready to be merged, and how many still owe steps. */
     private fun sources(lens: HerdLens): List<Shown<*>> =
-        listOf(upNext) +
+        listOf(upNext, owed) +
             when (lens) {
                 HerdLens.Next -> listOf(held, savedFilter)
                 HerdLens.Done -> listOf(finished, recaps)
-                HerdLens.Open -> listOf(owed)
                 HerdLens.All,
-                HerdLens.Ready -> emptyList()
+                HerdLens.Ready,
+                HerdLens.Open -> emptyList()
             }
 
     /** Which of them a change concerns. */
@@ -448,4 +449,14 @@ class ServerQueues(
         /** As in the web app. */
         val HIDDEN_FOR = 2.minutes
     }
+}
+
+/**
+ * How many merges still owe steps on these servers, in the repository named [repo] when one is picked. Null while
+ * a server's steps aren't known: none of them was read yet, or the last read failed (`owedCount` in
+ * `SessionListView.swift`).
+ */
+fun owedCount(queues: List<ServerQueues>, repo: String?): Int? {
+    if (queues.any { !it.owed.loaded || it.owed.problem != null }) return null
+    return queues.sumOf { at -> at.records.count { repo == null || HerdPartition.repoName(it.repoPath) == repo } }
 }

@@ -8,14 +8,16 @@ class SessionPrompts(val questions: AskAnswerFlow, val prompts: PromptAnswer, va
 
 /** The prompts of one server's sessions. */
 class ServerPrompts(
-    private val api: SessionApi,
+    private val api: (host: String?) -> SessionApi,
     /** On the main thread. */
     private val scope: CoroutineScope,
 ) {
-    private val sessions = mutableMapOf<String, SessionPrompts>()
+    private val sessions = mutableMapOf<Pair<String, String?>, SessionPrompts>()
 
-    fun of(session: String): SessionPrompts =
-        sessions.getOrPut(session) {
+    /** [host]: the machine a mirrored session runs on. */
+    fun of(session: String, host: String? = null): SessionPrompts =
+        sessions.getOrPut(session to host) {
+            val api = api(host)
             SessionPrompts(
                 AskAnswerFlow { toolUseId, answers -> api.answerAsk(session, toolUseId, answers) },
                 PromptAnswer({ promptId, option -> api.answerPrompt(session, promptId, option) }, scope),

@@ -24,7 +24,9 @@ interface PushPhone {
 
     fun show(server: UUID, note: PushNote)
 
-    fun clear(server: UUID, session: String)
+    /** [owner]: see [PushNote.owner]. */
+    fun clear(owner: String, session: String)
 
+    /** Everything [server] sent. */
     fun clear(server: UUID)
 }

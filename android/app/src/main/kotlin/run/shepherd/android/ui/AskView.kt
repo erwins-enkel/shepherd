@@ -42,7 +42,7 @@ import run.shepherd.android.server.AnswerOutcome
 
 /** The agent's open questions: a row for each, and the sheet that answers one (`IOSAskViews.swift`). */
 @Composable
-fun AskView(prompts: SessionPrompts, asks: List<PendingAsk>, openInBrowser: () -> Unit) {
+fun AskView(prompts: SessionPrompts, asks: List<PendingAsk>, openInBrowser: () -> Unit, reachable: Boolean) {
     val flow = prompts.questions
     LaunchedEffect(flow, asks.map { it.toolUseId }) { flow.sync(asks) }
     val status = flow.status
@@ -69,6 +69,7 @@ fun AskView(prompts: SessionPrompts, asks: List<PendingAsk>, openInBrowser: () -
         flow.form(presented),
         flow.warning(presented),
         openInBrowser,
+        reachable,
         onSubmit = { prompts.scope.launch { flow.submit(presented) } },
         onDismiss = flow::dismiss,
     )
@@ -96,6 +97,7 @@ private fun AskSheet(
     form: QuestionForm,
     warning: AnswerOutcome?,
     openInBrowser: () -> Unit,
+    reachable: Boolean,
     onSubmit: () -> Unit,
     onDismiss: () -> Unit,
 ) =
@@ -121,7 +123,7 @@ private fun AskSheet(
                 style = MaterialTheme.typography.bodyMedium,
             )
             for (question in form.questions) QuestionView(form, question)
-            WideButton(stringResource(R.string.ask_banner_answer), enabled = form.complete, onClick = onSubmit)
+            WideButton(stringResource(R.string.ask_banner_answer), enabled = reachable && form.complete, onClick = onSubmit)
             // A question this app doesn't know can only be answered there.
             if (warning != null || form.questions.any { it.kind == Kind.Unknown })
                 WideButton(stringResource(R.string.native_ios_epic_open_web), onClick = openInBrowser)

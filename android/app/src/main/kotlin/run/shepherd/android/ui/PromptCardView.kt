@@ -27,7 +27,7 @@ import run.shepherd.android.server.AnswerOutcome
 
 /** An open terminal prompt with its options, and how the last answer to one went. */
 @Composable
-fun PromptCardView(answer: PromptAnswer, card: PromptCard?, openInBrowser: () -> Unit) {
+fun PromptCardView(answer: PromptAnswer, card: PromptCard?, openInBrowser: () -> Unit, reachable: Boolean) {
     val prompt = card?.prompt
     LaunchedEffect(answer, prompt?.id) { prompt?.let(answer::sync) }
     val notice = answer.notice
@@ -48,7 +48,7 @@ fun PromptCardView(answer: PromptAnswer, card: PromptCard?, openInBrowser: () ->
                 val text =
                     if (!card.yesNo) option
                     else stringResource(if (index == 0) R.string.assistant_chat_yes else R.string.assistant_chat_no)
-                WideButton(text, enabled = prompt != null && answer.isOpen(prompt)) { prompt?.let { answer.answer(it, index) } }
+                WideButton(text, enabled = reachable && prompt != null && answer.isOpen(prompt)) { prompt?.let { answer.answer(it, index) } }
             }
             if (card.serverOutdated) Note(R.string.android_prompt_update_server)
         }

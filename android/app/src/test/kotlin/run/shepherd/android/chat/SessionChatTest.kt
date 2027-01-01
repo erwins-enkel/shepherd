@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import run.shepherd.android.api.models.SessionMessages
 import run.shepherd.android.api.models.SessionStatus
+import run.shepherd.android.server.MachineProblem
 import run.shepherd.android.server.SendProblem
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServerProblemException
@@ -182,9 +183,10 @@ class SessionChatTest : ChatTestCase() {
                 SendProblem.Unconfirmed,
                 SendProblem.Server(ServerProblem.ServerFailure(502)),
                 SendProblem.Server(ServerProblem.NotShepherd),
+                SendProblem.Machine("MacBook", MachineProblem.Timeout),
             )
         val never =
-            listOf(SendProblem.NotReached, SendProblem.Refused("no"), SendProblem.Server(ServerProblem.Unreachable))
+            listOf(SendProblem.Machine("MacBook", MachineProblem.Disconnected), SendProblem.NotReached, SendProblem.Refused("no"), SendProblem.Server(ServerProblem.Unreachable))
         for (problem in arrives + never) {
             val chat = chat()
             read(chat, agent("ready", ts = 90_000))

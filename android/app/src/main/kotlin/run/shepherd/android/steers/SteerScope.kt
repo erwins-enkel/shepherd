@@ -2,11 +2,23 @@ package run.shepherd.android.steers
 
 import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.ComposeSteer
+import run.shepherd.android.api.models.Repo
+import run.shepherd.android.api.models.Session
 
 /** Which saved steers a session offers. Ported from `SteerScope` in `SteerLibrary.swift`. */
 object SteerScope {
     fun barSteers(steers: List<ComposeSteer>, repoName: String?, provider: AgentProvider?): List<ComposeSteer> =
         steers.filter { it.inSteerBar && applies(it, repoName, provider) }
+
+    /**
+     * What this server calls the repo of [session]. A session of a connected machine has a path of that machine,
+     * so its project decides. Two checkouts of it could each have steers of their own; then it is neither.
+     */
+    fun repoName(session: Session, repos: List<Repo>): String? {
+        if (session.host == null) return repos.firstOrNull { it.path == session.repoPath }?.name
+        val slug = session.remoteSlug?.ifEmpty { null } ?: return null
+        return repos.filter { it.remoteSlug.equals(slug, ignoreCase = true) }.singleOrNull()?.name
+    }
 
     /** An empty list of repos or CLIs means all of them. A repo without a known name matches no list. */
     fun applies(steer: ComposeSteer, repoName: String?, provider: AgentProvider?): Boolean {

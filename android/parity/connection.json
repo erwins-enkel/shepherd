@@ -24,8 +24,7 @@
       "id": "saved-servers",
       "feature": "List, reconnect and remove saved servers",
       "ios": ["Welcome/ServerListView.swift"],
-      "status": "partial",
-      "reason": "One server: it stays saved after signing out, but there is no list and no removal."
+      "status": "done"
     },
     {
       "id": "reconnect",

@@ -6,7 +6,6 @@ import retrofit2.Response
 import run.shepherd.android.api.apis.DefaultApi
 import run.shepherd.android.api.models.BacklogMergeBody
 import run.shepherd.android.api.models.DependabotRebaseBody
-import run.shepherd.android.api.models.Error
 import run.shepherd.android.api.models.HeldQueueEntry
 import run.shepherd.android.api.models.HeldSpawnRequest
 import run.shepherd.android.api.models.IssueFilterSettings
@@ -255,12 +254,12 @@ internal constructor(
 
     private suspend fun <T> writing(
         request: suspend () -> Response<T>,
-        onServerError: (Error) -> Written<T>? = { null },
+        onServerError: (Refusal) -> Written<T>? = { null },
         valid: (T) -> Boolean = { true },
     ): Written<T> = written(onSignInExpired, request, onServerError, valid)
 
     /** For the calls that leave everything as it was when they fail. */
-    private fun nothingDone(error: Error): Written.Refused = Written.Refused(error.code, error.error)
+    private fun nothingDone(error: Refusal): Written.Refused = Written.Refused(error.code, error.error)
 
     private companion object {
         const val ALREADY_WORKED = "already_in_progress"

@@ -16,18 +16,21 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.encodeToJsonElement
 import retrofit2.Response
 import run.shepherd.android.api.apis.DefaultApi
+import run.shepherd.android.api.models.RemoteSessionsEvent
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SpawnProgressEvent
 import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.herd.HerdData
 import run.shepherd.android.herd.Reviewer
 
-private typealias Install = (HerdData) -> HerdData
+private typealias Install = (Known) -> Known
 
 /** One of the reads that together make up the list. */
 private enum class Part(
@@ -35,8 +38,7 @@ private enum class Part(
     /** The list needs it, not only the session's own screen. */
     val listed: Boolean = true,
 ) {
-    /** Without those of connected machines, which come with their host: the list doesn't show them yet. */
-    Sessions(part({ listSessions() }) { all -> copy(sessions = all.filter { it.host == null }) }),
+    Sessions({ api -> read { api.listSessions() }.let { all -> { known -> known.withSessions(all) } } }),
     Git(part({ gitStates() }) { copy(git = it) }),
     Activity(part({ activityStates() }) { copy(activity = it) }),
     Verdicts(part({ listReviews() }) { copy(verdicts = it) }),
@@ -68,7 +70,7 @@ private fun <T> part(
     install: HerdData.(T) -> HerdData,
 ): suspend (DefaultApi) -> Install = { api ->
     val value = read { api.request() }
-    val installed: Install = { it.install(value) }
+    val installed: Install = { it.copy(herd = it.herd.install(value)) }
     installed
 }
 
@@ -82,6 +84,8 @@ private fun <T> part(
 class SessionFeed
 internal constructor(
     private val api: DefaultApi,
+    /** For what goes through to a connected machine. Its requests don't hold up those of [api]. */
+    private val machineApi: DefaultApi,
     private val stream: EventStream,
     private val scope: CoroutineScope,
     private val now: () -> Long = System::currentTimeMillis,
@@ -91,6 +95,13 @@ internal constructor(
         data class Stream(val event: StreamEvent) : Input
 
         data class Read(val part: Part, val job: Job, val outcome: Result<Install>) : Input
+
+        data class MachineRead(
+            val machine: String,
+            val reading: MachineReading,
+            val part: MachinePart,
+            val outcome: Result<(HerdData) -> HerdData>,
+        ) : Input
 
         data class Created(val session: Session) : Input
 
@@ -102,6 +113,12 @@ internal constructor(
     }
 
     private class Reading(val job: Job, /** Frames up to here are in the answer. */ val since: Long)
+
+    /** The details of one machine being read. [frames] about it that came in meanwhile are newer than the answers. */
+    private class MachineReading(val job: Job, var open: Int = MachinePart.entries.size) {
+        val frames = mutableListOf<StreamEvent.Frame>()
+        var again = false
+    }
 
     private val inputs = Channel<Input>(Channel.UNLIMITED)
     private val mutableState = MutableStateFlow(FeedState())
@@ -117,7 +134,7 @@ internal constructor(
     val news: StateFlow<Map<String, Long>> = mutableNews.asStateFlow()
 
     // Everything below belongs to the one coroutine that runs [work].
-    private var herd = HerdData()
+    private var known = Known()
     private var connected = false
     private val everRead = mutableSetOf<Part>()
     private val reading = mutableMapOf<Part, Reading>()
@@ -126,6 +143,7 @@ internal constructor(
     /** Kept only while something is being read. */
     private val frames = ArrayDeque<Pair<Long, StreamEvent.Frame>>()
     private var frameCount = 0L
+    private val machineReading = mutableMapOf<String, MachineReading>()
 
     /** Follows [phase] until the scope ends. */
     internal fun follow(phase: StateFlow<AppPhase>) {
@@ -160,7 +178,7 @@ internal constructor(
     suspend fun add(session: Session) {
         inputs.send(Input.Created(session))
         // Before the first read there is no list it could be missing from.
-        withTimeoutOrNull(2.seconds) { state.first { !it.loaded || it.herd.sessions.any { s -> s.id == session.id } } }
+        withTimeoutOrNull(2.seconds) { state.first { !it.loaded || it.session(session.id) != null } }
     }
 
     private suspend fun work(input: Input) {
@@ -176,6 +194,7 @@ internal constructor(
                     StreamEvent.Refused -> onSignInExpired()
                 }
             is Input.Read -> if (reading[input.part]?.job == input.job) finished(input)
+            is Input.MachineRead -> if (machineReading[input.machine] === input.reading) finished(input)
             is Input.Created -> apply(StreamEvent.Frame("session:new", ShepherdJson.encodeToJsonElement(input.session)))
             Input.Refresh -> {
                 mutableState.value = mutableState.value.copy(refreshing = true)
@@ -216,17 +235,82 @@ internal constructor(
     private fun frame(frame: StreamEvent.Frame) {
         // Left over from a connection that was given up; the next one reads everything again.
         if (!connected) return
-        if (frame.name in ANNOUNCED) mutableNews.update { it + (frame.name to (it[frame.name] ?: 0) + 1) }
-        when (frame.name) {
-            in REREAD -> REREAD.getValue(frame.name).forEach(::read)
+        if (frame.name in ANNOUNCED && !isRemote(frame)) mutableNews.update { it + (frame.name to (it[frame.name] ?: 0) + 1) }
+        when {
+            isRemote(frame) -> remote(frame)
+            frame.name in REREAD -> REREAD.getValue(frame.name).forEach(::read)
             // It doesn't say whether the epic can be landed.
-            EPIC_COMPLETED -> {
+            frame.name == EPIC_COMPLETED -> {
                 apply(frame)
                 read(Part.CompletedEpics)
             }
-            "spawn:progress" -> progress(frame)?.let(mutableSpawns::tryEmit)
+            frame.name == "spawn:progress" -> progress(frame)?.let(mutableSpawns::tryEmit)
             else -> apply(frame)
         }
+    }
+
+    private fun isRemote(frame: StreamEvent.Frame): Boolean =
+        frame.name == Known.REMOTE_SESSIONS || (frame.data as? JsonObject)?.get("host") is JsonObject
+
+    /** About a session of a connected machine. */
+    private fun remote(frame: StreamEvent.Frame) {
+        val machine =
+            try {
+                if (frame.name == Known.REMOTE_SESSIONS) decode<RemoteSessionsEvent>(frame.data).instanceId
+                else frame.host?.instanceId
+            } catch (_: IllegalArgumentException) {
+                // Not what its name says.
+                null
+            } ?: return
+        machineReading[machine]?.frames?.add(frame)
+        apply(frame)
+        // The whole list comes when the machine is back, and then its details may all have changed.
+        if (frame.name == Known.REMOTE_SESSIONS || frame.name in REREAD) readMachine(machine)
+    }
+
+    /** Reads what [id] says about its sessions. Each answer counts by itself, and none holds up the list. */
+    private fun readMachine(id: String) {
+        val machine = known.machines[id]
+        if (machine == null || machine.disconnected) {
+            machineReading.remove(id)?.job?.cancel()
+            return
+        }
+        machineReading[id]?.let {
+            it.again = true
+            return
+        }
+        val reading = MachineReading(Job(scope.coroutineContext.job))
+        machineReading[id] = reading
+        for (part in MachinePart.entries)
+            scope.launch(reading.job) {
+                val outcome =
+                    try {
+                        Result.success(part.read(machineApi, id))
+                    } catch (e: ServerProblemException) {
+                        Result.failure(e)
+                    } catch (e: SignInExpiredException) {
+                        Result.failure(e)
+                    }
+                inputs.send(Input.MachineRead(id, reading, part, outcome))
+            }
+    }
+
+    private fun finished(read: Input.MachineRead) {
+        if (read.outcome.exceptionOrNull() is SignInExpiredException) return onSignInExpired()
+        val install = read.outcome.getOrNull()
+        known.machines[read.machine]?.let { before ->
+            val unread = if (install == null) before.unread + read.part else before.unread - read.part
+            val herd = install?.let { it(before.herd) } ?: before.herd
+            known = known.copy(machines = known.machines + (read.machine to before.copy(herd = herd, unread = unread)))
+            if (install != null) for (frame in read.reading.frames) known = known.afterOrSame(frame)
+        }
+        if (--read.reading.open == 0) {
+            machineReading -= read.machine
+            read.reading.job.cancel()
+            known.machines[read.machine]?.let { known = known.copy(machines = known.machines + (read.machine to it.copy(herd = it.herd.pruned()))) }
+            if (read.reading.again) readMachine(read.machine)
+        }
+        publish()
     }
 
     private fun progress(frame: StreamEvent.Frame): SpawnProgressEvent? =
@@ -240,9 +324,9 @@ internal constructor(
     private fun apply(frame: StreamEvent.Frame) {
         frameCount++
         if (reading.isNotEmpty()) frames += frameCount to frame
-        val after = herd.afterOrSame(frame)
-        if (after === herd) return
-        herd = after
+        val after = known.afterOrSame(frame)
+        if (after === known) return
+        known = after
         publish()
     }
 
@@ -261,18 +345,19 @@ internal constructor(
         }
         if (install != null) {
             everRead += read.part
-            herd = install(herd)
-            for ((number, frame) in frames) if (number > since) herd = herd.afterOrSame(frame)
+            known = install(known)
+            for ((number, frame) in frames) if (number > since) known = known.afterOrSame(frame)
+            if (read.part == Part.Sessions) known.machines.keys.forEach(::readMachine)
         }
         if (again.remove(read.part)) read(read.part)
         if (reading.isEmpty()) {
             frames.clear()
-            herd = herd.pruned()
+            known = known.copy(herd = known.herd.pruned())
         }
         publish()
     }
 
-    private fun HerdData.afterOrSame(frame: StreamEvent.Frame): HerdData =
+    private fun Known.afterOrSame(frame: StreamEvent.Frame): Known =
         try {
             after(frame)
         } catch (_: IllegalArgumentException) {
@@ -290,7 +375,8 @@ internal constructor(
         val live = connected && (before.live || settled)
         mutableState.value =
             before.copy(
-                herd = herd,
+                herd = known.herd,
+                machines = known.machines,
                 loaded = true,
                 live = live,
                 problem = if (live) null else before.problem,
@@ -304,6 +390,8 @@ internal constructor(
         connected = false
         reading.values.forEach { it.job.cancel() }
         reading.clear()
+        machineReading.values.forEach { it.job.cancel() }
+        machineReading.clear()
         again.clear()
         frames.clear()
         val before = mutableState.value

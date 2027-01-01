@@ -8,10 +8,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
@@ -26,6 +28,7 @@ import run.shepherd.android.api.models.PushEndpointRequest
 import run.shepherd.android.api.models.PushPrefsRequest
 import run.shepherd.android.api.models.PushSubscriptionKeys
 import run.shepherd.android.api.models.PushSubscriptionRequest
+import run.shepherd.android.server.Identity
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServerProblemException
 import run.shepherd.android.server.SignInExpiredException
@@ -72,12 +75,20 @@ class PushRegistration(
     private val store: PushStore,
     private val scope: CoroutineScope,
     private val addressLimit: Duration = 20.seconds,
+    private val desk: PushDesk = PushDesk(phone, store),
+    private val identity: StateFlow<Identity?> = MutableStateFlow(null),
     private val onSignInExpired: () -> Unit,
 ) {
-    private data class Registered(val endpoint: String, val language: String)
+    /** [relay] is null when the server can't or hasn't said that it can: an older one takes no such fields. */
+    private data class Registered(val endpoint: String, val language: String, val relay: PushRelay?)
 
     private val mutableState = MutableStateFlow<PushState>(PushState.Registering)
     val state: StateFlow<PushState> = mutableState.asStateFlow()
+
+    private val mutableRelays = MutableStateFlow(store.relays(server))
+
+    /** Whether notifications of its connected machines come through this server. */
+    val relays: StateFlow<Boolean> = mutableRelays.asStateFlow()
 
     private val work = SupervisorJob(scope.coroutineContext.job)
     private val oneAtATime = Mutex()
@@ -88,7 +99,6 @@ class PushRegistration(
     private var waiting: CompletableDeferred<PushAddress?>? = null
     private var registered: Registered? = null
     private var leaving = false
-    private var openSession: String? = null
 
     /** Registers whenever the app comes to the screen and the server answers, never from the background. */
     fun follow(visible: Flow<Boolean>, reachable: Flow<Boolean>) {
@@ -103,6 +113,53 @@ class PushRegistration(
                 }
             }
         }
+        scope.launch {
+            // Who the servers are, or that another one sends itself, may turn out after this one registered.
+            combine(visible, reachable, identity, desk.direct) { visible, reachable, _, _ -> visible && reachable }.collect { if (it) renew() }
+        }
+    }
+
+    /**
+     * For a disconnected server, which still sends. It is registered again only when what it was told
+     * about the other servers no longer holds, since their notifications would be lost otherwise.
+     */
+    fun followParked(visible: Flow<Boolean>) {
+        scope.launch {
+            combine(visible, desk.direct) { visible, _ -> visible }.collectLatest { if (it) keepTold() }
+        }
+    }
+
+    private suspend fun keepTold() {
+        var pause = 2.seconds
+        while (isOutdated()) {
+            refresh()
+            synchronized(lock) { refreshing }?.join()
+            // Anything else isn't solved by trying again.
+            if (state.value !is PushState.Active && state.value !is PushState.Failed) return
+            if (!isOutdated()) return
+            delay(pause)
+            pause = (pause * 2).coerceAtMost(60.seconds)
+        }
+    }
+
+    /** One that never had this phone has nothing to correct. */
+    private fun isOutdated() = store.endpoints(server).isNotEmpty() && relay() != store.told(server)
+
+    private fun relay(): PushRelay? =
+        identity.value?.takeIf { it.relaysPush == true }?.let { PushRelay(store.relays(server), desk.coveredFor(server, it.instance)) }
+
+    /** Registers again if the server was told something else than what holds now. */
+    private suspend fun renew() {
+        synchronized(lock) { refreshing }?.join()
+        val current = synchronized(lock) { registered } ?: return
+        identity.value?.let { desk.sends(server, it.instance) }
+        if (current.relay != relay()) refresh()
+    }
+
+    fun setRelays(on: Boolean) {
+        store.saveRelays(server, on)
+        mutableRelays.value = on
+        scope.launch(work) { renew() }
     }
 
     private fun obstacle(): PushState? =
@@ -128,7 +185,7 @@ class PushRegistration(
         val language = phone.language
         if (state.value is PushState.Active) {
             val current = synchronized(lock) { registered }
-            if (current?.language == language) return readCategories(current.endpoint)
+            if (current != null && current.language == language && current.relay == relay()) return readCategories(current.endpoint)
         } else mutableState.value = PushState.Registering
         val key = read { api.getPushKey() }.publicKey
         val answer = CompletableDeferred<PushAddress?>()
@@ -136,6 +193,9 @@ class PushRegistration(
         val address =
             try {
                 if (key == null || !phone.register(server, key)) {
+                    // What it was told no longer counts, or [renew] would put it back.
+                    synchronized(lock) { registered = null }
+                    desk.sends(server, null)
                     mutableState.value = PushState.ServerWithoutPush
                     return
                 }
@@ -158,10 +218,25 @@ class PushRegistration(
         // Saved first: signing out must also find an endpoint whose answer got lost.
         store.save(server, older + address.endpoint)
         val keys = PushSubscriptionKeys(p256dh = address.publicKey, auth = address.auth)
-        read { api.subscribePush(PushSubscriptionRequest(address.endpoint, keys, locale = language)) }
+        val relay = relay()
+        // Until it confirms, what it knows isn't certain.
+        store.saveTold(server, null)
+        read {
+            api.subscribePush(
+                PushSubscriptionRequest(
+                    address.endpoint,
+                    keys,
+                    locale = language,
+                    coveredInstances = relay?.covered,
+                    relayRemote = relay?.on,
+                )
+            )
+        }
         if (choice != null && (kept == null || address.endpoint !in before) && !post(address.endpoint, choice))
             throw ServerProblemException(ServerProblem.NotShepherd)
-        synchronized(lock) { registered = Registered(address.endpoint, language) }
+        synchronized(lock) { registered = Registered(address.endpoint, language, relay) }
+        store.saveTold(server, relay)
+        identity.value?.let { desk.sends(server, it.instance) }
         for (endpoint in older) {
             read { api.unsubscribePush(PushEndpointRequest(endpoint)) }
             store.save(server, store.endpoints(server) - endpoint)
@@ -252,25 +327,15 @@ class PushRegistration(
         return true
     }
 
-    /** Shows [note] unless its session is on the screen or the operator is signing out. */
+    /** Shows [note] unless the operator is signing out or [PushDesk] knows better. */
     fun show(note: PushNote) {
-        synchronized(lock) {
-            if (leaving || (note.session != null && note.session == openSession)) return
-            phone.show(server, note)
-        }
+        synchronized(lock) { if (!leaving) desk.show(server, note) }
     }
 
-    /** [session] is on the screen, so its notifications are done. */
-    fun opened(session: String) {
-        synchronized(lock) {
-            openSession = session
-            phone.clear(server, session)
-        }
-    }
+    /** [session] is on the screen. [instance]: whose it is, once that is known. */
+    fun opened(session: String, instance: String? = null) = desk.opened(server, instance, session)
 
-    fun closed(session: String) {
-        synchronized(lock) { if (openSession == session) openSession = null }
-    }
+    fun closed(session: String) = desk.closed(session)
 
     /** Before the token is revoked: the server forgets this phone. */
     suspend fun leave() {
@@ -304,11 +369,9 @@ class PushRegistration(
     fun end() {
         synchronized(lock) {
             leaving = true
-            phone.unregister(server)
-            phone.clear(server)
+            registered = null
+            desk.forget(server)
         }
-        store.save(server, emptySet())
-        store.save(server, categories = null)
     }
 
     private companion object {

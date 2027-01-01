@@ -13,6 +13,9 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import run.shepherd.android.api.models.ComposeSteer
+import run.shepherd.android.api.models.InstancePlatform
+import run.shepherd.android.api.models.Repo
+import run.shepherd.android.api.models.SessionHost
 import run.shepherd.android.herd.session
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServerProblemException
@@ -25,7 +28,7 @@ class ServerSteersTest {
     private val server =
         object : SteerServer {
             var list = listOf(steer("a"))
-            var names = mapOf("/repos/a" to "a")
+            var repos = listOf(repo("a"))
             var readFails = false
             var namesFail = false
             var outcome: (suspend (List<ComposeSteer>) -> Written<List<ComposeSteer>>)? = null
@@ -39,8 +42,8 @@ class ServerSteersTest {
                 return if (fails) throw ServerProblemException(ServerProblem.Unreachable) else read
             }
 
-            override suspend fun repoNames() =
-                if (namesFail) throw ServerProblemException(ServerProblem.NotShepherd) else names
+            override suspend fun repos() =
+                if (namesFail) throw ServerProblemException(ServerProblem.NotShepherd) else repos
 
             override suspend fun save(steers: List<ComposeSteer>): Written<List<ComposeSteer>> {
                 saves += steers
@@ -249,5 +252,21 @@ class ServerSteersTest {
         runCurrent()
         assertFalse(library.saving)
         assertEquals(listOf("b"), library.steers?.ids())
+    }
+
+    private fun repo(name: String, slug: String? = null, path: String = "/repos/$name") =
+        Repo(name = name, path = path, display = name, realPath = path, isFork = false, hidden = false, remoteSlug = slug)
+
+    private val mirrored =
+        session(repo = "/Users/me/a")
+            .copy(host = SessionHost("mac", "MacBook", InstancePlatform.macos), remoteSlug = "Me/Thing")
+
+    @Test
+    fun `a mirrored session's repo is found by its project, never by its path`() {
+        val repos = listOf(repo("local", "me/thing"), repo("other", "me/other"), repo("same", path = "/Users/me/a"))
+        assertEquals("local", SteerScope.repoName(mirrored, repos))
+        assertNull(SteerScope.repoName(mirrored, repos + repo("second", "me/thing")))
+        assertNull(SteerScope.repoName(mirrored.copy(remoteSlug = null), repos))
+        assertEquals("same", SteerScope.repoName(mirrored.copy(host = null), repos))
     }
 }

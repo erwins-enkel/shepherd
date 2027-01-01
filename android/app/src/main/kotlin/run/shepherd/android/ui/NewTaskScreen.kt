@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import run.shepherd.android.R
@@ -61,9 +62,9 @@ enum class NewTaskSheet {
     Engine,
 }
 
-/** Writes and starts a task. [onStarted] opens its session. */
+/** Writes and starts a task on [connection], one of [servers]. Each has a draft of its own. [onStarted] opens its session. */
 @Composable
-fun NewTaskScreen(connection: ServerConnection, onBack: () -> Unit, onStarted: (String) -> Unit) {
+fun NewTaskScreen(connection: ServerConnection, servers: List<ServerConnection>, onServer: (UUID) -> Unit, onBack: () -> Unit, onStarted: (String) -> Unit) {
     val task = connection.newTask
     val voice = remember(connection) { connection.dictations.of("", { task.draft.prompt }, task::write) }
     DisposableEffect(task) {
@@ -107,6 +108,8 @@ fun NewTaskScreen(connection: ServerConnection, onBack: () -> Unit, onStarted: (
                         Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        if (servers.size > 1)
+                            ServerPicker(connection, servers, enabled = task.starting == null && !voice.active, onServer)
                         Form(task, voice) { sheet = it }
                     }
                     HorizontalDivider()
@@ -116,6 +119,18 @@ fun NewTaskScreen(connection: ServerConnection, onBack: () -> Unit, onStarted: (
         }
     }
     sheet?.let { NewTaskSheet(it, task) { sheet = null } }
+}
+
+@Composable
+private fun ServerPicker(connection: ServerConnection, servers: List<ServerConnection>, enabled: Boolean, onPick: (UUID) -> Unit) {
+    val label = stringResource(R.string.native_connect_detail_server)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Palette.Muted)
+        for (server in servers) {
+            val name = server.profile.name
+            Pick(name, server == connection, "$label: $name", enabled) { onPick(server.profile.id) }
+        }
+    }
 }
 
 /** The task is on its way, but there is no session to open. */

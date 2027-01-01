@@ -34,8 +34,10 @@ creating them), print the stage 6 report as "would add", and stop. No `gh label 
 | Access      | when the body links one | `needs-artifact-access`                                                          |
 | Flag        | skill-owned             | `needs-triage`                                                                   |
 
-Every other label (`parity`, `shepherd:*`, `feedback`, `security`, `blocked-upstream`, …) is
-outside the taxonomy: never add, never count.
+`requires-android-sdk` is a requirement label too.
+
+Every other label (`parity`, `parity:android`, `shepherd:*`, `feedback`, `security`,
+`blocked-upstream`, …) is outside the taxonomy: never add, never count.
 
 ### Type
 
@@ -82,6 +84,10 @@ Add only when the text shows the work needs it; absence of a requirement is neve
   `mac-app` code change, or macOS-only runtime behaviour (launchd, darwin process probes).
   An `ios-app`/`mac-app` issue whose deliverable needs no Xcode (a design doc, a server-only leg,
   a two-machine check run from Linux) gets none, and so does an epic or tracking checklist.
+- `requires-android-sdk`: building or testing changes needs the Android SDK — any code change to the
+  Android app in `android/`. The drain sends such an issue to a machine that has the SDK. An issue for
+  that app whose deliverable needs no build (docs, a server-only leg, Play Console paperwork) gets none,
+  and so does an epic or tracking checklist.
 - `requires-ios-device`: needs a physical iPhone/iPad — device tests ("Gerätetest"), proof on a
   TestFlight build, measurements on a phone on real networks, hardware dictation or push. TestFlight
   paperwork (review, privacy, metadata) needs no device.
@@ -121,6 +127,7 @@ gh label create cli                 --color 5319E7 --description "Rust shepherd 
 gh label create extension           --color FBCA04 --description "Browser capture extension (extension/)"
 gh label create docs                --color 0075CA --description "docs/, docs-site/ or site/"
 gh label create requires-ios-device --color B60205 --description "Needs a physical iPhone/iPad to implement or verify"
+gh label create requires-android-sdk --color 3DDC84 --description "Requires a machine with the Android SDK"
 gh label create needs-triage        --color D93F0B --description "Auto-labeler could not classify type or platform; label by hand"
 gh label create needs-artifact-access --color C5DEF5 --description "Links a private claude.ai artifact; ask the author for access"
 ```
@@ -150,12 +157,14 @@ An issue that has a type and a platform is complete. It is a candidate only for 
 and only when it was updated in the last 3 days (`updatedAt`) and any of these holds:
 
 - carries `ios-app` or `mac-app` but not `requires-macos`;
+- carries `android-app` but not `requires-android-sdk`;
 - title mentions Codex but lacks `codex`;
 - title mentions a device test, TestFlight or a measurement on a phone but lacks
   `requires-ios-device`.
 
 Every other issue is complete as far as this run can tell; skip it. A complete issue whose missing
-requirement was judged correct (an epic or design doc with `ios-app` but no `requires-macos`) is read
+requirement was judged correct (an epic or design doc with `ios-app` but no `requires-macos`, or
+`android-app` but no `requires-android-sdk`) is read
 again only in the 3 days after it changes. Wrong labels on skipped issues stay unseen; that is the price of a
 cheap daily run. Done when every inventory row
 is either a candidate or skipped.

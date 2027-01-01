@@ -288,6 +288,10 @@ components:
       properties:
         code: { type: string }
         deviceName: { type: string, maxLength: 64 }
+        platform:
+          type: string
+          enum: [ios, android]
+          description: The pairing app, named in the token. Absent means ios. Older servers ignore it.
     AccessTokenMintRequest:
       type: object
       additionalProperties: false
@@ -766,6 +770,18 @@ components:
     Session:
       type: object
       additionalProperties: true
+      # Sent by the server and read by the Android app. Not in `properties`: the iPhone and Mac apps
+      # read them from Swift's `additionalProperties`, which typed properties leave.
+      x-shepherd-kotlin-properties:
+        egressDegraded:
+          type: boolean
+          description: The session runs in the autonomous sandbox without its egress allowlist.
+        codexLaunchId:
+          type: string
+          description: Id Shepherd gave the Codex launch; empty or absent when it launched without one.
+        manualStepsAckedAt:
+          type: integer
+          description: When the operator acknowledged the manual steps that are due before the merge; null while nobody has.
       required:
         - id
         - desig
@@ -989,6 +1005,14 @@ components:
         What the session was launched with, recorded when it was created; null on sessions older
         than the record. Only `placement` is described for clients; the other members are this
         server's own launch record and may change.
+      # Read by the Android app: the relaunch form starts from the sandbox chosen for this task.
+      x-shepherd-kotlin-properties:
+        submittedChoices:
+          type: object
+          properties:
+            sandboxProfile:
+              description: The sandbox chosen for this task; null when it took the repo's default.
+              $ref: "#/components/schemas/SandboxProfile"
       properties:
         placement:
           $ref: "#/components/schemas/Placement"
@@ -1005,7 +1029,7 @@ components:
         sessions. Mirrored session updates carry the same `host` and `connection`. Its actions
         and reads under `/api/sessions/{id}` are forwarded to the machine
         when they are on the forwarded list (reply, interrupt, archive and its leftovers, go,
-        answer-plan-questions, plan-delivery/confirm and plan-delivery/retry, the plan and its edits, answer-ask, keyed question answers and their receipts, rename, amendments, autopilot, automerge, ready, artifact hiding, diff and its
+        answer-plan-questions, plan-delivery/confirm and plan-delivery/retry, the plan and its edits, answer-ask, answer-prompt, keyed question answers and their receipts, rename, amendments, autopilot, automerge, ready, artifact hiding, diff and its
         annotations, messages, activity, usage, worktree and scratchpad listings, downloads and
         upload, and the preview: its start, stop and where it opens, a URL on the machine's own
         host); any other route answers 409 `remote_unsupported`, an id more than one machine
@@ -1476,6 +1500,12 @@ components:
         no fresh report confirms one. remote_target_unknown, remote_target_unavailable,
         remote_target_unreleased, remote_project_missing, remote_project_unknown: the named machine
         cannot take a task (see POST /api/sessions).
+      # Untyped for the iPhone and Mac apps, which read it from Swift's `additionalProperties`.
+      x-shepherd-kotlin-properties:
+        missing:
+          type: array
+          description: The missing capabilities, as IDs (no_suitable_machine) or as {capability, reason} (missing_capabilities).
+          items: { oneOf: [{ type: string }, { type: object }] }
       properties:
         code: { type: string }
         error: { type: string }
@@ -1587,7 +1617,10 @@ components:
       required: [path, tier, prs]
       properties:
         path:
-          { type: string, description: A repo-relative file path, valid as a protectedPaths entry. }
+          {
+            type: string,
+            description: "A repo-relative file path, valid as a protectedPaths entry.",
+          }
         tier:
           type: string
           enum: [docs, ordinary, riskiest]
@@ -1722,6 +1755,53 @@ components:
           description: Previously confirmed async assistant questions awaiting fresh terminal evidence.
           items: { $ref: "#/components/schemas/PendingAsk" }
         plan: { $ref: "#/components/schemas/PendingPlan" }
+        prompt: { $ref: "#/components/schemas/BlockPrompt" }
+    BlockPrompt:
+      type: object
+      additionalProperties: true
+      description: >-
+        What an open menu or (y/n) prompt asks. Answer it with POST /api/sessions/{id}/answer-prompt.
+        A server that sends no `prompt` with such a block has no such route.
+      required: [id, text, partial, answerable]
+      properties:
+        id:
+          type: string
+          description: One occurrence. A changed prompt, or the same one asked again, has a new id.
+        text:
+          type: array
+          description: The visible terminal lines of the prompt, without its options. Untrusted.
+          items: { type: string }
+        partial:
+          type: boolean
+          description: The start of the prompt may be out of view.
+        answerable:
+          type: boolean
+          description: >-
+            Whether answer-prompt accepts the options of this block. False for questions, for menus
+            it can't answer with one key, and for a (y/n) line that no longer waits for its answer.
+    AnswerPromptRequest:
+      type: object
+      additionalProperties: false
+      required: [promptId, optionIndex]
+      properties:
+        promptId:
+          type: string
+          description: The `prompt.id` of the block.
+        optionIndex:
+          type: integer
+          description: Zero-based index into the `options` of the block.
+    AnswerPromptResult:
+      type: object
+      additionalProperties: true
+      required: [result]
+      properties:
+        result:
+          type: string
+          enum: [answered, unverified]
+          x-shepherd-open-enum: true
+          description: >-
+            `answered`: the prompt went away. `unverified`: the option was typed, but the terminal
+            still shows the prompt 3 s later. Its block then carries a new prompt id.
     PendingPlan:
       type: object
       additionalProperties: true
@@ -2260,7 +2340,7 @@ components:
       required: [number, url, title, body]
       properties:
         number: { type: integer, description: Positive. }
-        url: { type: string, description: An http(s) URL, at most 2048 characters. }
+        url: { type: string, description: "An http(s) URL, at most 2048 characters." }
         title: { type: string, maxLength: 500 }
         body:
           type: string
@@ -2829,7 +2909,7 @@ components:
       required: [desig, type, style]
       properties:
         desig: { type: string }
-        type: { type: string, description: Short kebab-case prompt type (feature, bugfix, …). }
+        type: { type: string, description: "Short kebab-case prompt type (feature, bugfix, …)." }
         style: { $ref: "#/components/schemas/SteeringPromptStyle" }
     SteeringSteerLabel:
       type: object
@@ -2870,7 +2950,7 @@ components:
       required:
         [
           key,
-          n,
+          "n",
           thin,
           mergedShare,
           medianOperatorSteers,
@@ -2881,7 +2961,7 @@ components:
         ]
       properties:
         key: { type: string }
-        n: { type: integer }
+        "n": { type: integer }
         thin: { type: boolean, description: Fewer than 3 sessions in the row. }
         mergedShare: { type: number, description: "0..1: outcome merged or a merged steer." }
         medianOperatorSteers: { type: number }
@@ -2954,7 +3034,7 @@ components:
           reportId,
           createdAt,
           windowEnd,
-          n,
+          "n",
           prescribingShare,
           medianCorrections,
           medianReview,
@@ -2964,7 +3044,7 @@ components:
         reportId: { type: string }
         createdAt: { type: integer }
         windowEnd: { type: integer }
-        n: { type: integer, minimum: 0 }
+        "n": { type: integer, minimum: 0 }
         prescribingShare: { type: [number, "null"], minimum: 0, maximum: 1 }
         medianCorrections: { type: [number, "null"], minimum: 0 }
         medianReview: { type: [number, "null"], minimum: 0 }
@@ -5713,7 +5793,7 @@ components:
         and `after` is empty, the text does not change. `before` and `after` default to "".
       required: [id, kind, section]
       properties:
-        id: { type: string, description: Chosen by the client, unique within the request. }
+        id: { type: string, description: "Chosen by the client, unique within the request." }
         kind: { $ref: "#/components/schemas/PlanEditKind" }
         section: { type: string, description: The heading the change sits under; "" for none. }
         before: { type: string }
@@ -5749,7 +5829,7 @@ components:
         section: { type: string, description: The heading the change sits under; "" for none. }
         before: { type: string }
         after: { type: string }
-        reason: { type: string, description: Why. For a comment, the note itself. }
+        reason: { type: string, description: "Why. For a comment, the note itself." }
         revision: { type: integer, description: The revision that made this edit. }
         createdAt: { type: integer }
         inPlan:
@@ -7543,21 +7623,18 @@ components:
           {
             type: array,
             items: { type: string },
-            description: Distinct non-viewer authors of those in-flight child PRs,
-            sorted.,
+            description: "Distinct non-viewer authors of those in-flight child PRs, sorted.",
           }
         assignedOthers:
           {
             type: array,
             items: { type: string },
-            description: Parent assignees other than the viewer,
-            sorted.,
+            description: "Parent assignees other than the viewer, sorted.",
           }
         authoredByOther:
           {
             type: [string, "null"],
-            description: Parent author when it is not the viewer,
-            else null.,
+            description: "Parent author when it is not the viewer, else null.",
           }
     EpicListing:
       type: object
@@ -7957,12 +8034,16 @@ components:
         mode: { type: string, enum: [auto, attended] }
         status: { type: string, enum: [idle, running, paused] }
         agentProvider:
-          { "oneOf": [{ "$ref": "#/components/schemas/AgentProvider" }, { "type": "null" }] }
-        model: { type: [string, "null"] }
-        effort: { type: [string, "null"] }
+          oneOf: [{ $ref: "#/components/schemas/AgentProvider" }, { type: "null" }]
+          x-shepherd-kotlin-free-form: true
+        model: { type: [string, "null"], x-shepherd-kotlin-free-form: true }
+        effort: { type: [string, "null"], x-shepherd-kotlin-free-form: true }
         ignoreUsageCeiling: { type: boolean }
         landing: { type: string, enum: [integration, incremental] }
-        machine: { type: [string, "null"], x-shepherd-explicit-null: true }
+        machine:
+          type: [string, "null"]
+          x-shepherd-explicit-null: true
+          x-shepherd-kotlin-free-form: true
     EpicUpdateResult:
       description: >-
         PUT /api/epic and POST /api/epic/approve-next answer the re-assembled Epic, or `{ok: true}`
@@ -8095,6 +8176,7 @@ components:
             null without options.
     EpicAutoFixState:
       type: object
+      x-shepherd-kotlin-free-form: true
       additionalProperties: false
       description: >-
         Settings a fix writes, or what they held before (the `previous` Undo sends back as
@@ -9096,9 +9178,9 @@ components:
     RepoBootstrapOverride:
       type: object
       additionalProperties: false
-      required: [on]
+      required: ["on"]
       properties:
-        on:
+        "on":
           type: boolean
     RepoLeitrechnerStatus:
       type: object
@@ -9419,7 +9501,7 @@ components:
             Default false. When on (forge repos only), a task agent that pushed the fix for a steered inline review comment can declare it addressed; Shepherd then replies on the thread with the agent's note and the fixing commit and resolves it. Sessions pick up the tool at their next spawn or resume.
         postgresMode:
           type: string
-          enum: [off, on-request, auto]
+          enum: ["off", on-request, auto]
           description: >-
             Machine-local, default off. Needs Settings → Resources → Postgres on; every database is a session's own clone on Shepherd's shared on-demand Postgres server (any sandbox profile; Autonomous reaches it through the slirp gateway). on-request offers Claude task sessions the postgres_request MCP tool, which provisions the clone on demand; sessions pick up the tool at their next spawn or resume, and an on-request session that holds a database also gets its connection injected as env at its next resume. auto provisions a clone at every task-session spawn (Claude and Codex) and injects the connection into the agent's environment as DATABASE_URL plus PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE (the values postgres_request returns); Claude sessions keep the tool.
         postgresBypassRls:
@@ -9758,7 +9840,7 @@ components:
           description: Resolve addressed review threads (see RepoConfig.reviewFeedbackResolve). A non-boolean is 400.
         postgresMode:
           type: string
-          enum: [off, on-request, auto]
+          enum: ["off", on-request, auto]
           description: On-demand Postgres for this repo's sessions — off, on-request (the postgres_request tool) or auto (a clone at every spawn, its connection injected as DATABASE_URL + PG* env); see RepoConfig.postgresMode. Another value is 400.
         postgresBypassRls:
           type: boolean
@@ -10578,6 +10660,67 @@ components:
         agent: { type: boolean }
         reviews: { type: boolean }
         ci: { type: boolean }
+    PushKey:
+      type: object
+      additionalProperties: true
+      required: [publicKey]
+      properties:
+        publicKey:
+          type: [string, "null"]
+          description: The server's VAPID public key, base64url without padding; null when the server has no push.
+    PushSubscriptionKeys:
+      type: object
+      additionalProperties: false
+      required: [p256dh, auth]
+      properties:
+        p256dh:
+          { type: string, description: "The device's P-256 public key, uncompressed, base64url." }
+        auth: { type: string, description: "The device's auth secret, base64url." }
+    PushSubscriptionRequest:
+      type: object
+      additionalProperties: false
+      required: [endpoint, keys]
+      properties:
+        endpoint:
+          type: string
+          description: Where the push service takes messages for this device. Must be a public https URL.
+        keys:
+          $ref: "#/components/schemas/PushSubscriptionKeys"
+        locale:
+          type: string
+          description: Notification language for this device (en or de; anything else reads as en).
+        coveredInstances:
+          type: array
+          maxItems: 64
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+          description: As in ApnsRegistration.
+        relayRemote:
+          type: boolean
+          description: As in ApnsRegistration.
+    PushEndpointRequest:
+      type: object
+      additionalProperties: false
+      required: [endpoint]
+      properties:
+        endpoint: { type: string }
+    PushPrefs:
+      type: object
+      additionalProperties: true
+      required: [categories]
+      properties:
+        categories:
+          $ref: "#/components/schemas/PushCategories"
+    PushPrefsRequest:
+      type: object
+      additionalProperties: false
+      required: [endpoint, categories]
+      properties:
+        endpoint: { type: string }
+        categories:
+          $ref: "#/components/schemas/PushCategories"
     PushDevice:
       type: object
       additionalProperties: true
@@ -10588,6 +10731,12 @@ components:
         kind:
           type: string
           enum: [ios, web]
+          description: How the device is reached. The Android app is reached by Web Push, so it is web; see platform.
+        platform:
+          type: string
+          enum: [android]
+          x-shepherd-open-enum: true
+          description: The app a web device belongs to. Absent for browsers and iOS devices, and on older servers.
         environment:
           type: [string, "null"]
           enum: [sandbox, production, null]
@@ -11176,7 +11325,7 @@ components:
           type: number
         postgresMode:
           type: string
-          enum: [off, on-request, auto]
+          enum: ["off", on-request, auto]
           description: On-demand Postgres for this repo's sessions — off, on-request (the postgres_request tool) or auto (a clone at every spawn, its connection injected as DATABASE_URL + PG* env); see RepoConfig.postgresMode. Another value is 400.
         postgresBypassRls:
           type: boolean
@@ -11274,6 +11423,7 @@ components:
           $ref: "#/components/schemas/RepoRulesPatch"
         leitrechner:
           x-shepherd-explicit-null: true
+          x-shepherd-kotlin-free-form: true
           type:
             - string
             - "null"
@@ -11847,7 +11997,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "401":
-          description: Invalid, expired or used invitation (pairing_code_invalid).
+          description: "Invitation refused: pairing_code_expired, pairing_code_used, or pairing_code_invalid when the server does not know the code. Older servers always answer pairing_code_invalid."
           content:
             application/json:
               schema:
@@ -13420,7 +13570,7 @@ paths:
         schema: { type: string }
     post:
       operationId: replySession
-      description: Steer a running session with operator free text. The text is delivered to the session's live agent pane; with `resume`, a stopped session that has a conversation is resumed first. An unknown id, an unreachable herdr, or a dead pane that is not (or cannot be) resumed is 404 — a normal outcome for a caller whose session list is a tick stale.
+      description: Steer a running session with operator free text. The text is delivered to the session's live agent pane; with `resume`, a stopped session that has a conversation is resumed first and gets the text once its input box shows, which can take longer than 30 s. An unknown id, an unreachable herdr, a dead pane that is not (or cannot be) resumed, or a resumed agent that shows no input box is 404 — a normal outcome for a caller whose session list is a tick stale.
       requestBody:
         required: true
         content:
@@ -13449,7 +13599,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: Unknown id, or the session has no live agent pane and was not resumed.
+          description: Unknown id, the session has no live agent pane and was not resumed, or the resumed agent showed no input box. Nothing was sent.
           content:
             application/json:
               schema:
@@ -15285,6 +15435,45 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
           description: '"ask_not_open" — no open dialog with that toolUseId (answered in the terminal first, or not a supported provider), nothing was typed; "ask_in_flight" — an answer is already being typed; "ask_interrupted" — typing stopped after some keys reached the terminal, so what landed is unknown. `code` repeats `error`.'
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/sessions/{id}/answer-prompt:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: answerPrompt
+      description: >-
+        Type one offered option into the open menu or (y/n) prompt (#4782). The terminal is read
+        again right before typing, and nothing is typed unless it still shows the named prompt.
+        A prompt id is good for one answer. Needs a `full` token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnswerPromptRequest" }
+      responses:
+        "200":
+          description: The option was typed; `result` says whether the prompt went away.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnswerPromptResult" }
+        "400":
+          description: 'Malformed body, or "option_not_offered" — the prompt does not offer that option. Nothing was typed.'
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: Unknown id.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: '"prompt_not_open" — the prompt changed or was already answered, nothing was typed; "prompt_in_flight" — an answer is already being typed; "terminal_unreachable" — the terminal could not be read or written. `code` repeats `error`.'
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -18556,6 +18745,123 @@ paths:
                 $ref: "#/components/schemas/Error"
         "502":
           description: Handler refusal; see the verified status matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/push/vapid:
+    get:
+      operationId: getPushKey
+      description: The key a device registers with at its push service (Web Push, RFC 8292).
+      responses:
+        "200":
+          description: The key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushKey"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/push/subscribe:
+    post:
+      operationId: subscribePush
+      description: Registers a browser or the Android app for Web Push. Registering the same endpoint again keeps its categories.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushSubscriptionRequest"
+      responses:
+        "200":
+          description: Registered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: Malformed subscription or relay fields, or an endpoint that is no public https URL.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/push/unsubscribe:
+    post:
+      operationId: unsubscribePush
+      description: Removes the device with this endpoint. Also succeeds when there is none.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushEndpointRequest"
+      responses:
+        "200":
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: Malformed body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/push/prefs:
+    get:
+      operationId: getPushPrefs
+      description: Which notification categories the device receives. All are on for an unknown endpoint.
+      parameters:
+        - name: endpoint
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The categories.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushPrefs"
+        "400":
+          description: The endpoint is missing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: setPushPrefs
+      description: Sets which notification categories the device receives.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushPrefsRequest"
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: Malformed body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No device is registered with this endpoint.
           content:
             application/json:
               schema:

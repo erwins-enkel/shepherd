@@ -1,0 +1,166 @@
+name: android-play
+
+# Android builds for the Google Play internal test. Setup, keys and first upload: android/PLAYSTORE.md.
+#
+# Without the secrets the run stays green, but builds unsigned and uploads nothing (with a warning).
+on:
+  # Every day. The gate below builds only when the app changed since the last upload.
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test and build
+    # A manual start can name any branch; only main may ship that way.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: android-play-build
+      cancel-in-progress: true
+    outputs:
+      number: ${{ steps.bundle.outputs.number }}
+      name: ${{ steps.bundle.outputs.name }}
+      upload: ${{ steps.gate.outputs.upload }}
+    steps:
+      # Everything: the release notes and the comparison with the last upload read the history.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+
+      - name: Did the app change since the last upload?
+        id: gate
+        env:
+          PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/android-play.ts gate
+
+      - name: Setup Java
+        if: steps.gate.outputs.build == 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        if: steps.gate.outputs.build == 'true'
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          # The default provider is closed source with its own terms of use.
+          cache-provider: basic
+
+      - name: Test
+        if: steps.gate.outputs.build == 'true'
+        working-directory: android
+        run: ./gradlew --continue :build-logic:test :client:test :app:testDebugUnitTest
+
+      - name: Build and sign the bundle
+        id: bundle
+        if: steps.gate.outputs.build == 'true'
+        working-directory: android
+        env:
+          KEYSTORE: ${{ secrets.PLAY_UPLOAD_KEYSTORE }}
+          PLAY_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD: ${{ steps.gate.outputs.upload }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$KEYSTORE" && -n "$PLAY_UPLOAD_KEYSTORE_PASSWORD" ]]; then
+            umask 077
+            base64 -d <<< "$KEYSTORE" > "$RUNNER_TEMP/upload.jks"
+            export PLAY_UPLOAD_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
+          elif [[ -n "$KEYSTORE$PLAY_UPLOAD_KEYSTORE_PASSWORD" ]]; then
+            echo "::error::Only one of PLAY_UPLOAD_KEYSTORE and PLAY_UPLOAD_KEYSTORE_PASSWORD is set"
+            exit 1
+          elif [[ "$UPLOAD" == true ]]; then
+            echo "::error::PLAY_SERVICE_ACCOUNT is set, but there is no upload key to sign with"
+            exit 1
+          else
+            echo "::warning::The upload key is missing: this build is unsigned. See android/PLAYSTORE.md"
+          fi
+
+          # Minutes since 1970: rises with every build.
+          number=$(( $(date +%s) / 60 ))
+          commit=$(git rev-parse HEAD | cut -c1-12)
+          # Without the configuration cache, which would store the password.
+          ./gradlew --no-configuration-cache -PbuildNumber="$number" -PbuildCommit="$commit" :app:bundleRelease
+
+          name=$(sed -n 's/.*"versionName": "\(.*\)".*/\1/p' app/build/intermediates/merged_manifests/release/processReleaseManifest/output-metadata.json)
+          [[ "$name" == *"+$commit" ]] || { echo "::error::Unexpected version name '$name'"; exit 1; }
+          echo "Build $number ($name)" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "${PLAY_UPLOAD_KEYSTORE_FILE:-}" ]]; then
+            # jarsigner also accepts an unsigned bundle, so look for the signature first.
+            unzip -l app/build/outputs/bundle/release/app-release.aab META-INF/UPLOAD.RSA > /dev/null
+            jarsigner -verify app/build/outputs/bundle/release/app-release.aab > /dev/null
+            printf 'number=%s\nname=%s\n' "$number" "$name" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Remove the upload key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+
+      # Also what the operator uploads by hand the first time.
+      - name: Keep the signed bundle
+        if: steps.bundle.outputs.number != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shepherd-android-${{ steps.bundle.outputs.number }}
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Keep test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-reports
+          path: |
+            android/**/build/reports/**
+            android/**/build/test-results/**
+          retention-days: 7
+
+  upload:
+    name: Upload to the internal test
+    needs: build
+    if: needs.build.outputs.upload == 'true' && needs.build.outputs.number != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # A newer build replaces one that waits here, but never stops a running upload.
+    concurrency:
+      group: android-play-upload
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+
+      - name: Get the bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: shepherd-android-${{ needs.build.outputs.number }}
+          path: ${{ runner.temp }}/bundle
+
+      - name: Upload with release notes
+        env:
+          PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ needs.build.outputs.number }}
+          NAME: ${{ needs.build.outputs.name }}
+        run: bun scripts/android-play.ts upload "$RUNNER_TEMP/bundle/app-release.aab" "$NUMBER" "$NAME"

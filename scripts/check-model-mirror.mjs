@@ -15,6 +15,8 @@
 // `static let` arrays in ComposeRunConfig.swift; it is compared against the server
 // side with the same contract. A native-missing model is not just unreachable: the
 // Mac composer's normalization silently rewrites a configured default to "default".
+// The Android app holds a FOURTH mirror as Kotlin `val … = listOf(…)` in RunConfig.kt,
+// with the same contract and the same silent rewrite.
 //
 // WHY TEXTUAL rather than importing both halves into one test: all three wiring
 // points (the `check:model-mirror` package script, the pre-push `gates` lane, the
@@ -47,6 +49,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SERVER_REL = "src/types.ts";
 const UI_REL = "ui/src/lib/types.ts";
 const NATIVE_REL = "native/Sources/ShepherdAppCore/Compose/ComposeRunConfig.swift";
+const ANDROID_REL = "android/app/src/main/kotlin/run/shepherd/android/task/RunConfig.kt";
 
 /**
  * The constants declared in both files that must stay identical.
@@ -64,8 +67,8 @@ const NATIVE_REL = "native/Sources/ShepherdAppCore/Compose/ComposeRunConfig.swif
 export const MIRRORED_CONSTANTS = ["CLAUDE_MODELS", "CODEX_MODELS", "EFFORTS"];
 
 /**
- * Server constant → its `static let` mirror in NATIVE_REL (the Mac app's picker
- * lists). Compared against the server side only; server ↔ UI is gated above.
+ * Server constant → its mirror's name in NATIVE_REL (`static let`, the Mac app's
+ * picker lists) and in ANDROID_REL (`val`). Compared against the server side only; server ↔ UI is gated above.
  */
 export const NATIVE_MIRRORED = {
   CLAUDE_MODELS: "claudeModels",
@@ -74,7 +77,7 @@ export const NATIVE_MIRRORED = {
 };
 
 /**
- * Walk a `[ … ]` literal from its opening bracket, returning the body with
+ * Walk a `[ … ]` literal (or the `( … )` of a Kotlin `listOf`) from its opening bracket, returning the body with
  * comments stripped, or null if it is never closed.
  *
  * The scan is string- and comment-aware because the real data demands it:
@@ -85,6 +88,8 @@ export const NATIVE_MIRRORED = {
  * Bracket depth is tracked so a nested array can't terminate the scan early.
  */
 function scanArrayBody(source, openIndex) {
+  const open = source[openIndex];
+  const close = open === "(" ? ")" : "]";
   let depth = 0;
   let quote = null;
   let comment = null; // "line" | "block"
@@ -130,12 +135,12 @@ function scanArrayBody(source, openIndex) {
       body += ch;
       continue;
     }
-    if (ch === "[") {
+    if (ch === open) {
       depth += 1;
       if (depth > 1) body += ch;
       continue;
     }
-    if (ch === "]") {
+    if (ch === close) {
       depth -= 1;
       if (depth === 0) return body;
       body += ch;
@@ -247,7 +252,16 @@ export function compareMirror(serverSource, uiSource, constants = MIRRORED_CONST
  * holds.
  */
 export function extractSwiftArrayLiteral(source, name) {
-  const anchor = new RegExp(`static\\s+let\\s+${name}\\b\\s*(?::[^=]*)?=\\s*\\[`);
+  return stringElements(source, new RegExp(`static\\s+let\\s+${name}\\b\\s*(?::[^=]*)?=\\s*\\[`));
+}
+
+/** The same for Kotlin `val <name> = listOf( … )`. */
+export function extractKotlinListLiteral(source, name) {
+  return stringElements(source, new RegExp(`\\bval\\s+${name}\\b\\s*(?::[^=]*)?=\\s*listOf\\(`));
+}
+
+/** The `"…"` elements of the literal whose opening bracket ends the [anchor] match, or null. */
+function stringElements(source, anchor) {
   const match = anchor.exec(source);
   if (!match) return null;
 
@@ -260,6 +274,22 @@ export function extractSwiftArrayLiteral(source, name) {
   while ((el = elementRe.exec(body)) !== null) elements.push(el[1]);
 
   return elements.length ? elements : null;
+}
+
+/** `compareNativeMirror` for the Android app's lists in RunConfig.kt. */
+export function compareAndroidMirror(serverSource, kotlinSource, mirrored = NATIVE_MIRRORED) {
+  const deltas = Object.entries(mirrored)
+    .map(([constant, name]) =>
+      listDelta(
+        constant,
+        extractArrayLiteral(serverSource, constant),
+        extractKotlinListLiteral(kotlinSource, name),
+        "android",
+        "onlyInAndroid",
+      ),
+    )
+    .filter(Boolean);
+  return { ok: deltas.length === 0, deltas };
 }
 
 /**
@@ -301,6 +331,13 @@ const SIDES = {
     onlyThere: "the Mac picker offers these but task-create rejects them as unknown",
     order: "the Swift order is the order the Mac picker renders",
   },
+  android: {
+    rel: ANDROID_REL,
+    key: "onlyInAndroid",
+    missingThere: 'the Android app silently rewrites a configured default of these to "default"',
+    onlyThere: "the Android picker offers these but task-create rejects them as unknown",
+    order: "the Kotlin order is the order the Android picker renders",
+  },
 };
 
 /** Human-readable lines for one delta. Wording is intentionally untested. */
@@ -311,7 +348,7 @@ function formatDelta(delta, side) {
     const where = delta.missingIn.map((s) => (s === "server" ? SERVER_REL : rel)).join(" and ");
     lines.push(
       `  ${delta.constant}: could not parse the array literal in ${where}` +
-        ` — expected a \`${delta.constant}\` (or its Swift \`static let\` mirror) literal with string elements.`,
+        ` — expected a \`${delta.constant}\` (or its Swift \`static let\` or Kotlin \`listOf\` mirror) literal with string elements.`,
     );
     return lines;
   }
@@ -367,9 +404,11 @@ if (isMainModule()) {
   const serverSource = readFileSync(join(ROOT, SERVER_REL), "utf8");
   const uiSource = readFileSync(join(ROOT, UI_REL), "utf8");
   const nativeSource = readFileSync(join(ROOT, NATIVE_REL), "utf8");
+  const androidSource = readFileSync(join(ROOT, ANDROID_REL), "utf8");
   const results = [
     ["ui", compareMirror(serverSource, uiSource)],
     ["native", compareNativeMirror(serverSource, nativeSource)],
+    ["android", compareAndroidMirror(serverSource, androidSource)],
   ];
 
   const failed = results.filter(([, r]) => !r.ok);
@@ -387,5 +426,7 @@ if (isMainModule()) {
   const counts = MIRRORED_CONSTANTS.map(
     (c) => `${c} (${extractArrayLiteral(serverSource, c).length})`,
   ).join(", ");
-  console.log(`✓ model mirror: ${SERVER_REL} ↔ ${UI_REL} ↔ ${NATIVE_REL} identical — ${counts}`);
+  console.log(
+    `✓ model mirror: ${SERVER_REL} ↔ ${UI_REL} ↔ ${NATIVE_REL} ↔ ${ANDROID_REL} identical — ${counts}`,
+  );
 }

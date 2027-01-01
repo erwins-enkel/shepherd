@@ -370,6 +370,7 @@ import {
 } from "./plan-gate";
 import { operatorEditsBetween, standingOperatorEdits } from "./plan-provenance";
 import type { AnswerAskOutcome } from "./ask-answer-service";
+import type { PromptAnswerOutcome } from "./prompt-answer-service";
 import { slugifyManual } from "./namer";
 import {
   listRepos,
@@ -1261,6 +1262,11 @@ export interface AppDeps {
       requestId?: string,
       onKeys?: (keys: { sent: number; total: number }) => void,
     ): Promise<AnswerAskOutcome>;
+  };
+  /** #4782: types one offered option into an open menu or (y/n) prompt. Absent in tests/envs that
+   *  skip it → `answer-prompt` answers 409. */
+  promptAnswers?: {
+    answer(id: string, promptId: string, optionIndex: number): Promise<PromptAnswerOutcome>;
   };
   /** Snapshot of critic verdicts keyed by session id (+ in-flight run ids); absent in tests that skip it. */
   reviewCache?: {
@@ -2243,15 +2249,19 @@ async function readPairBody(req: Request): Promise<{ code: unknown; name: string
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return json({ error: "invalid body" }, 400);
   }
-  const { code, deviceName } = body as Record<string, unknown>;
+  const { code, deviceName, platform = "ios" } = body as Record<string, unknown>;
   if (deviceName !== undefined && (typeof deviceName !== "string" || deviceName.length > 64)) {
     return json({ error: "deviceName must be at most 64 characters" }, 400);
   }
+  if (platform !== "ios" && platform !== "android") {
+    return json({ error: "platform must be ios or android" }, 400);
+  }
+  const [app, fallback] = platform === "android" ? ["Android", "Android"] : ["iOS", "iPhone"];
   const device =
     String(deviceName ?? "")
       .replace(/[\p{Cc}\p{Cf}]/gu, "")
-      .trim() || "iPhone";
-  return { code, name: `Shepherd for iOS (${device})`.slice(0, ACCESS_TOKEN_NAME_MAX) };
+      .trim() || fallback;
+  return { code, name: `Shepherd for ${app} (${device})`.slice(0, ACCESS_TOKEN_NAME_MAX) };
 }
 
 async function handlePairing({ req, parts, deps }: Ctx): Promise<Response | null> {
@@ -2268,7 +2278,8 @@ async function handlePairing({ req, parts, deps }: Ctx): Promise<Response | null
   if (ctErr) return ctErr;
   const parsed = await readPairBody(req);
   if (parsed instanceof Response) return parsed;
-  if (!svc.consume(parsed.code)) return json({ error: "pairing_code_invalid" }, 401);
+  const outcome = svc.consume(parsed.code);
+  if (outcome !== "ok") return json({ error: `pairing_code_${outcome}` }, 401);
   return json(accessTokens(deps).mint(parsed.name, null, "full"), 201, NO_STORE);
 }
 
@@ -6321,12 +6332,17 @@ async function pushPrefsWrite(req: Request, deps: AppDeps): Promise<Response> {
 // APNs setup and the device list. Every route requires an INTERACTIVE operator session, like the
 // access-token routes: a bearer token neither installs the push key nor reads who gets pushes.
 
+/** How the Android app's User-Agent starts (android/…/ShepherdApp.kt). */
+const ANDROID_APP_UA = "ShepherdAndroid/";
+
 /** One registered device as the settings list shows it — never its endpoint or keys. */
 function pushDeviceView(row: StoredPushSub) {
   const apns = parseApnsEndpoint(row.endpoint);
   return {
     id: pushDeviceId(row.endpoint),
+    // Released Mac apps know only these two; the Android app is told apart by `platform`.
     kind: apns ? ("ios" as const) : ("web" as const),
+    ...(!apns && row.ua.startsWith(ANDROID_APP_UA) ? { platform: "android" as const } : {}),
     environment: apns?.environment ?? null,
     userAgent: row.ua,
     locale: row.locale,
@@ -8742,6 +8758,31 @@ async function handleSessionAnswerAsk({ req, parts, deps }: Ctx): Promise<Respon
       ? body.requestId
       : "-";
   const out = await deps.askAnswers.answer(s.id, body.toolUseId, answers as RawAnswer[], requestId);
+  return out.ok
+    ? json({ result: out.result })
+    : json({ error: out.error, code: out.error }, out.status);
+}
+
+// POST /api/sessions/:id/answer-prompt {promptId, optionIndex} — type one option of the open menu or
+// (y/n) prompt (#4782). `promptId` is the announced `BlockReason.prompt.id`. 409 with nothing typed
+// when that prompt is no longer open or an answer is already being typed. Full scope only, and never
+// on the agent ingress: an agent must not approve its own prompt.
+async function handleSessionAnswerPrompt({ req, parts, deps }: Ctx): Promise<Response | null> {
+  if (!(req.method === "POST" && parts[2] && parts[3] === "answer-prompt" && !parts[4]))
+    return null;
+  const ctErr = requireJsonContentType(req);
+  if (ctErr) return ctErr;
+  const body = (await readJsonBody(req)) as { promptId?: unknown; optionIndex?: unknown } | null;
+  if (
+    typeof body?.promptId !== "string" ||
+    typeof body.optionIndex !== "number" ||
+    !Number.isInteger(body.optionIndex)
+  )
+    return json({ error: "body must be {promptId: string, optionIndex: integer}" }, 400);
+  const s = deps.store.get(parts[2]);
+  if (!s) return json({ error: "not found" }, 404);
+  if (!deps.promptAnswers) return json({ error: "prompt_not_open", code: "prompt_not_open" }, 409);
+  const out = await deps.promptAnswers.answer(s.id, body.promptId, body.optionIndex);
   return out.ok
     ? json({ result: out.result })
     : json({ error: out.error, code: out.error }, out.status);
@@ -12005,6 +12046,7 @@ async function handleSessions(ctx: Ctx): Promise<Response | null> {
     handleSessionPlanEdits,
     handleSessionPlanRevisions,
     handleSessionAnswerAsk,
+    handleSessionAnswerPrompt,
     handleSessionQuestionAnswer,
     handleSessionQuestionAnswerReceipt,
     handleSessionReviewPlan,
@@ -18982,16 +19024,32 @@ const READINESS_TIMEOUT_SEC: Record<string, number> = {
   "POST /api/readiness/overview/issues": 255,
 };
 
+/** Ending a session waits for the agent to stop, the recap hook (15 s) and the worktree removal;
+ *  clearing the merged ones does that per session. Relaunch, replace and resume wait for an agent's
+ *  boot, and a relaunch then ends the original. All of them go on when the socket is cut, so on the
+ *  10s default the operator would see a failure for work that is done. 255 is Bun's maximum. */
+const isSessionLifecycleRoute = (method: string, pathname: string): boolean =>
+  method === "DELETE"
+    ? /^\/api\/sessions\/[^/]+\/?$/.test(pathname)
+    : method === "POST" &&
+      /^\/api\/sessions\/(?:clear-merged|[^/]+\/(?:relaunch|replace|resume))\/?$/.test(pathname);
+
+const fixedTimeoutSec = (method: string, pathname: string): number | undefined =>
+  READINESS_TIMEOUT_SEC[`${method} ${pathname}`] ??
+  (isSessionLifecycleRoute(method, pathname) ? 255 : undefined);
+
 export const slowRequestTimeoutSec = (req: Request, url: URL): number | null => {
-  const readinessSec = READINESS_TIMEOUT_SEC[`${req.method} ${url.pathname}`];
-  if (readinessSec) return readinessSec;
+  const fixedSec = fixedTimeoutSec(req.method, url.pathname);
+  if (fixedSec) return fixedSec;
   if (req.method === "GET") return slowGetTimeoutSec(url);
   if (req.method !== "POST") return null;
   if (url.pathname === "/api/usage/refresh") return 60;
   // answer-ask (#3165) types up to ~4 questions × ~8 keys at ASK_KEY_GAP_MS each (plus a queued
   // steer ahead of it on the serializer), then waits up to 10 s for the verifying PostToolUse.
   // question-answers (#4352) types one single-select question under the same bound.
-  if (/^\/api\/sessions\/[^/]+\/(?:answer-ask|question-answers)$/.test(url.pathname)) return 60;
+  // answer-prompt (#4782) types one key and watches the pane, behind the same steer queue.
+  if (/^\/api\/sessions\/[^/]+\/(?:answer-ask|answer-prompt|question-answers)$/.test(url.pathname))
+    return 60;
   // browser_request_login long-polls up to LOGIN_WAIT_MS (50s) inside one MCP call (#2882).
   // Research publication resolves a credential, creates the issue and verifies it in GitHub.
   if (/^\/api\/sessions\/[^/]+\/(?:mcp|research-report-issue\/?)$/.test(url.pathname)) return 60;
@@ -19013,9 +19071,13 @@ export const slowRequestTimeoutSec = (req: Request, url: URL): number | null => 
   // running. Bun's maximum: a longer hand-off loses only the answer, never the dispatch.
   // A restore waits for a base fetch, a checkout and the boot too. An owed-steps hand-off waits for
   // the agent's input box twice (SessionService.composerWaitMs), with a resume in between; cut, it
-  // would read as undelivered and the operator would send the steps again.
+  // would read as undelivered and the operator would send the steps again. A reply that resumes a
+  // stopped session waits for the boot and the input box as well. Redirecting a waiting task (#2775)
+  // is a create on the chosen machine, cloning the project there first if it has to.
   if (
-    /^\/api\/(?:sessions(?:\/[^/]+\/restore)?|manual-steps\/[^/]+\/handoff)\/?$/.test(url.pathname)
+    /^\/api\/(?:sessions(?:\/[^/]+\/(?:restore|reply))?|manual-steps\/[^/]+\/handoff|remote-dispatches\/[^/]+\/redirect)\/?$/.test(
+      url.pathname,
+    )
   )
     return 255;
   if (url.pathname === "/api/uploads") return 120;

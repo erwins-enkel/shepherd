@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app icon's menu. A package can't be a resource here, so src/debug has a copy for its own. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@drawable/shortcut_dictate_task"
+        android:shortcutId="dictate-task"
+        android:shortcutShortLabel="@string/native_ios_quick_action_dictate_task">
+        <intent
+            android:action="run.shepherd.android.DICTATE_TASK"
+            android:targetClass="run.shepherd.android.ShortcutActivity"
+            android:targetPackage="run.shepherd.android" />
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/shortcut_new_task"
+        android:shortcutId="new-task"
+        android:shortcutShortLabel="@string/native_ios_quick_action_new_task">
+        <intent
+            android:action="run.shepherd.android.NEW_TASK"
+            android:targetClass="run.shepherd.android.ShortcutActivity"
+            android:targetPackage="run.shepherd.android" />
+    </shortcut>
+</shortcuts>

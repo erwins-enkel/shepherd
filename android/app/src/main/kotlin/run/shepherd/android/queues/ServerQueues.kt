@@ -1,0 +1,377 @@
+package run.shepherd.android.queues
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import run.shepherd.android.R
+import run.shepherd.android.actions.ActionLane
+import run.shepherd.android.api.models.HeldQueueEntry
+import run.shepherd.android.api.models.IssueFilterSettings
+import run.shepherd.android.api.models.PostMergeSteps
+import run.shepherd.android.api.models.Recap
+import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.UpNextCachedSnapshot
+import run.shepherd.android.api.models.UpNextItem
+import run.shepherd.android.api.models.UpNextPr
+import run.shepherd.android.herd.HerdLens
+import run.shepherd.android.herd.words
+import run.shepherd.android.merge.ManualSteps
+import run.shepherd.android.server.IssueStart
+import run.shepherd.android.server.QueueServer
+import run.shepherd.android.server.ServerProblem
+import run.shepherd.android.server.ServerProblemException
+import run.shepherd.android.server.SessionFeed
+import run.shepherd.android.server.Versioned
+import run.shepherd.android.server.Written
+
+/**
+ * What one server has beside its running sessions: what could start next, what it holds back, what is finished
+ * and what is still owed after a merge (`QueuesModel.swift`).
+ *
+ * Only what is on the screen is read. Every change is sent once, and what comes of it is read from the server
+ * instead of being assumed here. Used on the main thread.
+ */
+class ServerQueues(
+    private val server: QueueServer,
+    live: Flow<Boolean>,
+    /** How often each kind of change was announced ([SessionFeed.news]). */
+    news: Flow<Map<String, Long>>,
+    /** Puts a session this phone started on the list. */
+    private val list: suspend (Session) -> Unit,
+    private val scope: CoroutineScope,
+) {
+    /** Lets the server look for newer recommendations with the next read. */
+    private var compute = false
+
+    /** The value is null while the server has no recommendations yet. */
+    val upNext =
+        Shown<UpNextCachedSnapshot?>(scope, null) { etag ->
+            server.upNext(compute, etag).also {
+                compute = false
+                if (it is Versioned.New) settleActed(it.value)
+            }
+        }
+    val held = Shown(scope, emptyList<HeldQueueEntry>()) { Versioned.New(server.held(), null) }
+
+    /** Null on a server that has no such filter. */
+    private val savedFilter = Shown<IssueFilterSettings?>(scope, null) { Versioned.New(server.filter(), null) }
+    val finished = Shown(scope, emptyList<Session>()) { server.finished(it) }
+    val recaps = Shown(scope, emptyMap<String, Recap>()) { Versioned.New(server.recaps(), null) }
+    val owed = Shown(scope, emptyList<PostMergeSteps>()) { Versioned.New(server.owed(), null) }
+
+    private fun sources(lens: HerdLens): List<Shown<*>> =
+        when (lens) {
+            HerdLens.Next -> listOf(upNext, held, savedFilter)
+            HerdLens.Done -> listOf(finished, recaps)
+            HerdLens.Open -> listOf(owed)
+            HerdLens.All,
+            HerdLens.Ready -> emptyList()
+        }
+
+    /** Which of them a change concerns. */
+    private val changed =
+        mapOf(
+            SessionFeed.UP_NEXT_CHANGED to listOf(upNext),
+            SessionFeed.HELD_CHANGED to listOf(held),
+            SessionFeed.FILTER_CHANGED to listOf(savedFilter),
+            SessionFeed.STEPS_CHANGED to listOf(owed),
+            SessionFeed.SESSION_ARCHIVED to listOf(finished, recaps),
+            SessionFeed.SESSION_NEW to listOf(finished),
+            SessionFeed.SESSION_RECAP to listOf(recaps),
+        )
+
+    /** How many screens show each of them: beside the finished sessions, one of them may be open. */
+    private val showing = mutableMapOf<HerdLens, Int>()
+
+    private fun shown(): List<Shown<*>> = showing.keys.flatMap(::sources)
+
+    /** Nothing is sent without a connection: what is on the screen may be out of date. */
+    var live by mutableStateOf(false)
+        private set
+
+    /** The operator asked for fresh data and it isn't there yet. */
+    var refreshing by mutableStateOf(false)
+        private set
+
+    init {
+        scope.launch {
+            live.distinctUntilChanged().collect { now ->
+                // Changes may have been missed meanwhile.
+                if (now && !this@ServerQueues.live) shown().forEach { it.read() }
+                this@ServerQueues.live = now
+            }
+        }
+        scope.launch {
+            var seen: Map<String, Long>? = null
+            news.collect { now ->
+                val before = seen
+                seen = now
+                if (before == null) return@collect
+                val names = now.filter { (name, count) -> before[name] != count }.keys
+                val wanted = names.flatMap { changed[it].orEmpty() }.toSet()
+                shown().filter { it in wanted }.forEach { it.read() }
+            }
+        }
+    }
+
+    /** A screen shows [lens] now. It calls [hide] when it goes. */
+    fun show(lens: HerdLens) {
+        showing[lens] = (showing[lens] ?: 0) + 1
+        if (lens == HerdLens.Next) compute = true
+        sources(lens).forEach { it.read() }
+    }
+
+    fun hide(lens: HerdLens) {
+        val left = (showing[lens] ?: return) - 1
+        if (left > 0) {
+            showing[lens] = left
+            return
+        }
+        showing -= lens
+        sources(lens).forEach { it.rest() }
+    }
+
+    /** What the operator asks for by pulling the list down. */
+    fun refresh() {
+        if (refreshing || showing.isEmpty()) return
+        refreshing = true
+        scope.launch {
+            try {
+                val problem = if (HerdLens.Next in showing) recompute() else null
+                shown().map { it.read() }.forEach { it.join() }
+                // The list could be read, but it isn't the fresh one that was asked for.
+                problem?.let(upNext::fail)
+            } finally {
+                refreshing = false
+            }
+        }
+    }
+
+    /** Why it failed; null when it didn't. */
+    private suspend fun recompute(): ServerProblem? =
+        try {
+            server.recompute()
+            null
+        } catch (e: ServerProblemException) {
+            e.problem
+        }
+
+    // What was just acted on leaves the list before the server's next one is there.
+
+    private val acted = mutableStateMapOf<String, Any>()
+
+    fun hides(key: String): Boolean = key in acted
+
+    private fun act(key: String) {
+        val mark = Any()
+        acted[key] = mark
+        scope.launch {
+            // If it is still listed then, it does wait for the operator.
+            delay(HIDDEN_FOR)
+            if (acted[key] === mark) acted -= key
+        }
+    }
+
+    private fun settleActed(snapshot: UpNextCachedSnapshot?) {
+        if (snapshot == null) return
+        val listed =
+            snapshot.sections.flatMap { it.items }.map(UpNextRules::key) + snapshot.pullRequests.orEmpty().map(UpNextPrRules::key)
+        acted.keys.retainAll(listed.toSet())
+    }
+
+    /** As the server has them, without those just acted on. */
+    val recommendations: UpNextCachedSnapshot?
+        get() {
+            val all = upNext.value ?: return null
+            if (acted.isEmpty()) return all
+            return all.copy(
+                sections =
+                    all.sections.map { section ->
+                        val items = section.items.filterNot { hides(UpNextRules.key(it)) }
+                        section.copy(items = items, totalCount = section.totalCount - (section.items.size - items.size))
+                    }
+                    .filter { it.items.isNotEmpty() },
+                pullRequests = all.pullRequests?.filterNot { hides(UpNextPrRules.key(it)) },
+            )
+        }
+
+    /** The repository of each row in [lens]. */
+    fun repoPaths(lens: HerdLens): List<String> =
+        when (lens) {
+            HerdLens.Next ->
+                held.value.map { it.repoPath } +
+                    UpNextPrRules.known(recommendations).map { it.repoPath } +
+                    recommendations?.sections.orEmpty().flatMap { it.items }.map { it.repoPath }
+            HerdLens.Done -> finished.value.map { it.repoPath }
+            HerdLens.Open -> records.map { it.repoPath }
+            HerdLens.All,
+            HerdLens.Ready -> emptyList()
+        }
+
+    // What could start next.
+
+    private fun lane(vararg sources: Shown<*>) = ActionLane({ null }, { sources.forEach { it.read() } }, scope)
+
+    val next = lane(upNext)
+
+    /** The session the last action started; the screen offers to open it. */
+    var started by mutableStateOf<String?>(null)
+
+    fun start(item: UpNextItem) {
+        if (!live || next.busy) return
+        val leaves = {
+            act(UpNextRules.key(item))
+            if (issue.item == item) issue.close()
+        }
+        started = null
+        next.run {
+            val failed = { reason: String? ->
+                if (reason == null) words(R.string.upnext_start_failed, 1)
+                else words(R.string.android_next_not_started, item.number, reason)
+            }
+            when (val result = next.take(server.startIssue(item)) { failed(it.reason) } ?: return@run) {
+                is IssueStart.Started -> {
+                    leaves()
+                    begun(result.session)
+                }
+                IssueStart.Held -> {
+                    leaves()
+                    next.warn(words(R.string.android_newtask_held))
+                    held.read()
+                }
+                is IssueStart.AlreadyWorked -> {
+                    leaves()
+                    next.warn(words(R.string.upnext_already_working, "#${item.number}${result.desig?.let { " · $it" }.orEmpty()}"))
+                }
+                is IssueStart.Failed -> next.fail(failed(result.reason))
+            }
+        }
+    }
+
+    private suspend fun begun(session: Session) {
+        next.done(words(R.string.native_ios_upnext_pr_started, session.desig))
+        started = session.id
+        if (session.host == null) list(session)
+    }
+
+    val issue = IssuePreview(server, scope)
+
+    fun open(item: UpNextItem) {
+        started = null
+        // What became of the last one isn't about this one.
+        if (!next.busy) next.feedback = null
+        issue.open(item)
+    }
+
+    val pullRequest =
+        PrPreview(server, next, { this.live }, scope) { pr, session ->
+            act(UpNextPrRules.key(pr))
+            if (session != null) begun(session)
+        }
+
+    fun open(pr: UpNextPr) {
+        started = null
+        pullRequest.open(pr)
+    }
+
+    // What the server holds back.
+
+    val holding = lane(held)
+
+    fun spawn(entry: HeldQueueEntry) {
+        if (!live) return
+        holding.run {
+            val session = holding.take(server.spawnHeld(entry.id)) { words(R.string.topbar_held_spawn_failed) } ?: return@run
+            holding.done(words(R.string.native_ios_upnext_pr_started, session.desig))
+            if (session.host == null) list(session)
+            held.read()
+        }
+    }
+
+    fun discard(entry: HeldQueueEntry) {
+        if (!live) return
+        holding.run {
+            holding.take(server.discardHeld(entry.id)) { words(R.string.topbar_held_discard_failed) } ?: return@run
+            held.read()
+        }
+    }
+
+    // The filter.
+
+    val filtering = lane(savedFilter)
+
+    /** Shown while it is being saved. */
+    private var wantedFilter by mutableStateOf<IssueFilterSettings?>(null)
+
+    val filter: IssueFilterSettings?
+        get() = wantedFilter ?: savedFilter.value
+
+    fun filter(to: IssueFilterSettings) {
+        val from = savedFilter.value ?: return
+        if (!live || filtering.busy || to == from) return
+        wantedFilter = to
+        filtering.run {
+            try {
+                val saved = server.saveFilter(IssueFilterRules.patch(from, to))
+                filtering.take(saved) { words(R.string.upnext_filter_save_failed) }
+                if (saved is Written.Done) savedFilter.take(saved.value ?: to)
+            } finally {
+                wantedFilter = null
+            }
+        }
+    }
+
+    // What is finished.
+
+    val recap = RecapPreview(server, scope)
+
+    val restoring = lane(finished)
+
+    /** The session [restoring] is about. */
+    var restored by mutableStateOf<String?>(null)
+        private set
+
+    fun restore(session: Session) {
+        if (!live || restoring.busy) return
+        restored = session.id
+        restoring.run {
+            val back =
+                restoring.take(server.restore(session.id)) { words(DoneRules.restoreFailure(it.code)) } ?: return@run
+            restoring.done(words(R.string.restore_done, back.desig))
+            list(back)
+            finished.read()
+        }
+    }
+
+    // What is still owed.
+
+    /** Those with something left to do. */
+    val records: List<PostMergeSteps>
+        get() = owed.value.filter { ManualSteps.owed(it) != null }
+
+    val settling = lane(owed)
+
+    fun tick(record: PostMergeSteps, step: String, done: Boolean) = settle { server.tickStep(record.sessionId, step, done) }
+
+    fun dismiss(record: PostMergeSteps) = settle { server.dismissSteps(record.sessionId) }
+
+    private fun settle(write: suspend () -> Written<Unit>) {
+        if (!live) return
+        settling.run {
+            settling.take(write()) { words(R.string.native_actions_failed, it.reason) } ?: return@run
+            owed.read().join()
+        }
+    }
+
+    private companion object {
+        /** As in the web app. */
+        val HIDDEN_FOR = 2.minutes
+    }
+}

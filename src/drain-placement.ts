@@ -3,9 +3,10 @@
  * The pure half. The drain asks the shared machine choice (`remote-instances/decide.ts`, #2772)
  * only when `placementQuery` says to, and turns its answer into a route with `routeOf`.
  *
- * A spawn's requirements come from its labels, not from a model: `requires-macos` needs Xcode.
- * An epic child also inherits its epic's labels. A spawn without requirements and without a named
- * machine runs here exactly as before, and so does every spawn while no other machine is registered.
+ * A spawn's requirements come from its labels, not from a model: `requires-macos` needs Xcode,
+ * `requires-android-sdk` the Android SDK. An epic child also inherits its epic's labels. A spawn
+ * without requirements and without a named machine runs here unasked. While no other machine is
+ * registered, so does one that needs Xcode; the Android SDK is checked here even then.
  *
  * A spawn that belongs elsewhere but cannot go there now holds the drain with a reason instead of
  * starting here: the machine is out of reach, the named machine is unfit, no machine fits, or the
@@ -19,6 +20,7 @@ import { withImplied } from "./requirements-classify-core";
 /** Labels that call for capabilities, matched case-insensitively. */
 const LABEL_REQUIREMENTS: Readonly<Record<string, readonly Capability[]>> = {
   "requires-macos": ["xcode"],
+  "requires-android-sdk": ["android-sdk"],
 };
 
 /** The requirements `labels` call for, with what they imply; sorted, deduplicated. */
@@ -36,11 +38,18 @@ export interface RouteInput {
   active: boolean;
 }
 
-/** null = the spawn runs here without asking the machine choice (today's behaviour); otherwise the
- *  override to ask it with. */
+/** Checked on this machine too when it is the only one, so the spawn waits instead of starting
+ *  where it cannot work. */
+const CHECKED_ALONE: ReadonlySet<Capability> = new Set(["android-sdk"]);
+
+/** null = the spawn runs here without asking the machine choice; otherwise the override to ask it
+ *  with. */
 export function placementQuery(input: RouteInput): { override: string | null } | null {
   if (input.machine === null) {
-    return input.active && input.requirements.length > 0 ? { override: null } : null;
+    const ask = input.active
+      ? input.requirements.length > 0
+      : input.requirements.some((r) => CHECKED_ALONE.has(r));
+    return ask ? { override: null } : null;
   }
   if (input.machine === input.selfId && input.requirements.length === 0) return null;
   return { override: input.machine };

@@ -36,6 +36,16 @@ describe("requirementsFromLabels", () => {
     expect(requirementsFromLabels(["Requires-MacOS"])).toEqual(["xcode"]);
   });
 
+  test("requires-android-sdk calls for the Android SDK, next to Xcode when both are set", () => {
+    expect(requirementsFromLabels(["android-app", "Requires-Android-SDK"])).toEqual([
+      "android-sdk",
+    ]);
+    expect(requirementsFromLabels(["requires-macos", "requires-android-sdk"])).toEqual([
+      "android-sdk",
+      "xcode",
+    ]);
+  });
+
   test("other labels call for nothing, duplicates collapse", () => {
     expect(requirementsFromLabels(["parity", "enhancement"])).toEqual([]);
     expect(requirementsFromLabels(["requires-macos", "requires-macos"])).toEqual(["xcode"]);
@@ -53,7 +63,13 @@ describe("placementQuery", () => {
     expect(placementQuery({ ...base, requirements: ["xcode"] })).toEqual({ override: null });
   });
 
-  test("with no other machine registered, requirements change nothing", () => {
+  test("the Android SDK is checked here even with no other machine registered", () => {
+    const alone = { ...base, active: false };
+    expect(placementQuery({ ...alone, requirements: ["android-sdk"] })).toEqual({ override: null });
+    expect(placementQuery(alone)).toBeNull();
+  });
+
+  test("with no other machine registered, Xcode is not checked", () => {
     expect(placementQuery({ ...base, requirements: ["xcode"], active: false })).toBeNull();
   });
 

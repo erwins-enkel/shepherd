@@ -342,6 +342,12 @@ components:
         deviceName:
           type: string
           maxLength: 64
+        platform:
+          type: string
+          enum:
+            - ios
+            - android
+          description: The pairing app, named in the token. Absent means ios. Older servers ignore it.
     AccessTokenMintRequest:
       type: object
       additionalProperties: false
@@ -1003,6 +1009,16 @@ components:
     Session:
       type: object
       additionalProperties: true
+      x-shepherd-kotlin-properties:
+        egressDegraded:
+          type: boolean
+          description: The session runs in the autonomous sandbox without its egress allowlist.
+        codexLaunchId:
+          type: string
+          description: Id Shepherd gave the Codex launch; empty or absent when it launched without one.
+        manualStepsAckedAt:
+          type: integer
+          description: When the operator acknowledged the manual steps that are due before the merge; null while nobody has.
       required:
         - id
         - desig
@@ -1272,6 +1288,13 @@ components:
       type: object
       additionalProperties: true
       description: What the session was launched with, recorded when it was created; null on sessions older than the record. Only `placement` is described for clients; the other members are this server's own launch record and may change.
+      x-shepherd-kotlin-properties:
+        submittedChoices:
+          type: object
+          properties:
+            sandboxProfile:
+              description: The sandbox chosen for this task; null when it took the repo's default.
+              $ref: "#/components/schemas/SandboxProfile"
       properties:
         placement:
           $ref: "#/components/schemas/Placement"
@@ -1286,7 +1309,7 @@ components:
         - instanceId
         - name
         - platform
-      description: "Set only on a session mirrored from a connected machine. Absent on this instance's own sessions. Mirrored session updates carry the same `host` and `connection`. Its actions and reads under `/api/sessions/{id}` are forwarded to the machine when they are on the forwarded list (reply, interrupt, archive and its leftovers, go, answer-plan-questions, plan-delivery/confirm and plan-delivery/retry, the plan and its edits, answer-ask, keyed question answers and their receipts, rename, amendments, autopilot, automerge, ready, artifact hiding, diff and its annotations, messages, activity, usage, worktree and scratchpad listings, downloads and upload, and the preview: its start, stop and where it opens, a URL on the machine's own host); any other route answers 409 `remote_unsupported`, an id more than one machine reports 409 `remote_ambiguous`, and a machine that gives no usable answer 502 `machine_unreachable`, `machine_timeout` or `machine_unauthorized`."
+      description: "Set only on a session mirrored from a connected machine. Absent on this instance's own sessions. Mirrored session updates carry the same `host` and `connection`. Its actions and reads under `/api/sessions/{id}` are forwarded to the machine when they are on the forwarded list (reply, interrupt, archive and its leftovers, go, answer-plan-questions, plan-delivery/confirm and plan-delivery/retry, the plan and its edits, answer-ask, answer-prompt, keyed question answers and their receipts, rename, amendments, autopilot, automerge, ready, artifact hiding, diff and its annotations, messages, activity, usage, worktree and scratchpad listings, downloads and upload, and the preview: its start, stop and where it opens, a URL on the machine's own host); any other route answers 409 `remote_unsupported`, an id more than one machine reports 409 `remote_ambiguous`, and a machine that gives no usable answer 502 `machine_unreachable`, `machine_timeout` or `machine_unauthorized`."
       properties:
         instanceId:
           type: string
@@ -1707,6 +1730,14 @@ components:
         - code
         - error
       description: "Why POST /api/sessions would refuse the task, as it would answer it. no_suitable_machine (422): no machine fits — `missing` lists the capabilities no connected machine that could run the project — with a checkout or able to clone it — has (all of them with `together` when none has them together). `elsewhere` (connected machines that would fit but have no checkout) is sent by older instances only: current ones clone the project there instead. missing_capabilities (422): the named machine lacks requirements — `host` and `missing` as {capability, reason}; reason not_verified when no fresh report confirms one. remote_target_unknown, remote_target_unavailable, remote_target_unreleased, remote_project_missing, remote_project_unknown: the named machine cannot take a task (see POST /api/sessions)."
+      x-shepherd-kotlin-properties:
+        missing:
+          type: array
+          description: The missing capabilities, as IDs (no_suitable_machine) or as {capability, reason} (missing_capabilities).
+          items:
+            oneOf:
+              - type: string
+              - type: object
       properties:
         code:
           type: string
@@ -1818,8 +1849,7 @@ components:
       properties:
         path:
           type: string
-          description: A repo-relative file path
-          valid as a protectedPaths entry.: null
+          description: A repo-relative file path, valid as a protectedPaths entry.
         tier:
           type: string
           enum:
@@ -1984,6 +2014,54 @@ components:
             $ref: "#/components/schemas/PendingAsk"
         plan:
           $ref: "#/components/schemas/PendingPlan"
+        prompt:
+          $ref: "#/components/schemas/BlockPrompt"
+    BlockPrompt:
+      type: object
+      additionalProperties: true
+      description: What an open menu or (y/n) prompt asks. Answer it with POST /api/sessions/{id}/answer-prompt. A server that sends no `prompt` with such a block has no such route.
+      required:
+        - id
+        - text
+        - partial
+        - answerable
+      properties:
+        id:
+          type: string
+          description: One occurrence. A changed prompt, or the same one asked again, has a new id.
+        text:
+          type: array
+          description: The visible terminal lines of the prompt, without its options. Untrusted.
+          items:
+            type: string
+        partial:
+          type: boolean
+          description: The start of the prompt may be out of view.
+        answerable:
+          type: boolean
+          description: Whether answer-prompt accepts the options of this block. False for questions, for menus it can't answer with one key, and for a (y/n) line that no longer waits for its answer.
+    AnswerPromptRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - promptId
+        - optionIndex
+      properties:
+        promptId:
+          type: string
+          description: The `prompt.id` of the block.
+        optionIndex:
+          type: integer
+          description: Zero-based index into the `options` of the block.
+    AnswerPromptResult:
+      type: object
+      additionalProperties: true
+      required:
+        - result
+      properties:
+        result:
+          type: string
+          description: "`answered`: the prompt went away. `unverified`: the option was typed, but the terminal still shows the prompt 3 s later. Its block then carries a new prompt id."
     PendingPlan:
       type: object
       additionalProperties: true
@@ -2603,8 +2681,7 @@ components:
           description: Positive.
         url:
           type: string
-          description: An http(s) URL
-          at most 2048 characters.: null
+          description: An http(s) URL, at most 2048 characters.
         title:
           type: string
           maxLength: 500
@@ -3388,9 +3465,7 @@ components:
           type: string
         type:
           type: string
-          description: Short kebab-case prompt type (feature
-          bugfix: null
-          …).: null
+          description: Short kebab-case prompt type (feature, bugfix, …).
         style:
           $ref: "#/components/schemas/SteeringPromptStyle"
     SteeringSteerLabel:
@@ -7320,8 +7395,7 @@ components:
       properties:
         id:
           type: string
-          description: Chosen by the client
-          unique within the request.: null
+          description: Chosen by the client, unique within the request.
         kind:
           $ref: "#/components/schemas/PlanEditKind"
         section:
@@ -7393,8 +7467,7 @@ components:
           type: string
         reason:
           type: string
-          description: Why. For a comment
-          the note itself.: null
+          description: Why. For a comment, the note itself.
         revision:
           type: integer
           description: The revision that made this edit.
@@ -9644,19 +9717,16 @@ components:
           type: array
           items:
             type: string
-          description: Distinct non-viewer authors of those in-flight child PRs
-          sorted.: null
+          description: Distinct non-viewer authors of those in-flight child PRs, sorted.
         assignedOthers:
           type: array
           items:
             type: string
-          description: Parent assignees other than the viewer
-          sorted.: null
+          description: Parent assignees other than the viewer, sorted.
         authoredByOther:
           type: string
           nullable: true
-          description: Parent author when it is not the viewer
-          else null.: null
+          description: Parent author when it is not the viewer, else null.
     EpicListing:
       type: object
       additionalProperties: true
@@ -10130,13 +10200,16 @@ components:
         agentProvider:
           allOf:
             - $ref: "#/components/schemas/AgentProvider"
+          x-shepherd-kotlin-free-form: true
           nullable: true
         model:
           type: string
           nullable: true
+          x-shepherd-kotlin-free-form: true
         effort:
           type: string
           nullable: true
+          x-shepherd-kotlin-free-form: true
         ignoreUsageCeiling:
           type: boolean
         landing:
@@ -10147,6 +10220,7 @@ components:
         machine:
           type: string
           nullable: true
+          x-shepherd-kotlin-free-form: true
     EpicUpdateResult:
       description: "PUT /api/epic and POST /api/epic/approve-next answer the re-assembled Epic, or `{ok: true}` when the drain can no longer assemble it (the run was still saved / approved)."
       oneOf:
@@ -10269,6 +10343,7 @@ components:
           description: The option id to preselect — the enabled confined fix, else trusted as the only way; null without options.
     EpicAutoFixState:
       type: object
+      x-shepherd-kotlin-free-form: true
       additionalProperties: false
       description: "Settings a fix writes, or what they held before (the `previous` Undo sends back as `restore`): the repo's stored sandbox setting and/or the epic's CLI settings. Only the fields in play; at least one. model is checked against agentProvider as in EpicRunPatch."
       minProperties: 1
@@ -13257,6 +13332,82 @@ components:
           type: boolean
         ci:
           type: boolean
+    PushKey:
+      type: object
+      additionalProperties: true
+      required:
+        - publicKey
+      properties:
+        publicKey:
+          type: string
+          nullable: true
+          description: The server's VAPID public key, base64url without padding; null when the server has no push.
+    PushSubscriptionKeys:
+      type: object
+      additionalProperties: false
+      required:
+        - p256dh
+        - auth
+      properties:
+        p256dh:
+          type: string
+          description: The device's P-256 public key, uncompressed, base64url.
+        auth:
+          type: string
+          description: The device's auth secret, base64url.
+    PushSubscriptionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - endpoint
+        - keys
+      properties:
+        endpoint:
+          type: string
+          description: Where the push service takes messages for this device. Must be a public https URL.
+        keys:
+          $ref: "#/components/schemas/PushSubscriptionKeys"
+        locale:
+          type: string
+          description: Notification language for this device (en or de; anything else reads as en).
+        coveredInstances:
+          type: array
+          maxItems: 64
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+          description: As in ApnsRegistration.
+        relayRemote:
+          type: boolean
+          description: As in ApnsRegistration.
+    PushEndpointRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - endpoint
+      properties:
+        endpoint:
+          type: string
+    PushPrefs:
+      type: object
+      additionalProperties: true
+      required:
+        - categories
+      properties:
+        categories:
+          $ref: "#/components/schemas/PushCategories"
+    PushPrefsRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - endpoint
+        - categories
+      properties:
+        endpoint:
+          type: string
+        categories:
+          $ref: "#/components/schemas/PushCategories"
     PushDevice:
       type: object
       additionalProperties: true
@@ -13278,6 +13429,10 @@ components:
           enum:
             - ios
             - web
+          description: How the device is reached. The Android app is reached by Web Push, so it is web; see platform.
+        platform:
+          type: string
+          description: The app a web device belongs to. Absent for browsers and iOS devices, and on older servers.
         environment:
           type: string
           nullable: true
@@ -13915,6 +14070,7 @@ components:
         rules:
           $ref: "#/components/schemas/RepoRulesPatch"
         leitrechner:
+          x-shepherd-kotlin-free-form: true
           type: string
           nullable: true
     RepoConfigNotification:
@@ -14700,7 +14856,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "401":
-          description: Invalid, expired or used invitation (pairing_code_invalid).
+          description: "Invitation refused: pairing_code_expired, pairing_code_used, or pairing_code_invalid when the server does not know the code. Older servers always answer pairing_code_invalid."
           content:
             application/json:
               schema:
@@ -16249,7 +16405,7 @@ paths:
           type: string
     post:
       operationId: replySession
-      description: Steer a running session with operator free text. The text is delivered to the session's live agent pane; with `resume`, a stopped session that has a conversation is resumed first. An unknown id, an unreachable herdr, or a dead pane that is not (or cannot be) resumed is 404 — a normal outcome for a caller whose session list is a tick stale.
+      description: Steer a running session with operator free text. The text is delivered to the session's live agent pane; with `resume`, a stopped session that has a conversation is resumed first and gets the text once its input box shows, which can take longer than 30 s. An unknown id, an unreachable herdr, a dead pane that is not (or cannot be) resumed, or a resumed agent that shows no input box is 404 — a normal outcome for a caller whose session list is a tick stale.
       requestBody:
         required: true
         content:
@@ -16278,7 +16434,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: Unknown id, or the session has no live agent pane and was not resumed.
+          description: Unknown id, the session has no live agent pane and was not resumed, or the resumed agent showed no input box. Nothing was sent.
           content:
             application/json:
               schema:
@@ -18576,6 +18732,49 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: '"ask_not_open" — no open dialog with that toolUseId (answered in the terminal first, or not a supported provider), nothing was typed; "ask_in_flight" — an answer is already being typed; "ask_interrupted" — typing stopped after some keys reached the terminal, so what landed is unknown. `code` repeats `error`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/sessions/{id}/answer-prompt:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: answerPrompt
+      description: Type one offered option into the open menu or (y/n) prompt (#4782). The terminal is read again right before typing, and nothing is typed unless it still shows the named prompt. A prompt id is good for one answer. Needs a `full` token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnswerPromptRequest"
+      responses:
+        "200":
+          description: The option was typed; `result` says whether the prompt went away.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnswerPromptResult"
+        "400":
+          description: Malformed body, or "option_not_offered" — the prompt does not offer that option. Nothing was typed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Unknown id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: '"prompt_not_open" — the prompt changed or was already answered, nothing was typed; "prompt_in_flight" — an answer is already being typed; "terminal_unreachable" — the terminal could not be read or written. `code` repeats `error`.'
           content:
             application/json:
               schema:
@@ -22061,6 +22260,124 @@ paths:
                 $ref: "#/components/schemas/Error"
         "502":
           description: Handler refusal; see the verified status matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/push/vapid:
+    get:
+      operationId: getPushKey
+      description: The key a device registers with at its push service (Web Push, RFC 8292).
+      responses:
+        "200":
+          description: The key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushKey"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/push/subscribe:
+    post:
+      operationId: subscribePush
+      description: Registers a browser or the Android app for Web Push. Registering the same endpoint again keeps its categories.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushSubscriptionRequest"
+      responses:
+        "200":
+          description: Registered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: Malformed subscription or relay fields, or an endpoint that is no public https URL.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/push/unsubscribe:
+    post:
+      operationId: unsubscribePush
+      description: Removes the device with this endpoint. Also succeeds when there is none.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushEndpointRequest"
+      responses:
+        "200":
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: Malformed body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/push/prefs:
+    get:
+      operationId: getPushPrefs
+      description: Which notification categories the device receives. All are on for an unknown endpoint.
+      parameters:
+        - name: endpoint
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The categories.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushPrefs"
+        "400":
+          description: The endpoint is missing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: setPushPrefs
+      description: Sets which notification categories the device receives.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushPrefsRequest"
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: Malformed body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No device is registered with this endpoint.
           content:
             application/json:
               schema:

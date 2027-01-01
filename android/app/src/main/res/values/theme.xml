@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Only the window before Compose draws. The app's colours live in Palette.kt. -->
+    <color name="window_background">#0A0D0C</color>
+    <color name="launcher_background">#0F1413</color>
+
+    <style name="Theme.Shepherd" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+</resources>

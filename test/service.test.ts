@@ -11559,6 +11559,19 @@ test("typeKeys writes one key per send and re-checks stillValid AFTER each gap (
   expect(sent).toEqual([{ target: "term_a", text: "1" }]);
 });
 
+test("typeKeys waits for an asynchronous check; one that fails types nothing (#4782)", async () => {
+  const { service, session, sent } = interruptHarness({
+    agents: [liveAgent("term_a", "blocked")],
+  });
+  expect(await service.typeKeys(session.id, ["1"], 0, async () => false)).toBe(0);
+  expect(await service.typeKeys(session.id, ["1"], 0, () => Promise.reject(new Error("x")))).toBe(
+    0,
+  );
+  expect(sent).toEqual([]);
+  expect(await service.typeKeys(session.id, ["1"], 0, async () => true)).toBe(1);
+  expect(sent).toEqual([{ target: "term_a", text: "1" }]);
+});
+
 const inputBox = ["done.", "─".repeat(40), "❯ ", "─".repeat(40), "  ? for shortcuts"].join("\n");
 
 test("operatorReply awaitComposer: waits out a booting pane instead of typing or resuming", async () => {

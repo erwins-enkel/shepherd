@@ -1,0 +1,25 @@
+{
+  "area": "Several servers and machines",
+  "features": [
+    {
+      "id": "several-servers",
+      "feature": "Several connected servers in one list",
+      "ios": [
+        "MultiServer/IOSServerHub.swift",
+        "MultiServer/IOSServerControls.swift",
+        "MultiServer/IOSServerRuntimeView.swift",
+        "MultiServer/IOSInstanceIdentity.swift",
+        "MultiServer/IOSMergedSessionPresentation.swift",
+        "MultiServer/IOSHerdStatus.swift"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "machines",
+      "feature": "Sessions and epics of connected machines",
+      "ios": ["Sessions/IOSRemoteSessionDetailView.swift", "MultiServer/IOSRemoteEpics.swift"],
+      "status": "partial",
+      "reason": "Epics of connected machines are missing. Their sessions can be read, answered and written to, but not merged or ended, and plans not decided (#4839)."
+    }
+  ]
+}

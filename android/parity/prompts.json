@@ -1,0 +1,23 @@
+{
+  "area": "Questions and permission prompts",
+  "features": [
+    {
+      "id": "questions",
+      "feature": "Answer an agent's questions",
+      "ios": ["Plan/IOSAskViews.swift", "Plan/IOSQuestionFormView.swift"],
+      "status": "done"
+    },
+    {
+      "id": "gh-permissions",
+      "feature": "Decide GitHub permission requests",
+      "ios": ["Actions/IOSGhGrants.swift", "Actions/IOSGhGrantViews.swift"],
+      "status": "done"
+    },
+    {
+      "id": "terminal-dialogs",
+      "feature": "Answer permission prompts and yes/no dialogs",
+      "ios": ["Terminal/IOSTerminalDialog.swift"],
+      "status": "done"
+    }
+  ]
+}

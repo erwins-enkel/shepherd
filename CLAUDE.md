@@ -7,7 +7,8 @@ the marketing site). Plus `native/`, a Swift package (`ShepherdKit`) generated f
 `bun run gen:contract-swift`) — build and test it with `swift build --package-path native` and
 targeted `swift test --package-path native --filter <test>`, never with `bun`. See `native/README.md`. And `cli/`, the Rust
 `shepherd` CLI (Cargo crate), whose client is generated at build time from
-`contracts/openapi.rust.yaml` — see `docs/cli.md`.
+`contracts/openapi.rust.yaml` — see `docs/cli.md`. And `android/`, the Android app (Gradle, Kotlin) —
+see [Android](#android).
 
 > Conventions for UI, i18n, feature announcements and the glossary live in `.claude/rules/` and
 > load automatically when you touch the files they govern. They are published under
@@ -36,6 +37,7 @@ changes, relevant static checks suffice. Report which tests ran and which checks
 | `extension/` | `bun run test <path>` from `extension/`                                    |
 | `native/`    | `swift test --package-path native --filter <TestClass/testMethod>`         |
 | `cli/`       | `cargo test --locked --manifest-path cli/Cargo.toml <testfilter>`          |
+| `android/`   | `./gradlew :app:testDebugUnitTest --tests '*<TestClass>'` from `android/`  |
 
 Never run unqualified `bun test`: it discovers the wrong file set, and UI/extension tests
 require Vitest. Do not use root `bun run test <file>` to narrow a run: that script already
@@ -58,6 +60,26 @@ Deps for root, `ui/` and `extension/` install themselves — the `ensure-deps.sh
 `bun install` in root, `ui/` and `extension/` when `node_modules` is absent. It does **not**
 cover `docs-site/` or `site/`: run `bun install` there by hand before building or checking
 either.
+
+## Android
+
+`android/` is a native Kotlin app (`run.shepherd.android`, Android 10+) in Jetpack Compose, modelled
+on the iPhone app and chat only: no terminal, no `/pty` connection. Build and test it with
+`./gradlew`, never with Bun. See `android/README.md`.
+
+- **Nothing about the server is hand-typed.** `:client` is generated at build time from
+  `contracts/openapi.kotlin.yaml` (derived from `contracts/openapi.yaml` by
+  `bun run gen:contract-kotlin`).
+- **No text is hard-coded.** `R.string.*` comes from `ui/messages/*.json` at build time. Add a new
+  text there, in both languages.
+- **Tests:** `:app:testDebugUnitTest`, `:client:test` and `:build-logic:test`, narrowed with
+  `--tests`. Run `:app:lintDebug` for changed app code. Port the Swift test cases along with a rule.
+- **Parity:** a change to an Android feature updates its entry in `android/parity/`. A new Swift file
+  in the iPhone app needs one too. `bun run check:android-parity` prints the table and fails on gaps.
+- **Release notes:** a `feat`, `fix` or `perf` pull request that changes the app adds
+  `android/release-notes/<topic>.json` with one sentence for testers, `en` and `de`, at most 110
+  characters each. CI fails without it.
+- **Builds for testers** come from `.github/workflows/android-play.yml`; see `android/PLAYSTORE.md`.
 
 ## Before you stop
 

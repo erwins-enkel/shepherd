@@ -261,10 +261,14 @@ The drain uses the same automatic choice for each epic child and each backlog is
 epic still runs on the Shepherd that leads it: its run, forecast and landing stay there. A child
 that needs another machine is sent there.
 
-- **Labels say what a child needs.** A child labelled `requires-macos`, or a child of an epic
-  labelled so, needs Xcode. It goes to a connected machine whose capability check has Xcode. A
-  child without such a label runs on the Shepherd that leads the epic, as before. Nothing is read
-  from the child's text.
+- **Labels say what a child needs.** `requires-macos` means Xcode, `requires-android-sdk` the Android
+  SDK. The label counts on the child or on its epic. The child goes to a machine whose capability
+  check has what it needs, the Shepherd that leads the epic included. If none has it, the drain holds
+  and names what is missing. A child without such a label runs on the Shepherd that leads the epic.
+  Nothing is read from the child's text.
+- **Without another machine registered,** `requires-android-sdk` is still checked: the child starts
+  here only if this machine has the Android SDK, and otherwise waits. `requires-macos` is not checked
+  then, and the child starts here.
 - **Or name the machine.** The epic's run settings have a **Machine** field while another machine is
   registered: **Automatic** (the labels decide), this machine, or a connected machine. A named
   machine takes every child of the epic, labels or not.

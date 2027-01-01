@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- As src/main/res/xml/shortcuts.xml, for the package of the debug build. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@drawable/shortcut_dictate_task"
+        android:shortcutId="dictate-task"
+        android:shortcutShortLabel="@string/native_ios_quick_action_dictate_task">
+        <intent
+            android:action="run.shepherd.android.DICTATE_TASK"
+            android:targetClass="run.shepherd.android.ShortcutActivity"
+            android:targetPackage="run.shepherd.android.dev" />
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/shortcut_new_task"
+        android:shortcutId="new-task"
+        android:shortcutShortLabel="@string/native_ios_quick_action_new_task">
+        <intent
+            android:action="run.shepherd.android.NEW_TASK"
+            android:targetClass="run.shepherd.android.ShortcutActivity"
+            android:targetPackage="run.shepherd.android.dev" />
+    </shortcut>
+</shortcuts>

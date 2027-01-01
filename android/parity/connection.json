@@ -1,0 +1,48 @@
+{
+  "area": "Servers and connection",
+  "features": [
+    {
+      "id": "server-address",
+      "feature": "Enter a server address, see whether it is reachable and its version",
+      "ios": ["Welcome/RemoteServerFormView.swift", "Connection/ConnectionStatusView.swift"],
+      "status": "done"
+    },
+    {
+      "id": "sign-in",
+      "feature": "Sign in with the operator password",
+      "ios": ["Welcome/LoginSheet.swift"],
+      "status": "done"
+    },
+    {
+      "id": "pairing",
+      "feature": "Connect by scanning the pairing QR code",
+      "ios": ["Welcome/PairingSheet.swift"],
+      "status": "done"
+    },
+    {
+      "id": "saved-servers",
+      "feature": "List, reconnect and remove saved servers",
+      "ios": ["Welcome/ServerListView.swift"],
+      "status": "done"
+    },
+    {
+      "id": "reconnect",
+      "feature": "Reconnect with a countdown after a lost connection",
+      "ios": ["Connection/IOSReconnectState.swift"],
+      "status": "partial",
+      "reason": "Reconnects by itself and says since when the list is out of date, but shows no countdown."
+    },
+    {
+      "id": "latency",
+      "feature": "Latency display",
+      "ios": ["Connection/IOSLatencyIndicator.swift", "Connection/IOSLatencyMonitor.swift"],
+      "status": "done"
+    },
+    {
+      "id": "server-update",
+      "feature": "Update the server when it and the app disagree on versions",
+      "ios": ["Connection/IOSServerUpdateSheet.swift"],
+      "status": "done"
+    }
+  ]
+}

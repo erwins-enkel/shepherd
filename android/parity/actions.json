@@ -1,0 +1,52 @@
+{
+  "area": "Session actions",
+  "features": [
+    {
+      "id": "session-actions",
+      "feature": "Rename, stop, resume, archive and other session actions",
+      "ios": [
+        "Actions/IOSSessionActions.swift",
+        "Actions/IOSSessionActionBar.swift",
+        "Actions/IOSActionEditorSheet.swift"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "decommission",
+      "feature": "Decommission a session with a confirmation",
+      "ios": ["Actions/IOSDecommissionSheet.swift"],
+      "status": "done"
+    },
+    {
+      "id": "continue-with",
+      "feature": "Continue with another agent or in a new session",
+      "ios": ["Actions/IOSContinueWithSheet.swift"],
+      "status": "partial",
+      "reason": "Another CLI, model and effort work. Moving to another machine is missing (#4835)."
+    },
+    {
+      "id": "pulse",
+      "feature": "Suggested next actions",
+      "ios": ["Actions/IOSPulseActions.swift", "Actions/IOSPulseActionStrip.swift"],
+      "status": "partial",
+      "reason": "Not for sessions of connected machines: the iPhone app shows them what it found, without the actions (#4839)."
+    },
+    {
+      "id": "progress",
+      "feature": "Progress strip",
+      "ios": ["Actions/IOSProgressStrip.swift"],
+      "status": "done"
+    },
+    {
+      "id": "steers",
+      "feature": "Saved steers: send, edit, reorder",
+      "ios": [
+        "Steers/IOSSteerEditorSheet.swift",
+        "Steers/IOSSteerSwipe.swift",
+        "Steers/IOSSteerViews.swift"
+      ],
+      "status": "partial",
+      "reason": "Icon-only chips are missing. The terminal keys of the panel are left out with the terminal (#4845)."
+    }
+  ]
+}

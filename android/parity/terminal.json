@@ -1,0 +1,34 @@
+{
+  "area": "Terminal",
+  "features": [
+    {
+      "id": "terminal",
+      "feature": "Terminal view with reconnect, scrolling and text selection",
+      "ios": [
+        "Terminal/IOSTerminalController.swift",
+        "Terminal/IOSTerminalHostView.swift",
+        "Terminal/IOSTerminalPane.swift",
+        "Terminal/IOSTerminalPresentation.swift",
+        "Terminal/IOSTerminalStyle.swift",
+        "Terminal/IOSTerminalTextSelection.swift",
+        "Terminal/IOSTerminalWheel.swift",
+        "Connection/IOSTerminalConnection.swift",
+        "Connection/IOSTerminalReconnectPanel.swift"
+      ],
+      "status": "omitted",
+      "reason": "The epic is chat only: the terminal opens in the browser."
+    },
+    {
+      "id": "terminal-input",
+      "feature": "Terminal keys, reply bar and prompt suggestion",
+      "ios": [
+        "Terminal/IOSTerminalInputBar.swift",
+        "Terminal/IOSTerminalKey.swift",
+        "Terminal/IOSTerminalReplyBar.swift",
+        "Terminal/IOSTerminalSuggestion.swift"
+      ],
+      "status": "omitted",
+      "reason": "The epic is chat only: the terminal opens in the browser. The iPhone app reads the prompt suggestion from the terminal's screen; the server doesn't offer it as data."
+    }
+  ]
+}

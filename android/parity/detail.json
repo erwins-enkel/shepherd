@@ -1,0 +1,58 @@
+{
+  "area": "Session detail and chat",
+  "features": [
+    {
+      "id": "detail",
+      "feature": "Session detail with tabs, header and info",
+      "ios": ["Sessions/SessionDetailView.swift", "Actions/IOSSessionChromeActions.swift"],
+      "status": "partial",
+      "reason": "The pull request tab and the recap's visual blocks are missing (#4840)."
+    },
+    {
+      "id": "chat",
+      "feature": "Read the conversation and reply",
+      "ios": ["Sessions/IOSChatModel.swift", "Sessions/IOSChatView.swift"],
+      "status": "done"
+    },
+    {
+      "id": "reply-attachments",
+      "feature": "Attach photos to a reply",
+      "ios": ["Terminal/IOSReplyAttachments.swift"],
+      "status": "partial",
+      "reason": "Photos, videos, files and a copied image work. Taking a new photo from the chat is missing (#4845)."
+    },
+    {
+      "id": "activity",
+      "feature": "Activity tab with subagents",
+      "ios": [
+        "Sessions/ActivityView.swift",
+        "Sessions/IOSSubagentSection.swift",
+        "Sessions/IOSVisibleActivityRecovery.swift"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "handoff",
+      "feature": "CLI handoff status",
+      "ios": ["Sessions/IOSProviderHandoffStrip.swift"],
+      "status": "done"
+    },
+    {
+      "id": "integrated-note",
+      "feature": "Note on work merged into an epic",
+      "ios": ["Sessions/IOSIntegratedNote.swift"],
+      "status": "done"
+    },
+    {
+      "id": "codex-speed",
+      "feature": "Codex speed control",
+      "ios": [
+        "Sessions/IOSCodexSpeedControl.swift",
+        "Sessions/IOSCodexSpeedSheet.swift",
+        "Sessions/IOSCodexSpeedStrip.swift"
+      ],
+      "status": "partial",
+      "reason": "The server accepts a new speed only from an operator signed in with the password, never with an access token. The app shows the speed and says so (#4843)."
+    }
+  ]
+}

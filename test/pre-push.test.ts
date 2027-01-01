@@ -182,6 +182,7 @@ test("affectedCodeLanes: maps each package to its own lane, fails open on global
     [["native/scripts/gen-strings.ts"], ["tsc"]],
     [["extension/src/a.ts"], ["ext"]],
     [["cli/src/main.rs"], []],
+    [["android/app/build.gradle.kts"], []],
     [["site/src/index.astro", "docs-site/x.md"], []],
     [
       ["ui/src/a.svelte", "src/b.ts"],

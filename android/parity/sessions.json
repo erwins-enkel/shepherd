@@ -1,0 +1,37 @@
+{
+  "area": "Session list",
+  "features": [
+    {
+      "id": "list",
+      "feature": "Sessions in lifecycle groups, with filters and grouping",
+      "ios": [
+        "Sessions/SessionListView.swift",
+        "Sessions/SessionListControls.swift",
+        "Sessions/SessionListPresentation.swift",
+        "Sessions/IOSHerdGroupBar.swift",
+        "Sessions/IOSHerdRepoSections.swift"
+      ],
+      "status": "partial",
+      "reason": "No header tallies, status and origin filter, group help texts or first-run hint (#4841)."
+    },
+    {
+      "id": "card",
+      "feature": "Session card with status, badges and progress",
+      "ios": ["Sessions/SessionCardView.swift", "Sessions/IOSSessionOrigin.swift"],
+      "status": "partial",
+      "reason": "The issue link of a session that knows its issue only from its launch data and the priority are missing, because the contract doesn't give them to Kotlin (#4842)."
+    },
+    {
+      "id": "swipe-actions",
+      "feature": "Swipe actions on a session",
+      "ios": ["Actions/IOSSessionSwipeActions.swift"],
+      "status": "done"
+    },
+    {
+      "id": "clear-merged",
+      "feature": "Decommission all merged sessions, with a warning",
+      "ios": ["Sessions/IOSClearMergedCaution.swift"],
+      "status": "done"
+    }
+  ]
+}

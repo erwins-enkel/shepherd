@@ -294,6 +294,7 @@ import { GitignoreAdopter } from "./gitignore-adopt";
 import { attachSignalCapture, HOST_SIGNAL_REPO } from "./signals";
 import { HookIngest, toolUseSince, type HookEvent } from "./hooks-ingest";
 import { AskAnswerService } from "./ask-answer-service";
+import { PromptAnswerService } from "./prompt-answer-service";
 import { CodexQuestionTracker } from "./codex-questions";
 import { codexQuestionHint, readCodexQuestionScreen } from "./codex-question-screen";
 import { CodexQuestionAnswerService } from "./codex-question-answer";
@@ -2150,6 +2151,14 @@ const askAnswers = new AskAnswerService({
   typeKeys: (id, writes, gapMs, stillValid) => service.typeKeys(id, writes, gapMs, stillValid),
 });
 
+const promptAnswers = new PromptAnswerService({
+  currentPrompt: (id) => poller.currentPrompt(id),
+  promptOpen: (id, promptId) => poller.promptOpen(id, promptId),
+  promptAsked: (id, text) => poller.promptAsked(id, text),
+  settlePrompt: (id, promptId, gone) => poller.settlePrompt(id, promptId, gone),
+  typeKeys: (id, writes, gapMs, stillValid) => service.typeKeys(id, writes, gapMs, stillValid),
+});
+
 // Proactively re-drive a herdr-restored plugin/account pane (herdr's bare `claude --resume` lost the
 // account's CLAUDE_CONFIG_DIR). Fire-and-forget; reDriveAccount is per-session guarded + bounded.
 // Swallow rejections so an unexpected internal throw can't surface as an unhandled rejection off the
@@ -3770,8 +3779,9 @@ const drain = new DrainService({
   // a current open-PR snapshot can answer it without a per-head lookup.
   prFreshness,
   openPrSnapshot,
-  // A spawn whose labels call for a capability this machine lacks (`requires-macos`), or whose
-  // epic names another machine, goes to that machine (src/drain-placement.ts).
+  // A spawn whose labels call for a capability this machine lacks (`requires-macos`,
+  // `requires-android-sdk`), or whose epic names another machine, goes to that machine
+  // (src/drain-placement.ts).
   machines: drainMachinePort({
     store,
     decide: {
@@ -5197,6 +5207,7 @@ const appDeps: AppDeps = {
   egress: egressWatcher,
   assistantView,
   askAnswers,
+  promptAnswers,
   reviewCache: {
     snapshot: () => reviewService.snapshot(),
     reviewing: () => reviewService.reviewingInflight(),

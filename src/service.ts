@@ -10114,7 +10114,8 @@ export class SessionService {
    * `opts.awaitComposer` is for a session that may have been spawned a moment ago (the owed-steps
    * hand-off right after a restore). Text that reaches the pane before the agent has started is
    * typed but not submitted, because the terminal still turns the CR into a newline. So wait for
-   * the agent's input box, and answer false if it does not show.
+   * the agent's input box, and answer false if it does not show. An `opts.resume` that really
+   * resumed the session waits the same way; a reply to a live agent does not.
    */
   operatorReply(
     id: string,
@@ -10153,16 +10154,18 @@ export class SessionService {
     if (paneAlive && target.agent && target.agent.terminalId !== s.herdrAgentId) {
       if (!this.adoptLiveResumeAgent(s, target.agent)) return false;
     }
+    let awaitComposer = opts.awaitComposer === true;
     const delivered = await resumeThenSteer(id, text, {
       paneAlive: async () => paneAlive,
       resume: async () => {
         if (!resumable) return null;
+        if (opts.resume) awaitComposer = true;
         return await this.resume(id, { force: target.forceResume });
       },
       steer: async () => {
         const current = this.deps.store.get(id);
         if (!current) return false;
-        const ready = !opts.awaitComposer || (await this.#awaitComposer(current));
+        const ready = !awaitComposer || (await this.#awaitComposer(current));
         return ready && this.steerWithEpicNotice(current, text, signalPayload);
       },
     });
@@ -10609,11 +10612,11 @@ export class SessionService {
     id: string,
     writes: string[],
     gapMs: number,
-    stillValid: () => boolean = () => true,
+    stillValid: () => boolean | Promise<boolean> = () => true,
   ): Promise<number> {
     const s = this.deps.store.get(id);
     if (!s) return 0;
-    this.assertNotTerminal(s, "answer-ask");
+    this.assertNotTerminal(s, "answer");
     let agent: HerdrAgent | null;
     try {
       agent = await this.liveAgentFor(id);
@@ -10627,8 +10630,8 @@ export class SessionService {
         if (i > 0) await sleep(gapMs);
         // Checked AFTER the gap, right before the write: a local answer landing during the sleep
         // must stop the next key from reaching whatever prompt follows the dialog.
-        if (!stillValid()) return i;
         try {
+          if (!(await stillValid())) return i;
           await this.deps.herdr.send(target, w);
         } catch {
           return i;

@@ -65,7 +65,7 @@ export interface NativeMirrorResult {
   deltas: NativeMirrorDelta[];
 }
 
-/** Server constant → its `static let` name in ComposeRunConfig.swift. */
+/** Server constant → its name in ComposeRunConfig.swift and in Android's RunConfig.kt. */
 export const NATIVE_MIRRORED: Record<string, string>;
 
 /** String elements of Swift `static let <name> = [ … ]`, or null when unparseable. */
@@ -77,3 +77,22 @@ export function compareNativeMirror(
   swiftSource: string,
   mirrored?: Record<string, string>,
 ): NativeMirrorResult;
+
+/** String elements of Kotlin `val <name> = listOf( … )`, or null when unparseable. */
+export function extractKotlinListLiteral(source: string, name: string): string[] | null;
+
+/** One constant's server ↔ Android divergence; same semantics as `MirrorDelta`. */
+export interface AndroidMirrorDelta {
+  constant: string;
+  missingIn: ("server" | "android")[];
+  onlyInServer: string[];
+  onlyInAndroid: string[];
+  orderMismatch: boolean;
+}
+
+/** Compare server constants against their Kotlin mirrors, as structured deltas. */
+export function compareAndroidMirror(
+  serverSource: string,
+  kotlinSource: string,
+  mirrored?: Record<string, string>,
+): { ok: boolean; deltas: AndroidMirrorDelta[] };

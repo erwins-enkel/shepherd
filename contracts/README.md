@@ -1,8 +1,9 @@
 # Shepherd client contract
 
 `openapi.yaml` is the **only** description of the server surface the native macOS/iOS client
-(`native/`) and the `shepherd` CLI (epic #2487) may use. Swift models and client stubs, and the
-CLI's Rust client, are generated from it; nothing about the server is hand-typed on either side.
+(`native/`), the Android app (`android/`) and the `shepherd` CLI (epic #2487) may use. Swift models
+and client stubs, the Android app's Kotlin client and the CLI's Rust client are generated from it;
+nothing about the server is hand-typed on any side.
 
 **What it covers.** Health and version, instance identity and verified capabilities (`GET /api/instance`, the machine
 connection handshake), password login and access tokens, the first-run settings
@@ -54,10 +55,16 @@ as"). The narrower rule has no field to live in — it lives in the operation's 
 test case matters: it is what actually pins the narrow behavior down.
 
 **How to extend it.** Add the schema under `components.schemas`, the path or event, then the test
-that exercises every declared status. Run `bun run test:contract`, `bun run gen:contract-swift` and
-`bun run gen:contract-rust`, then `native/scripts/sync-contract.sh` to copy the Swift spec into
-ShepherdKit, and commit the regenerated `openapi.swift.yaml`, `openapi.rust.yaml` and
-`native/Sources/ShepherdKit/openapi.yaml` alongside your change.
+that exercises every declared status. Run `bun run test:contract`, `bun run gen:contract-swift`,
+`bun run gen:contract-rust` and `bun run gen:contract-kotlin`, then `native/scripts/sync-contract.sh`
+to copy the Swift spec into ShepherdKit, and commit the regenerated `openapi.swift.yaml`,
+`openapi.rust.yaml`, `openapi.kotlin.yaml` and `native/Sources/ShepherdKit/openapi.yaml` alongside
+your change.
+
+**Quote it when in doubt.** In flow style (`{ type: string, description: … }`) an unquoted comma ends
+the description and turns the rest into a stray attribute. `on`, `off`, `yes`, `no`, `y` and `n` are
+booleans for a YAML 1.1 reader such as OpenAPI Generator's. `test/contract/openapi-schema-hygiene.test.ts`
+rejects both.
 
 ## Stream blocks — three per stream
 
@@ -94,7 +101,7 @@ status it declares — 401 included — from that same file.
 
 ## Generator compatibility
 
-There are three files here and they are not interchangeable:
+There are four files here and they are not interchangeable:
 
 - **`openapi.yaml` is the truth.** It describes the wire exactly, in whatever JSON Schema says it,
   and it is what the ajv drift test validates the live server against. Nothing rewrites it for a
@@ -105,6 +112,9 @@ There are three files here and they are not interchangeable:
 - **`openapi.rust.yaml` is generator input, derived mechanically** by
   `scripts/gen-contract-rust.ts` for [progenitor][progenitor], which reads only OpenAPI 3.0. See
   [Rust derivation](#rust-derivation).
+- **`openapi.kotlin.yaml` is generator input, derived mechanically** by
+  `scripts/gen-contract-kotlin.ts` for OpenAPI Generator's Kotlin client. See
+  [Kotlin derivation](#kotlin-derivation).
 
 Four constructs are rewritten, each for an upstream limitation:
 
@@ -196,6 +206,23 @@ unknown `SessionStatus`, and picks the `HeldTask` variant of `CreateSessionSucce
 generates its client from this file in `cli/build.rs` on every build, so the `cli` CI job
 (`scripts/check-cli.sh`) is the gate that a contract change still yields a client the CLI compiles
 against.
+
+## Kotlin derivation
+
+`openapi.kotlin.yaml` is OpenAPI 3.0.3, the input of OpenAPI Generator's `kotlin` generator. The
+Android build generates the client from it (`android/client`), never from the truth file. The rules
+are listed in the header of `scripts/gen-contract-kotlin.ts`. What differs from Rust:
+
+- **Enums keep their members.** The build adds an `unknown_default_open_api` member to each, and a
+  value the app has never heard of decodes to it.
+- **Unions of several shapes are free-form.** The app gets a `JsonElement` and decodes the model it
+  needs. The same goes for `createSession` and `redirectRemoteDispatch`, whose status decides between
+  `HeldTask` (200) and `Session` (201).
+- **No operation is excluded.** Multipart uploads are generated too.
+
+`bun run check:contract-kotlin` regenerates the file and fails on any diff.
+`test/contract/kotlin-derivation.test.ts` asserts the same, and the Android workflow also runs
+OpenAPI Generator's own validation over this file and the truth file.
 
 [gen]: https://github.com/apple/swift-openapi-generator
 [progenitor]: https://github.com/oxidecomputer/progenitor

@@ -438,8 +438,11 @@ test("slowRequestTimeoutSec budgets the known-slow routes and leaves others on t
   expect(sec("POST", "/api/usage/refresh")).toBe(60); // pre-existing budget, unchanged
   // #2773: the requirements helper answers within its own 30 s deadline.
   expect(sec("POST", "/api/requirements/derive")).toBe(60);
+  // #2775: a redirect starts the task like a create does, after a clone if need be.
+  expect(sec("POST", "/api/remote-dispatches/d-1/redirect")).toBe(255);
   // #3165: answer-ask types the keys, then waits up to 10 s for the verifying PostToolUse.
   expect(sec("POST", "/api/sessions/abc-123/answer-ask")).toBe(60);
+  expect(sec("POST", "/api/sessions/abc-123/answer-prompt")).toBe(60);
 
   // Screen-recording-sized uploads from phones can stall past 10s (network switch,
   // backgrounded app) — both upload routes get the 120s idle budget.
@@ -469,6 +472,16 @@ test("slowRequestTimeoutSec budgets the known-slow routes and leaves others on t
   // a cut there reads as a failure for work that goes on.
   expect(sec("POST", "/api/sessions/abc-123/restore")).toBe(255);
   expect(sec("POST", "/api/manual-steps/abc-123/handoff")).toBe(255);
+  // A reply may resume a stopped session first.
+  expect(sec("POST", "/api/sessions/abc-123/reply")).toBe(255);
+  // #4787: these boot or tear down an agent, and go on when the socket is cut.
+  for (const action of ["relaunch", "replace", "resume"])
+    expect(sec("POST", `/api/sessions/abc-123/${action}`)).toBe(255);
+  expect(sec("DELETE", "/api/sessions/abc-123")).toBe(255);
+  expect(sec("POST", "/api/sessions/clear-merged")).toBe(255);
+  expect(sec("GET", "/api/sessions/clear-merged")).toBeNull();
+  expect(sec("DELETE", "/api/sessions/abc-123/amendments/a1")).toBeNull();
+  expect(sec("POST", "/api/sessions/abc-123/rename")).toBeNull();
   expect(sec("POST", "/api/manual-steps/abc-123/dismiss")).toBeNull();
   expect(sec("GET", "/api/manual-steps/abc-123/prompt")).toBeNull();
   expect(sec("GET", "/api/prs/merge")).toBeNull();

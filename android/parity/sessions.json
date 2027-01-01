@@ -18,8 +18,7 @@
       "id": "card",
       "feature": "Session card with status, badges and progress",
       "ios": ["Sessions/SessionCardView.swift", "Sessions/IOSSessionOrigin.swift"],
-      "status": "partial",
-      "reason": "The issue link of a session that knows its issue only from its launch data and the priority are missing, because the contract doesn't give them to Kotlin (#4842)."
+      "status": "done"
     },
     {
       "id": "swipe-actions",

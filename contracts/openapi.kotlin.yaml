@@ -1315,6 +1315,12 @@ components:
       properties:
         placement:
           $ref: "#/components/schemas/Placement"
+        issue:
+          type: object
+          description: The issue the task was started from; null without one.
+          properties:
+            url:
+              type: string
         submittedChoices:
           type: object
           properties:

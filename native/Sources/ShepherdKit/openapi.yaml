@@ -1390,6 +1390,12 @@ components:
       additionalProperties: true
       description: What the session was launched with, recorded when it was created; null on sessions older than the record. Only `placement` is described for clients; the other members are this server's own launch record and may change.
       x-shepherd-kotlin-properties:
+        issue:
+          type: object
+          description: The issue the task was started from; null without one.
+          properties:
+            url:
+              type: string
         submittedChoices:
           type: object
           properties:

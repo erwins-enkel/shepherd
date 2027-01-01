@@ -18,7 +18,9 @@ import run.shepherd.android.api.models.ReviewDecision
 import run.shepherd.android.api.models.SandboxProfile
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionActivitySignal
+import run.shepherd.android.api.models.SessionLaunchMetadata
 import run.shepherd.android.api.models.SessionStatus
+import run.shepherd.android.client.ShepherdJson
 
 /** The cases of `SessionBadgesTests.swift`, `HerdBadgesCoreTests.swift` and the autopilot ones of `HerdBadgesTests.swift`. */
 class SessionBadgesTest {
@@ -99,6 +101,23 @@ class SessionBadgesTest {
         assertEquals("https://forge.example/issues/7", SessionBadges.issue(row, git)?.link?.url)
         for (url in listOf("javascript:alert(1)", "intent://scan", "https://", ""))
             assertNull(SessionBadges.issue(row, git.copy(issueUrl = url))?.link)
+    }
+
+    @Test
+    fun `the issue link comes from the launch data first, then from git`() {
+        fun launched(metadata: String) =
+            session().copy(issueNumber = 7, launchMetadata = ShepherdJson.decodeFromString<SessionLaunchMetadata>(metadata))
+        fun link(session: Session, git: GitState? = null) = SessionBadges.issue(session, git)?.link?.url
+        val git = open.copy(issueUrl = "https://forge.example/issues/7")
+        val launch = "https://launch.example/issues/7"
+        val row = launched("""{"issue":{"number":7,"title":"Fix it","url":"$launch"}}""")
+        assertEquals(launch, link(row))
+        assertEquals(launch, link(row, git))
+        assertNull(SessionBadges.issue(row.copy(issueNumber = null), git))
+        for (without in listOf("""{"issue":{"url":"javascript:alert(1)"}}""", """{"issue":null}""", """{"issue":{}}""", "{}")) {
+            assertNull(link(launched(without)), without)
+            assertEquals(git.issueUrl, link(launched(without), git), without)
+        }
     }
 
     @Test

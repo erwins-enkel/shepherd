@@ -70,10 +70,12 @@ object SessionBadges {
     /** Null for anything but http(s): what a server sends must not start another app. */
     private fun webUrl(url: String?): String? = url?.takeIf { it.toHttpUrlOrNull() != null }
 
+    /** The launch data names the issue from the start, git only once the server has looked. */
     fun issue(session: Session, git: GitState?): SessionBadge? {
         val number = session.issueNumber ?: return null
         val text = words(R.string.issuebadge_label, number)
-        return SessionBadge("issue", text, Tint.Muted, link = webUrl(git?.issueUrl)?.let { BadgeLink(it, text) })
+        val url = webUrl(session.launchMetadata?.issue?.url) ?: webUrl(git?.issueUrl)
+        return SessionBadge("issue", text, Tint.Muted, link = url?.let { BadgeLink(it, text) })
     }
 
     private fun ci(git: GitState): BadgeMarker? {

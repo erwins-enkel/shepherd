@@ -91,6 +91,12 @@ class MachineApiTest {
         server.on(route, 422, """{"error":"no","code":"missing_capabilities","host":$LINUX,"missing":[{"capability":"xcode","reason":"not_installed"}]}""")
         val lacking = assertIs<Written.Refused>(machines.redirect("d1", "linux"))
         assertEquals("moes-tavern" to "xcode", lacking.machine?.machine to lacking.machine?.missing?.single()?.capability)
+        // The server took the task over, and its own start failed.
+        server.on(route, 502, refusal("worktree add failed"))
+        assertEquals(Written.Refused(null, "worktree add failed"), machines.redirect("d1", "linux"))
+        // Something in between failed.
+        server.on(route, 502, "<html>")
+        assertEquals(Written.Lost, machines.redirect("d1", "linux"))
         // Nothing got to the machine, or nobody knows.
         server.on(route, 502, """{"error":"clonerepo_failed_auth","code":"remote_clone_failed","host":$LINUX}""")
         assertIs<Written.Refused>(machines.redirect("d1", "linux"))

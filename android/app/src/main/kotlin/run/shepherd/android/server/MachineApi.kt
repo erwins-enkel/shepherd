@@ -50,8 +50,11 @@ internal constructor(
         written(
             onSignInExpired,
             { slow.redirectResult(task, machine) },
-            // The machine couldn't be given the task, so it didn't start.
-            onServerError = { refusal -> refusal.placement?.let { Written.Refused(refusal.code, refusal.error, it) } },
+            // Shepherd knows that it didn't start, unless it says that it doesn't.
+            onServerError = { refusal ->
+                if (refusal.code == "remote_dispatch_unknown") null
+                else Written.Refused(refusal.code, refusal.error, refusal.placement)
+            },
         )
 
     private suspend fun <T> delivered(response: Response<T>): T =

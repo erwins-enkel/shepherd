@@ -386,7 +386,7 @@ class NewTask(
         follow()
     }
 
-    /** Puts the brief in place of the prompt and keeps what the operator wrote. */
+    /** Puts the brief in place of the prompt and keeps the text it was made from. There is room for one only. */
     fun useBrief() = shaping.useBrief { brief ->
         change {
             // Only an untouched brief isn't the operator's own text; then the one it replaced stays.

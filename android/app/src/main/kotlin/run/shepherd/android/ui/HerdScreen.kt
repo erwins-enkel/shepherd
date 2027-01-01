@@ -156,6 +156,8 @@ fun HerdScreen(
         if (repo == null) return emptySet()
         return repoPaths(connection).filter { HerdPartition.repoName(it) == repo.name }.toSet().ifEmpty { null }
     }
+    // What became of an action is said for every server, also for one that has nothing of the repository any more.
+    val servers = connections.map { at -> QueueSource(at.profile.id, at.profile.name.takeIf { several }, at.queues, emptySet()) }
     val sources =
         connections.mapNotNull { at ->
             picked(at)?.let { QueueSource(at.profile.id, at.profile.name.takeIf { several }, at.queues, it) }
@@ -316,6 +318,7 @@ fun HerdScreen(
                     when {
                         lens == HerdLens.Next ->
                             nextView(
+                                servers,
                                 sources,
                                 NextPicks(
                                     repo?.name,
@@ -327,8 +330,8 @@ fun HerdScreen(
                                     onOpenSession = onOpen,
                                 ),
                             )
-                        lens == HerdLens.Open -> openView(sources, { live.getValue(it) }, repo?.name, now, onOpen)
-                        lens == HerdLens.Done && !history -> doneView(sources, repo?.name, state.controls.origin, now, onRecap)
+                        lens == HerdLens.Open -> openView(servers, sources, { live.getValue(it) }, repo?.name, now, onOpen)
+                        lens == HerdLens.Done && !history -> doneView(servers, sources, repo?.name, state.controls.origin, now, onRecap)
                     }
                     if (!lens.ofSessions) return@LazyColumn
                     val clear: @Composable () -> Unit = {

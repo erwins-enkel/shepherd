@@ -28,6 +28,8 @@ import run.shepherd.android.server.ServerConnection
 
 /** The finished sessions of all servers, the last one first (`DonePanel.swift`). */
 fun LazyListScope.doneView(
+    servers: List<QueueSource>,
+    /** Those of them with the picked repository. */
     sources: List<QueueSource>,
     repo: String?,
     origin: SessionOrigin?,
@@ -38,7 +40,7 @@ fun LazyListScope.doneView(
         MergedQueues.finished(
             sources.flatMap { at -> DoneRules.finished(at.queues.finished.value, at.paths, origin).map { From(at, it) } }
         )
-    for (at in sources) outcome(at, "done", at.queues.restoring)
+    for (at in servers) outcome(at, "done", at.queues.restoring)
     rows(
         "done",
         sources.map { it.asked(it.queues.finished) },

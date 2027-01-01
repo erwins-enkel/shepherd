@@ -721,6 +721,13 @@ class ServerQueuesTest {
             assertEquals("typed", queues.editing?.draft?.prompt)
             queues.leaveEdit()
         }
+        // Until nothing is replaced any more.
+        queues.edit(entry { copy(prompt = "from the web") })
+        queues.type { copy(prompt = "from the web", model = "opus") }
+        queues.leaveEdit()
+        queues.edit(entry { copy(prompt = "from the web") })
+        assertNull(queues.holding.feedback)
+        assertEquals("opus", queues.editing?.draft?.model)
     }
 
     @Test

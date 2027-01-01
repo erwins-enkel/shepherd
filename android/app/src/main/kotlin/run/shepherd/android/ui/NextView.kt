@@ -64,32 +64,33 @@ private fun offers(sources: List<QueueSource>) = sources.map { Offer(it, it.queu
 
 /**
  * What could start next on any server: held tasks, pull requests that wait for the operator, and issues
- * (`IOSUpNextView.swift`, `IOSMergedQueueRows.swift`).
+ * (`IOSUpNextView.swift`, `IOSMergedQueueRows.swift`). [sources] are those of the [servers] with the picked repository.
  */
-fun LazyListScope.nextView(sources: List<QueueSource>, picks: NextPicks) {
-    for (at in sources)
-        outcome(at, "next", at.queues.next) {
-            at.queues.started?.let { id ->
+fun LazyListScope.nextView(servers: List<QueueSource>, sources: List<QueueSource>, picks: NextPicks) {
+    for (at in servers) {
+        val started = at.queues.started
+        outcome(at, "next", at.queues.next, more = started != null) {
+            if (started != null)
                 TextButton({
                     at.queues.started = null
-                    picks.onOpenSession(SessionKey(at.server, id))
+                    picks.onOpenSession(SessionKey(at.server, started))
                 }) {
                     Text(stringResource(R.string.ctxmenu_open_session))
                 }
-            }
         }
-    held(sources)
+    }
+    held(servers, sources)
     item("next picks") { Picks(sources, picks) }
     val offers = offers(sources)
     pullRequests(offers, picks)
     issues(offers, picks)
 }
 
-private fun LazyListScope.held(sources: List<QueueSource>) {
+private fun LazyListScope.held(servers: List<QueueSource>, sources: List<QueueSource>) {
     val tasks = sources.flatMap { at -> at.queues.held.value.filter { at.shows(it.repoPath) }.map { From(at, it) } }
     for (at in sources) problem(at.key("held"), at.queues.held, at.name)
     if (tasks.isNotEmpty()) item("held title") { Title(stringResource(R.string.topbar_held_title)) }
-    for (at in sources) outcome(at, "held", at.queues.holding)
+    for (at in servers) outcome(at, "held", at.queues.holding)
     items(tasks, key = { it.source.key("held ${it.value.id}") }) { HeldTask(it.value, it.source) }
 }
 

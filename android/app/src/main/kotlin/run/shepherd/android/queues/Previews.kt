@@ -101,9 +101,12 @@ class HeldEdit(entry: HeldQueueEntry, private val server: QueueServer, private v
     val changed: Boolean
         get() = draft != HeldRules.draft(entry.input)
 
+    /** What the task was before something was changed both here and elsewhere. */
+    private var contested: HeldDraft? = null
+
     /** Saving replaces something that was changed elsewhere meanwhile. */
-    var replaces = false
-        private set
+    val replaces: Boolean
+        get() = contested?.let { draft.collides(HeldRules.draft(entry.input), it) } == true
 
     /** Takes over what was changed elsewhere, but not over what was typed here. Returns whether the two collide. */
     fun follow(now: HeldQueueEntry): Boolean {
@@ -113,7 +116,7 @@ class HeldEdit(entry: HeldQueueEntry, private val server: QueueServer, private v
         val repo = draft.repo
         draft = draft.onto(next, base)
         entry = now
-        replaces = replaces || collides
+        if (collides && contested == null) contested = base
         if (draft.repo != repo) readBranches()
         return collides
     }

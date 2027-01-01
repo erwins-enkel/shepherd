@@ -21,6 +21,8 @@ import run.shepherd.android.queues.ServerQueues
 
 /** The manual steps still owed after a merge, on all servers (`PostMergeStepsPanel.svelte`). */
 fun LazyListScope.openView(
+    servers: List<QueueSource>,
+    /** Those of them with the picked repository. */
     sources: List<QueueSource>,
     /** The sessions in the herd of each server. */
     live: (UUID) -> Set<String>,
@@ -29,8 +31,8 @@ fun LazyListScope.openView(
     onOpen: (SessionKey) -> Unit,
 ) {
     val records = MergedQueues.owed(sources.flatMap { at -> at.queues.records.filter { at.shows(it.repoPath) }.map { From(at, it) } })
-    for (at in sources)
-        if (records.none { it.source == at && it.value.sessionId == at.queues.handled })
+    for (at in servers)
+        if (records.none { it.source.server == at.server && it.value.sessionId == at.queues.handled })
             outcome(at, "owed", at.queues.settling)
     rows(
         "owed",

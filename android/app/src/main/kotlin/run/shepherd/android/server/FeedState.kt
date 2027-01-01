@@ -9,6 +9,7 @@ import run.shepherd.android.api.models.CompletedEpic
 import run.shepherd.android.api.models.CompletedEpicClearedEvent
 import run.shepherd.android.api.models.DrainStatus
 import run.shepherd.android.api.models.Epic
+import run.shepherd.android.api.models.RemoteDispatch
 import run.shepherd.android.api.models.ReviewFeedbackPending
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.client.ShepherdJson
@@ -16,6 +17,7 @@ import run.shepherd.android.epics.EpicKey
 import run.shepherd.android.epics.key
 import run.shepherd.android.herd.HerdData
 import run.shepherd.android.herd.Reviewer
+import run.shepherd.android.machines.MachineWords
 
 /** The session list of one server and how far it can be trusted. */
 data class FeedState(
@@ -235,6 +237,17 @@ private val changes: Map<String, Change> =
                 val cleared = decode<CompletedEpicClearedEvent>(data)
                 val key = EpicKey(cleared.repoPath, cleared.parentIssueNumber)
                 copy(completedEpics = completedEpics?.filter { it.key != key })
+            },
+        Known.REMOTE_DISPATCH to
+            { id, data ->
+                val task = decode<RemoteDispatch>(data)
+                val listed = dispatches.any { it.id == id }
+                when {
+                    MachineWords.shown(task) ->
+                        copy(dispatches = if (listed) dispatches.map { if (it.id == id) task else it } else dispatches + task)
+                    listed -> copy(dispatches = dispatches.filter { it.id != id }, settledDispatch = task)
+                    else -> this
+                }
             },
         "session:working-blocked" to
             { id, data -> copy(workingBlocked = workingBlocked.with(id, data.read("working"))) },

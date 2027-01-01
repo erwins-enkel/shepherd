@@ -31,6 +31,7 @@ import run.shepherd.android.grants.ServerGrants
 import run.shepherd.android.latency.LatencyRecorder
 import run.shepherd.android.latency.ServerLatency
 import run.shepherd.android.latency.timing
+import run.shepherd.android.machines.WaitingTasks
 import run.shepherd.android.plan.ServerPlans
 import run.shepherd.android.prompts.ServerPrompts
 import run.shepherd.android.push.PushDesk
@@ -144,11 +145,20 @@ class ServerConnection(
     /** Used from the main thread only. */
     val steers by lazy { ServerSteers(SteerApi(api, once) { signInExpired() }, mainScope) { UUID.randomUUID().toString() } }
 
+    private val machineApi = MachineApi(api, once, slow) { signInExpired() }
+
+    /** Used from the main thread only. */
+    val waiting by lazy {
+        WaitingTasks(machineApi, feed.state.map { it.herd.settledDispatch }, feed::rereadDispatches, list = feed::add, scope = mainScope)
+    }
+
     /** The task being written. Used from the main thread only. */
     val newTask by lazy {
         NewTask(
             server =
                 TaskApi(api, slow, uploads) { signInExpired() },
+            machines = machineApi,
+            shapes = ShapeApi(api, once, slow) { signInExpired() },
             saved = draftStore.load(profile.id),
             save = { draftStore.save(profile.id, it) },
             saveDurably = { withContext(Dispatchers.IO) { draftStore.save(profile.id, it, durable = true) } },

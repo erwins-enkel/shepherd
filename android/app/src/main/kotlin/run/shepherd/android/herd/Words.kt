@@ -10,6 +10,9 @@ sealed interface Words {
     data class Key(@StringRes val id: Int, val arguments: List<Words> = emptyList()) : Words
 
     data class Joined(val parts: List<Words>, val separator: String) : Words
+
+    /** "macOS and Xcode", as the operator's language lists things. */
+    data class Listing(val parts: List<Words>) : Words
 }
 
 /** [arguments] that are not [Words] themselves are shown as they are. */

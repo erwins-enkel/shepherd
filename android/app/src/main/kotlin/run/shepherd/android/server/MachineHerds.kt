@@ -81,7 +81,7 @@ internal data class Known(val herd: HerdData = HerdData(), val machines: Map<Str
             return if (sessions.isEmpty()) copy(machines = machines - event.instanceId)
             else copy(machines = machines + (event.instanceId to machine(event.instanceId, sessions)))
         }
-        val host = frame.host ?: return herd.after(frame).let { if (it === herd) this else copy(herd = it) }
+        val host = frame.host.takeIf { frame.name != REMOTE_DISPATCH } ?: return herd.after(frame).let { if (it === herd) this else copy(herd = it) }
         val connection = (frame.data as JsonObject)["connection"]?.let { decode<SessionConnection>(it) }
         val before = machines[host.instanceId] ?: MachineHerd(host, connection ?: return this)
         val after = before.copy(host = host, connection = connection ?: before.connection, herd = before.herd.after(frame))
@@ -92,6 +92,7 @@ internal data class Known(val herd: HerdData = HerdData(), val machines: Map<Str
 
     companion object {
         const val REMOTE_SESSIONS = "remote:sessions"
+        const val REMOTE_DISPATCH = "remote:dispatch"
     }
 }
 

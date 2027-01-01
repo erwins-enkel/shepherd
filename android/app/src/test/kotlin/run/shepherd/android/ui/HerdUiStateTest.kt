@@ -27,6 +27,7 @@ import run.shepherd.android.herd.git
 import run.shepherd.android.herd.Words
 import run.shepherd.android.herd.session
 import run.shepherd.android.herd.words
+import run.shepherd.android.machines.dispatch
 import run.shepherd.android.server.FeedState
 import run.shepherd.android.server.MachineHerd
 import run.shepherd.android.server.ServerProblem
@@ -230,5 +231,17 @@ class HerdUiStateTest {
         assertTrue(row.card.metadata.contains(Words.Plain("MacBook · TASK-far")))
         assertEquals(listOf(SessionKey(a, "01")), ui(feed).merged)
         assertTrue(sections(ui(feed, HerdControls(lens = HerdLens.Ready))).flatMap { it.rows }.none { it.card.id == "far" })
+    }
+
+    @Test
+    fun `waiting tasks show among all sessions, each at its server`() {
+        val waits = herd.copy(dispatches = listOf(dispatch()))
+        val sources = listOf(source(FeedState(waits, loaded = true, live = true), a), source(live, b))
+        fun waiting(controls: HerdControls) = herdUiState(sources, controls, NOW).waiting.mapValues { (_, tasks) -> tasks.map { it.id } }
+        assertEquals(mapOf(a to listOf("d1")), waiting(HerdControls()))
+        assertEquals(emptyMap(), waiting(HerdControls(lens = HerdLens.Ready)))
+        assertEquals(emptyMap(), waiting(HerdControls(repo = "a")), "it has no repository to filter by")
+        val alone = ui(FeedState(HerdData(dispatches = listOf(dispatch())), loaded = true, live = true))
+        assertEquals(emptyList(), sections(alone), "the list isn't empty")
     }
 }

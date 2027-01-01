@@ -10894,5 +10894,9 @@
   "android_update_gone": "Der Server antwortet schon zu lange nicht. Ob das Update geklappt hat, ist unbekannt: Sieh auf dem Server nach.",
   "android_speed_operator_only": "Die Geschwindigkeit lässt sich nur in der Web-App ändern, angemeldet mit dem Betreiber-Passwort. Dieses Handy meldet sich mit einem Zugriffstoken an.",
   "android_speed_saved": "Gespeicherte Auswahl",
-  "android_background_busy": "Im Hintergrund läuft noch ein Befehl."
+  "android_background_busy": "Im Hintergrund läuft noch ein Befehl.",
+  "android_newtask_show_original": "Ursprünglichen Prompt zeigen",
+  "android_newtask_show_version": "Version {number} zeigen",
+  "android_newtask_show_brief": "Briefing zeigen",
+  "android_shape_wait_long": "Braucht etwas länger. Unten kannst du schon Branch und Leitplanken einstellen."
 }

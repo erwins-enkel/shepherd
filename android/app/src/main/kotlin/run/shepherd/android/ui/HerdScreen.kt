@@ -62,6 +62,7 @@ import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.HerdStage
 import run.shepherd.android.herd.HerdStatus
 import run.shepherd.android.herd.SessionKey
+import run.shepherd.android.machines.Explanation
 import run.shepherd.android.server.ServerConnection
 
 /** Gives the rows of one server keys of their own: two servers may have the same session, task or repository. */
@@ -155,6 +156,7 @@ fun HerdScreen(
     // The one card whose buttons are uncovered, and the one whose sheet is open.
     var swiped by rememberSaveable { mutableStateOf<SessionKey?>(null) }
     var ending by rememberSaveable { mutableStateOf<SessionKey?>(null) }
+    var explanation by remember { mutableStateOf<Explanation?>(null) }
     val list = rememberLazyListState()
     LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) swiped = null }
     Surface(Modifier.fillMaxSize()) {
@@ -228,10 +230,20 @@ fun HerdScreen(
                                     else doneView(queues, repo?.name, paths, now) { onRecap(SessionKey(server, it)) }
                                 HerdLens.Open -> openView(queues, repo?.name, paths, now)
                                 HerdLens.All,
-                                HerdLens.Ready ->
+                                HerdLens.Ready -> {
+                                    if (lens == HerdLens.All)
+                                        waitingTasks(
+                                            connection.waiting,
+                                            state.waiting[server].orEmpty(),
+                                            connection.profile.name.takeIf { several },
+                                            feed.live,
+                                        ) {
+                                            explanation = it
+                                        }
                                     connection.actions.merged.let { merged ->
                                         merged.feedback?.let { item("clear merged outcome") { FeedbackLine(it) { merged.feedback = null } } }
                                     }
+                                }
                             }
                         }
                     }
@@ -282,6 +294,7 @@ fun HerdScreen(
             }
         }
     }
+    explanation?.let { ExplanationSheet(it) { explanation = null } }
     if (pickingRepo)
         RepoFilterSheet(
             repos,

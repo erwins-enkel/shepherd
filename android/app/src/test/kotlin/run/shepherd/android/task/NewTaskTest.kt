@@ -13,6 +13,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -20,6 +21,7 @@ import org.junit.rules.TemporaryFolder
 import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.BranchListing
 import run.shepherd.android.api.models.BranchStatus
+import run.shepherd.android.api.models.Capability
 import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.Effort
 import run.shepherd.android.api.models.HeldReason
@@ -27,8 +29,13 @@ import run.shepherd.android.api.models.HeldTask
 import run.shepherd.android.api.models.InstancePlatform
 import run.shepherd.android.api.models.Issue
 import run.shepherd.android.api.models.IssueListing
+import run.shepherd.android.api.models.Placement
+import run.shepherd.android.api.models.PlacementPreview
+import run.shepherd.android.api.models.PlacementRequest
 import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.RepoConfig
+import run.shepherd.android.api.models.RequirementsDerivation
+import run.shepherd.android.api.models.RequirementsDeriveRequest
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionHost
 import run.shepherd.android.api.models.Settings
@@ -36,6 +43,13 @@ import run.shepherd.android.api.models.SpawnPhase
 import run.shepherd.android.api.models.SpawnProgressEvent
 import run.shepherd.android.api.models.UsageLimits
 import run.shepherd.android.herd.session
+import run.shepherd.android.machines.MAC
+import run.shepherd.android.machines.MachineRefusal
+import run.shepherd.android.machines.derivation
+import run.shepherd.android.machines.mac
+import run.shepherd.android.machines.previewOf
+import run.shepherd.android.machines.refusedPreview
+import run.shepherd.android.server.MachineServer
 import run.shepherd.android.server.RefusedException
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServerProblemException
@@ -91,7 +105,19 @@ class NewTaskTest {
         override suspend fun upload(file: File, name: String, type: String?, onProgress: (Long) -> Unit) = upload()
     }
 
+    /** Without other machines, unless a test says otherwise. */
+    private class Machines : MachineServer {
+        var onPreview: suspend (PlacementRequest) -> PlacementPreview? = { null }
+        var onDerive: suspend (RequirementsDeriveRequest) -> RequirementsDerivation = { derivation("""{"status":"derived","requirements":["xcode"]}""") }
+
+        override suspend fun preview(request: PlacementRequest) = onPreview(request)
+
+        override suspend fun derive(request: RequirementsDeriveRequest) = onDerive(request)
+    }
+
     private val server = Server()
+    private val machines = Machines()
+    private val shapes = FakeShapes()
     private var disk = TaskDraft()
     private val listed = mutableListOf<Session>()
     private val spawns = MutableSharedFlow<SpawnProgressEvent>(extraBufferCapacity = 8)
@@ -102,6 +128,8 @@ class NewTaskTest {
         val task =
             NewTask(
                 server = server,
+                machines = machines,
+                shapes = shapes,
                 saved = from,
                 save = { disk = it },
                 saveDurably = { disk = it },
@@ -115,8 +143,13 @@ class NewTaskTest {
                 newId = { "id${++ids}" },
             )
         task.enter()
-        runCurrent()
+        pass(200)
         return task
+    }
+
+    private fun TestScope.pass(ms: Long) {
+        advanceTimeBy(ms)
+        runCurrent()
     }
 
     private fun TestScope.start(task: NewTask, force: Boolean = false) {
@@ -461,7 +494,7 @@ class NewTaskTest {
         task.propose(TaskDraft(prompt = "Review #4", repo = "/repos/a", baseBranch = "dev", planGate = false))
         runCurrent()
         task.enter()
-        runCurrent()
+        pass(200)
         assertEquals(TaskDraft(prompt = "Review #4", repo = "/repos/a", repoPicked = true, baseBranch = "dev", planGate = false), disk)
         start(task)
         val request = server.creates.single().request
@@ -571,5 +604,216 @@ class NewTaskTest {
         start(task)
         assertIs<Outcome.Failed>(task.outcome)
         assertEquals("do it" to server.creates.single().key, disk.prompt to disk.attempt?.key)
+    }
+
+    // Where it runs (`RunOnModelTests.swift`).
+
+    private val xcode = MachineRefusal("no_suitable_machine", "no", missing = listOf(MachineRefusal.Missing("xcode")))
+
+    @Test
+    fun `a task that needs Xcode goes to the Mac, which is known before it starts`() = runTest {
+        machines.onPreview = {
+            if (it.requirements == null) previewOf(derive = true)
+            else previewOf(MAC, """["xcode"]""", "requirements", derive = true, extra = ""","withoutCheckout":["mac"]""")
+        }
+        val task = task()
+        task.write("Fix the Xcode build")
+        assertEquals(Blocker.RequirementsPending, task.blocker, "nothing starts before the answer")
+        task.start()
+        pass(1_200)
+        assertNull(task.blocker)
+        assertEquals(Placement.Basis.requirements to "MacBook", task.runOn.preview?.placement?.run { basis to target.name })
+        val answer = CompletableDeferred<StartResult>()
+        server.answer = { answer.await() }
+        start(task)
+        assertEquals("MacBook" to true, task.starting?.run { machine to clones })
+        val request = server.creates.single().request
+        assertEquals(listOf(Capability.xcode) to null, request.requirements to request.target, "the server chooses again")
+        answer.complete(StartResult.Started(session("new").copy(host = mac)))
+        runCurrent()
+        assertEquals(Outcome.Elsewhere("MacBook"), task.outcome)
+    }
+
+    @Test
+    fun `when no machine fits nothing starts and the draft stays`() = runTest {
+        machines.onPreview = { refusedPreview("""{"code":"no_suitable_machine","error":"no","missing":["xcode"]}""") }
+        server.answer = failed(StartProblem.Refused("no", machine = xcode))
+        val task = task()
+        task.write("Fix the Xcode build")
+        assertEquals(xcode, task.runOn.preview?.refusal?.let(::MachineRefusal))
+        val before = task.draft
+        start(task)
+        assertEquals(xcode, (task.problem() as StartProblem.Refused).machine)
+        assertEquals(before to before, task.draft to disk)
+        assertEquals(emptyList(), listed)
+    }
+
+    @Test
+    fun `a question about the task blocks the start until it is answered`() = runTest {
+        machines.onPreview = { previewOf(derive = true) }
+        machines.onDerive = { derivation("""{"status":"unclear","options":[["xcode"],[]]}""") }
+        val task = task()
+        task.write("Fix the app")
+        pass(1_000)
+        assertEquals(Blocker.RequirementsUnclear, task.blocker)
+        task.require(listOf(Capability.xcode))
+        assertNull(task.blocker)
+        start(task)
+        assertEquals(listOf(Capability.xcode), server.creates.single().request.requirements)
+    }
+
+    @Test
+    fun `a picked machine is named, also after the app was gone`() = runTest {
+        machines.onPreview = { previewOf() }
+        val before = task()
+        before.write("do it")
+        before.pickMachine(mac)
+        machines.onPreview = { throw ServerProblemException(ServerProblem.Unreachable) }
+        server.answer = failed(StartProblem.MayHaveStarted)
+        val task = task(disk)
+        start(task)
+        assertEquals("mac", server.creates.single().request.target?.instanceId)
+        assertEquals(Outcome.Failed(StartProblem.MayHaveStarted, "MacBook"), task.outcome)
+        assertEquals(Outcome.Failed(StartProblem.MayHaveStarted, "MacBook"), task(disk).outcome)
+        task.pickMachine(null)
+        machines.onPreview = { previewOf() }
+        task.load()
+        pass(200)
+        start(task)
+        assertNull(server.creates.last().request.target)
+    }
+
+    @Test
+    fun `the usage hold is this server's`() = runTest {
+        server.global = globalSettings(hold = true)
+        server.usage = usageLimits(95.0, 10.0)
+        machines.onPreview = { previewOf() }
+        val task = task()
+        task.write("do it")
+        assertTrue(task.holdLikely)
+        task.pickMachine(mac)
+        assertFalse(task.holdLikely)
+    }
+
+    // What it is for, and sharpening it (`ComposeShapeCoreTests.swift`).
+
+    @Test
+    fun `a round is about this task and its brief takes the prompt's place`() = runTest {
+        for (mode in listOf(TaskMode.Code, TaskMode.Epic)) {
+            shapes.onShape = { shapeRound(questions = "") }
+            val task = task()
+            task.write("Rough prompt")
+            task.pickMode(mode)
+            task.shape()
+            runCurrent()
+            assertEquals("Rough prompt" to "/repos/a", shapes.requests.last().run { prompt to repoPath })
+            assertEquals("Rough prompt", task.draft.prompt, "a round changes nothing yet")
+            task.useBrief()
+            runCurrent()
+            assertEquals("Brief" to mode, task.draft.prompt to task.mode)
+            assertFalse(task.shaping.visible)
+        }
+    }
+
+    @Test
+    fun `the original and the edited brief both stay`() = runTest {
+        shapes.onShape = { shapeRound(questions = "") }
+        val first = task()
+        first.write("Rough prompt\n")
+        first.shape()
+        runCurrent()
+        first.useBrief()
+        runCurrent()
+        first.write("Brief, edited")
+        val task = task(disk)
+        task.showVersion(0)
+        assertEquals("Rough prompt\n", task.draft.prompt)
+        task.showVersion(1)
+        assertEquals("Brief, edited", disk.prompt)
+        start(task)
+        assertNull(disk.versions)
+    }
+
+    @Test
+    fun `no round loses what the operator wrote`() = runTest {
+        shapes.onShape = { shapeRound(questions = "") }
+        var task = task()
+        fun accept(brief: String) {
+            shapes.onBrief = { brief }
+            task.shape()
+            runCurrent()
+            task.useBrief()
+            runCurrent()
+            assertEquals(brief, disk.prompt)
+        }
+        task.write("Rough prompt")
+        accept("First brief")
+        task.showVersion(0)
+        task.showVersion(1)
+        accept("Second brief")
+        assertEquals(listOf("Rough prompt", "Second brief"), disk.versions?.texts, "an untouched brief isn't the operator's")
+        task.write("Second brief, edited")
+        accept("Third brief")
+        task.write("Something else entirely")
+        task = task(disk)
+        accept("Fourth brief")
+        task.write("Fourth brief, edited")
+        // Another round from the original leaves the edited brief alone.
+        task.showVersion(0)
+        accept("Fifth brief")
+        val own = listOf("Rough prompt", "Second brief, edited", "Something else entirely", "Fourth brief, edited")
+        assertEquals(own + "Fifth brief", disk.versions?.texts)
+        own.forEachIndexed { version, text ->
+            task.showVersion(version)
+            assertEquals(text, disk.prompt)
+        }
+    }
+
+    @Test
+    fun `a round ends with what it was about`() = runTest {
+        val changes =
+            listOf<NewTask.() -> Unit>(
+                { write("something else") },
+                { pickRepo("/repos/b") },
+                { pickProvider(AgentProvider.codex) },
+                { pickModel("sonnet") },
+                { pickMode(TaskMode.Epic) },
+                { discardShaping() },
+                { start() },
+            )
+        for (change in changes) {
+            val task = task()
+            task.write("Rough prompt")
+            task.shape()
+            runCurrent()
+            task.pickBaseBranch("dev")
+            assertTrue(task.shaping.round != null, "the branch has nothing to do with it")
+            task.change()
+            assertFalse(task.shaping.visible)
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun `a hint shows where shaping could help, and only there`() = runTest {
+        val asked = mutableListOf<String>()
+        shapes.onHint = { asked += it; true }
+        val task = task()
+        val text = "Change the cache in store.ts to use a Map instead"
+        task.pickMode(TaskMode.Research)
+        task.write(text)
+        pass(2_000)
+        assertEquals(emptyList(), asked)
+        task.pickMode(TaskMode.Epic)
+        pass(1_500)
+        assertTrue(task.coached)
+        assertEquals(text, task.draft.prompt)
+        task.shape()
+        assertFalse(task.coached)
+        task.discardShaping()
+        assertTrue(task.coached)
+        task.leave()
+        assertFalse(task.coached)
+        assertEquals(listOf(text), asked)
     }
 }

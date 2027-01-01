@@ -10,6 +10,7 @@ import okhttp3.OkHttpClient
 import retrofit2.Response
 import run.shepherd.android.api.models.Error
 import run.shepherd.android.client.ShepherdJson
+import run.shepherd.android.machines.MachineRefusal
 
 sealed interface ServerProblem {
     /** No answer: refused, timed out, unknown host, TLS failure. */
@@ -70,6 +71,8 @@ internal class Refusal(
     val reason: String?,
     /** That machine's name. */
     val machine: String?,
+    /** What is in the way of running a task on a machine. */
+    val placement: MachineRefusal?,
 )
 
 /** The refusal with its code, or null when it isn't one of Shepherd's. It can be read only once. */
@@ -79,7 +82,7 @@ internal fun Response<*>.refusal(): Refusal? =
             val error = ShepherdJson.decodeFromString<Error>(body)
             val all = ShepherdJson.parseToJsonElement(body) as JsonObject
             fun text(name: String) = (all[name] as? JsonPrimitive)?.contentOrNull
-            Refusal(error.error, error.code, text("reason"), text("machine"))
+            Refusal(error.error, error.code, text("reason"), text("machine"), MachineRefusal.of(all))
         }
     } catch (_: SerializationException) {
         null

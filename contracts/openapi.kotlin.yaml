@@ -1780,6 +1780,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SessionHost"
+        missing:
+          type: array
+          description: The missing capabilities, as IDs (no_suitable_machine) or as {capability, reason} (missing_capabilities).
+          items:
+            description: "Kotlin-only: free-form, one of several shapes."
     PlacementPreview:
       type: object
       required:

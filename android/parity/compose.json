@@ -6,19 +6,20 @@
       "feature": "Start a task with prompt, repository and options",
       "ios": ["Compose/IOSComposeSheet.swift", "Compose/ComposeOptionsSheets.swift"],
       "status": "partial",
-      "reason": "No task modes, sandbox choice, execution effort, slash commands, suggested CLI, saved issue filter, pasted images, cancelling a start or list of held tasks yet."
+      "reason": "No sandbox choice, execution effort, slash commands, suggested CLI, saved issue filter, pasted images, cancelling a start or list of held tasks yet."
     },
     {
       "id": "shape",
       "feature": "Shape a prompt before starting",
       "ios": ["Compose/IOSShapeRound.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "run-on",
       "feature": "Choose where the task runs",
       "ios": ["Compose/IOSRunOnControls.swift", "MultiServer/IOSMultiServerComposeSheet.swift"],
-      "status": "missing"
+      "status": "partial",
+      "reason": "Repositories of several servers aren't merged into one list: the server is chosen first, and each has its own draft."
     },
     {
       "id": "background-upload",

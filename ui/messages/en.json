@@ -10894,5 +10894,9 @@
   "android_update_gone": "The server hasn't answered for too long. Whether the update worked is unknown: check the server.",
   "android_speed_operator_only": "The speed can only be changed in the web app, signed in with the operator password. This phone signs in with an access token.",
   "android_speed_saved": "Saved choice",
-  "android_background_busy": "A command is still running in the background."
+  "android_background_busy": "A command is still running in the background.",
+  "android_newtask_show_original": "Show original prompt",
+  "android_newtask_show_version": "Show version {number}",
+  "android_newtask_show_brief": "Show brief",
+  "android_shape_wait_long": "Taking a little longer. You can already set the branch and guards below."
 }

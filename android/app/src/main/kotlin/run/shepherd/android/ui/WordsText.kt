@@ -1,7 +1,9 @@
 package run.shepherd.android.ui
 
+import android.icu.text.ListFormatter
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import run.shepherd.android.herd.Tint
 import run.shepherd.android.herd.Words
@@ -11,6 +13,10 @@ fun text(words: Words): String =
     when (words) {
         is Words.Plain -> words.text
         is Words.Joined -> words.parts.map { text(it) }.joinToString(words.separator)
+        is Words.Listing -> {
+            val parts = words.parts.map { text(it) }
+            ListFormatter.getInstance(LocalConfiguration.current.locales[0]).format(parts)
+        }
         is Words.Key ->
             // A text without placeholders may hold a plain "%", which formatting would trip over.
             if (words.arguments.isEmpty()) stringResource(words.id)

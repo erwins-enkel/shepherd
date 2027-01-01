@@ -13,6 +13,7 @@ import run.shepherd.android.api.models.GitState
 import run.shepherd.android.api.models.PlanGate
 import run.shepherd.android.api.models.PostMergeSteps
 import run.shepherd.android.api.models.Recap
+import run.shepherd.android.api.models.RemoteDispatch
 import run.shepherd.android.api.models.ReviewFeedbackPending
 import run.shepherd.android.api.models.ReviewVerdict
 import run.shepherd.android.api.models.Session
@@ -65,6 +66,10 @@ data class HerdData(
     val completedEpics: List<CompletedEpic>? = null,
     /** What the server last announced of each epic. It is only news: what is known of an epic is in the directory. */
     val announcedEpics: Map<EpicKey, Epic> = emptyMap(),
+    /** The tasks that wait for a connected machine or whose start there isn't confirmed, the oldest first. */
+    val dispatches: List<RemoteDispatch> = emptyList(),
+    /** The last of them that was settled. */
+    val settledDispatch: RemoteDispatch? = null,
 ) {
     /** Every queue as it was just read. */
     fun withQueues(all: Map<String, BuildQueue>): HerdData =

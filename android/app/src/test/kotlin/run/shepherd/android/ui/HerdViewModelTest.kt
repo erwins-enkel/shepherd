@@ -85,6 +85,16 @@ class HerdViewModelTest {
     }
 
     @Test
+    fun `a new task opens where a draft waits, first on the server of the last one`() {
+        val servers = both()
+        val connections = servers.state.value.connections
+        val (a, b) = connections.map { it.profile.id }
+        val herd = HerdViewModel(servers, MemoryLayouts(HerdLayout(taskServer = b)))
+        fun opens(vararg waiting: UUID) = herd.newTaskServer(connections) { it.profile.id in waiting }
+        assertEquals(listOf(b, a, b), listOf(opens(), opens(a), opens(a, b)))
+    }
+
+    @Test
     fun `starting a task without the list keeps the rest of the layout`() {
         val servers = both()
         val (a, b) = servers.state.value.connections.map { it.profile.id }

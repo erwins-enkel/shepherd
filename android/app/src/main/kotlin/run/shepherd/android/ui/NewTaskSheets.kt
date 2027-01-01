@@ -31,49 +31,74 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import run.shepherd.android.R
 import run.shepherd.android.api.models.AgentProvider
-import run.shepherd.android.api.models.Repo
 import run.shepherd.android.server.StartProblem
 import run.shepherd.android.task.NewTask
-import run.shepherd.android.task.Repositories
+import run.shepherd.android.task.RepoChoice
+import run.shepherd.android.task.RepoChoices
 import run.shepherd.android.task.RunConfig
 import run.shepherd.android.task.modelName
 
-/** Changes one choice of the new task. */
+/** Changes one choice of the new task. [onMove]: it belongs to another server. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewTaskSheet(sheet: NewTaskSheet, task: NewTask, onDismiss: () -> Unit) =
+fun NewTaskSheet(sheet: NewTaskSheet, task: NewTask, places: TaskServers, onMove: (TaskMove) -> Unit, onDismiss: () -> Unit) =
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Palette.Panel) {
         when (sheet) {
-            NewTaskSheet.Repo -> RepoSheet(task, onDismiss)
+            NewTaskSheet.Repo -> RepoSheet(task, places, onMove, onDismiss)
             NewTaskSheet.Branch -> BranchSheet(task, onDismiss)
             NewTaskSheet.Issue -> IssueSheet(task, onDismiss)
             NewTaskSheet.Engine -> EngineSheet(task)
-            NewTaskSheet.RunOn -> RunOnSheet(task, onDismiss)
+            NewTaskSheet.RunOn -> RunOnSheet(task, places, onMove, onDismiss)
             NewTaskSheet.Requirement -> RequirementSheet(task, onDismiss)
         }
     }
 
+/** The repositories of all connected servers. */
 @Composable
-private fun RepoSheet(task: NewTask, onDismiss: () -> Unit) {
-    val repos = task.repos.value.orEmpty()
-    val recent = Repositories.recent(repos, task.knownSessions)
+private fun RepoSheet(task: NewTask, places: TaskServers, onMove: (TaskMove) -> Unit, onDismiss: () -> Unit) {
+    val choices = places.choices
+    val selected = places.choice
+    val recent = RepoChoices.recent(choices)
     Searchable(stringResource(R.string.newtask_repo_label)) { search ->
-        fun repo(repo: Repo, group: String) =
-            item("$group ${repo.path}") {
-                Choice(repo.name, repo.display, repo.path == task.draft.repo) {
-                    task.pickRepo(repo.path)
+        fun repo(choice: RepoChoice, group: String) =
+            item("$group ${choice.key}") {
+                Choice(choice.name, repoDetail(choice, places), choice == selected) {
                     onDismiss()
+                    val move = places.moveFor(choice)
+                    if (move != null) onMove(move) else choice.paths[places.current.profile.id]?.let(task::pickRepo)
                 }
             }
+        // Without the repositories of these the list isn't complete.
+        for (server in places.all) {
+            val repos = server.newTask.repos
+            val problem = repos.problem
+            if (problem != null)
+                item("failed ${server.profile.id}") {
+                    if (places.several) Heading(server.profile.name)
+                    Failure(problem, Modifier.padding(horizontal = 20.dp), retry = if (server == places.current) task::load else server.newTask::loadRepos)
+                }
+            else if (repos.loading)
+                item("loading ${server.profile.id}") {
+                    Hint(listOfNotNull(server.profile.name.takeIf { places.several }, stringResource(R.string.settings_loading)).joinToString(" · "))
+                }
+        }
         if (search.isBlank() && recent.isNotEmpty()) {
             item("recent") { Heading(stringResource(R.string.native_compose_repo_recent)) }
             recent.forEach { repo(it, "recent") }
             item("all") { Heading(stringResource(R.string.native_compose_repo_all)) }
         }
-        val found = Repositories.alphabetical(repos).filter { it.name.contains(search.trim(), ignoreCase = true) }
+        val found = choices.filter { it.name.contains(search.trim(), ignoreCase = true) }
         found.forEach { repo(it, "all") }
-        if (found.isEmpty()) item("none") { Hint(stringResource(R.string.backlog_filter_none_match)) }
+        if (found.isEmpty() && places.all.all { it.newTask.repos.value != null })
+            item("none") { Hint(stringResource(R.string.backlog_filter_none_match)) }
     }
+}
+
+/** With several servers: which of them have it. The path tells checkouts on one server apart. */
+private fun repoDetail(choice: RepoChoice, places: TaskServers): String {
+    if (!places.several) return choice.display
+    val names = places.all.filter { it.profile.id in choice.paths }.map { it.profile.name }
+    return (if (names.size == 1) names + choice.display else names).joinToString(" · ")
 }
 
 @Composable

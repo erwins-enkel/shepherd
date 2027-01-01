@@ -79,6 +79,9 @@ data class TaskDraft(
     val hasContent: Boolean
         get() = prompt.isNotBlank() || issue != null || attachments.isNotEmpty() || attempt != null || versions != null
 
+    /** Without the issue, and without the prompt if that only came from it. */
+    fun unlinked(): TaskDraft = copy(issue = null, prompt = prompt.takeIf { it != issue?.prompt }.orEmpty())
+
     val taskMode: TaskMode
         get() = mode ?: TaskMode.of(prompt)
 

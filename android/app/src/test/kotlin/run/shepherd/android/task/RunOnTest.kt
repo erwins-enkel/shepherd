@@ -13,11 +13,13 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import run.shepherd.android.api.models.Capability
+import run.shepherd.android.api.models.InstancePlatform
 import run.shepherd.android.api.models.IssueRef
 import run.shepherd.android.api.models.PlacementPreview
 import run.shepherd.android.api.models.PlacementRequest
 import run.shepherd.android.api.models.RequirementsDerivation
 import run.shepherd.android.api.models.RequirementsDeriveRequest
+import run.shepherd.android.api.models.SessionHost
 import run.shepherd.android.machines.MAC
 import run.shepherd.android.machines.derivation
 import run.shepherd.android.machines.mac
@@ -246,5 +248,32 @@ class RunOnTest {
         runOn.resume()
         pass(200)
         assertEquals(2, server.previews.size, "the machines may be others by now")
+    }
+
+    @Test
+    fun `the server itself can be picked before it says what it is`() = runTest {
+        val self = SessionHost("linux", "My server", InstancePlatform.unknown_default_open_api)
+        val runOn = runOn(fix.copy(target = self))
+        assertEquals(self, runOn.picked)
+        pass(200)
+        assertEquals(runOn.machines.first(), runOn.picked, "in the server's words")
+        assertNull(runOn.elsewhere)
+        server.onPreview = { null }
+        runOn.resume()
+        pass(200)
+        assertNull(runOn.picked, "there is no choice")
+    }
+
+    @Test
+    fun `the picked server itself isn't elsewhere when its machines can't be read`() = runTest {
+        server.onPreview = down
+        val runOn = RunOn(server, backgroundScope) { "linux" }
+        runOn.update(fix.copy(target = SessionHost("linux", "My server", InstancePlatform.unknown_default_open_api)))
+        runOn.resume()
+        pass(200)
+        assertTrue(runOn.previewFailed)
+        assertNull(runOn.elsewhere)
+        runOn.update(fix.copy(target = mac))
+        assertEquals("MacBook", runOn.elsewhere?.name)
     }
 }

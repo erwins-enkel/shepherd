@@ -70,8 +70,8 @@ enum class NewTaskSheet {
 }
 
 /**
- * Writes and starts a task on [connection], one of [servers]. Each has a draft of its own. [onStarted] opens its
- * session. [quickActions] may ask to start recording.
+ * Writes and starts a task on [connection], one of [servers]. The repository decides which of them it is, and
+ * [onServer] changes it. [onStarted] opens its session. [quickActions] may ask to start recording.
  */
 @Composable
 fun NewTaskScreen(
@@ -102,6 +102,20 @@ fun NewTaskScreen(
     }
     var sheet by rememberSaveable { mutableStateOf<NewTaskSheet?>(null) }
     var explanation by remember { mutableStateOf<Explanation?>(null) }
+    val places = rememberTaskServers(connection, servers)
+    var replacing by remember { mutableStateOf<TaskMove?>(null) }
+    val move = { to: TaskMove ->
+        if (task.handTo(to.to.newTask, to.repo, to.machine, to.keepIssue)) onServer(to.to.profile.id)
+    }
+    val request = { to: TaskMove ->
+        val there = to.to.newTask
+        when {
+            !there.holds -> move(to)
+            there.starting == null && there.draft.hasContent && task.draft.hasContent -> replacing = to
+            // A start there, or how it ended, comes first; the draft stays here. An empty one replaces nothing.
+            else -> onServer(to.to.profile.id)
+        }
+    }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().readable()) {
             Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -126,9 +140,7 @@ fun NewTaskScreen(
                         Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        if (servers.size > 1)
-                            ServerPicker(connection, servers, enabled = task.starting == null && !voice.active, onServer)
-                        Form(task, voice, onExplain = { explanation = it }) { sheet = it }
+                        Form(task, places, voice, onExplain = { explanation = it }) { sheet = it }
                     }
                     HorizontalDivider()
                     Footer(connection.dictations, voice, task, quickActions) { explanation = it }
@@ -136,20 +148,18 @@ fun NewTaskScreen(
             }
         }
     }
-    sheet?.let { NewTaskSheet(it, task) { sheet = null } }
-    explanation?.let { ExplanationSheet(it) { explanation = null } }
-}
-
-@Composable
-private fun ServerPicker(connection: ServerConnection, servers: List<ServerConnection>, enabled: Boolean, onPick: (UUID) -> Unit) {
-    val label = stringResource(R.string.native_connect_detail_server)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Palette.Muted)
-        for (server in servers) {
-            val name = server.profile.name
-            Pick(name, server == connection, "$label: $name", enabled) { onPick(server.profile.id) }
+    sheet?.let { NewTaskSheet(it, task, places, request) { sheet = null } }
+    replacing?.let { to ->
+        Confirmation(
+            stringResource(R.string.android_next_replace_draft),
+            stringResource(R.string.android_newtask_replace_draft_body, to.to.profile.name),
+            stringResource(R.string.android_next_replace_draft_confirm),
+            { replacing = null },
+        ) {
+            move(to)
         }
     }
+    explanation?.let { ExplanationSheet(it) { explanation = null } }
 }
 
 /** The task is on its way, but there is no session to open. */
@@ -161,9 +171,17 @@ private fun Ended(text: String, onClose: () -> Unit) =
     }
 
 @Composable
-private fun Form(task: NewTask, voice: Dictation, onExplain: (Explanation) -> Unit, onSheet: (NewTaskSheet) -> Unit) {
+private fun Form(
+    task: NewTask,
+    places: TaskServers,
+    voice: Dictation,
+    onExplain: (Explanation) -> Unit,
+    onSheet: (NewTaskSheet) -> Unit,
+) {
     val draft = task.draft
     val editable = task.starting == null
+    // These can take the draft to another server, and then nothing may still be on its way into it.
+    val movable = editable && (!places.several || (!voice.active && !task.attachments.copying))
     if (task.restored)
         FlowRow(verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.newtask_draft_restored), color = Palette.Muted)
@@ -188,11 +206,11 @@ private fun Form(task: NewTask, voice: Dictation, onExplain: (Explanation) -> Un
     )
     ShapeSection(task, editable && !voice.active, onEngine = { onSheet(NewTaskSheet.Engine) }, onExplain)
     Files(task, editable)
-    val repos = task.repos.value.orEmpty()
+    val repo = task.repos.value.orEmpty().firstOrNull { it.path == draft.repo }?.name ?: draft.repo?.substringAfterLast('/') ?: "–"
     Setting(
         stringResource(R.string.newtask_repo_label),
-        repos.firstOrNull { it.path == draft.repo }?.name ?: draft.repo?.substringAfterLast('/') ?: "–",
-        editable,
+        if (places.several) "$repo · ${places.current.profile.name}" else repo,
+        movable,
     ) {
         onSheet(NewTaskSheet.Repo)
     }
@@ -213,7 +231,7 @@ private fun Form(task: NewTask, voice: Dictation, onExplain: (Explanation) -> Un
     }
     if (draft.issue != null)
         TextButton(task::unlink, enabled = editable) { Text(stringResource(R.string.newtask_issue_remove_aria)) }
-    RunOnSection(task, editable, onSheet, onExplain)
+    RunOnSection(task, places, editable, movable, onSheet, onExplain)
     Setting(stringResource(R.string.newtask_model_label), engineText(task), editable) { onSheet(NewTaskSheet.Engine) }
     if (task.settings.problem != null || task.config.problem != null)
         Unread(stringResource(R.string.android_newtask_defaults_failed), task::load)

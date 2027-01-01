@@ -26,16 +26,31 @@ import run.shepherd.android.machines.MachineRefusal
 import run.shepherd.android.machines.MachineWords
 import run.shepherd.android.task.NewTask
 
-/** Where the task will run, what it needs and why (`IOSRunOnControls.swift`). Nothing when there is no choice. */
+/**
+ * Where the task will run, what it needs and why (`IOSRunOnControls.swift`). Nothing when there is no choice.
+ * [movable]: the place can be changed.
+ */
 @Composable
-fun RunOnSection(task: NewTask, enabled: Boolean, onSheet: (NewTaskSheet) -> Unit, onExplain: (Explanation) -> Unit) {
+fun RunOnSection(
+    task: NewTask,
+    places: TaskServers,
+    enabled: Boolean,
+    movable: Boolean,
+    onSheet: (NewTaskSheet) -> Unit,
+    onExplain: (Explanation) -> Unit,
+) {
     val runOn = task.runOn
-    if (!runOn.active && !runOn.previewFailed) return
+    if (!runOn.active && !runOn.previewFailed) {
+        // The server has no machines, but another one has the repository too.
+        if (places.others.isNotEmpty())
+            Setting(stringResource(R.string.newtask_runon_label), places.current.profile.name, movable) { onSheet(NewTaskSheet.RunOn) }
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Explained(MachineWords.runOnExplanation, onExplain) {
             val machine = runOn.picked?.let { text(MachineWords.machine(it, runOn.needsClone(it))) }
             Column(Modifier.weight(1f)) {
-                Setting(stringResource(R.string.newtask_runon_label), machine ?: stringResource(R.string.newtask_runon_auto), enabled) {
+                Setting(stringResource(R.string.newtask_runon_label), machine ?: stringResource(R.string.newtask_runon_auto), movable) {
                     onSheet(NewTaskSheet.RunOn)
                 }
             }
@@ -128,22 +143,30 @@ fun Placed(task: NewTask, onExplain: (Explanation) -> Unit) {
 }
 
 @Composable
-fun RunOnSheet(task: NewTask, onDismiss: () -> Unit) {
+fun RunOnSheet(task: NewTask, places: TaskServers, onMove: (TaskMove) -> Unit, onDismiss: () -> Unit) {
     val runOn = task.runOn
     // The one picked before counts as long as it isn't known which there are.
     val machines = (runOn.machines + listOfNotNull(runOn.picked)).distinctBy { it.instanceId }
     Heading(stringResource(R.string.newtask_runon_label))
     LazyColumn {
         item("auto") {
-            Choice(stringResource(R.string.newtask_runon_auto), null, runOn.picked == null) {
-                task.pickMachine(null)
-                onDismiss()
-            }
+            if (runOn.active || runOn.previewFailed)
+                Choice(stringResource(R.string.newtask_runon_auto), null, runOn.picked == null) {
+                    task.pickMachine(null)
+                    onDismiss()
+                }
+            else Choice(places.current.profile.name, null, selected = true, onClick = onDismiss)
         }
         items(machines, key = { it.instanceId }) { machine ->
             Choice(text(MachineWords.machine(machine, runOn.needsClone(machine))), null, machine.instanceId == runOn.picked?.instanceId) {
                 task.pickMachine(machine)
                 onDismiss()
+            }
+        }
+        items(places.others, key = { it.profile.id.toString() }) { server ->
+            Choice(server.profile.name, null, selected = false) {
+                onDismiss()
+                places.moveTo(server)?.let(onMove)
             }
         }
     }

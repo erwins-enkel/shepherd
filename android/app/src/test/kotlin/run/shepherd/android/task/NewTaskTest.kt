@@ -74,7 +74,8 @@ class NewTaskTest {
 
     private data class Create(val request: CreateSessionRequest, val spawnId: String, val key: String)
 
-    private inner class Server : TaskServer {
+    private inner class Server(val files: String = "files") : TaskServer {
+        var disk = TaskDraft()
         var repos: suspend () -> List<Repo> = { listOf(repo("a", 2), repo("b", 1)) }
         var global: Settings = globalSettings()
         var onSettings: suspend () -> Settings = { global }
@@ -136,13 +137,13 @@ class NewTaskTest {
     private val speeds = Speeds()
     private val machines = Machines()
     private val shapes = FakeShapes()
-    private var disk = TaskDraft()
+    private var disk by server::disk
     private val listed = mutableListOf<Session>()
     private val spawns = MutableSharedFlow<SpawnProgressEvent>(extraBufferCapacity = 8)
     private var ids = 0
 
-    private fun TestScope.task(from: TaskDraft = TaskDraft()): NewTask {
-        disk = from
+    private fun TestScope.task(from: TaskDraft = TaskDraft(), server: Server = this@NewTaskTest.server): NewTask {
+        server.disk = from
         val task =
             NewTask(
                 server = server,
@@ -150,9 +151,9 @@ class NewTaskTest {
                 shapes = shapes,
                 speeds = speeds,
                 saved = from,
-                save = { disk = it },
-                saveDurably = { disk = it },
-                files = File(folder.root, "files"),
+                save = { server.disk = it },
+                saveDurably = { server.disk = it },
+                files = File(folder.root, server.files),
                 sessions = { listed },
                 list = { listed += it },
                 spawns = spawns,
@@ -892,5 +893,158 @@ class NewTaskTest {
         task.leave()
         assertFalse(task.coached)
         assertEquals(listOf(text), asked)
+    }
+
+    // Another server.
+
+    private val elsewhere by lazy { Server("elsewhere").apply { repos = { listOf(repo("c", 1), repo("d", 2)) } } }
+
+    private fun TestScope.move(from: NewTask, to: NewTask, machine: SessionHost? = null, keepIssue: Boolean = false, moves: Boolean = true) {
+        assertEquals(moves, from.handTo(to, "/repos/c", machine, keepIssue))
+        from.leave()
+        to.enter()
+        pass(200)
+    }
+
+    @Test
+    fun `a draft moves to another server with everything in it`() = runTest {
+        val written =
+            TaskDraft(
+                "do it", "/repos/b", baseBranch = "dev", model = "sonnet", effort = "low", planGate = true, autopilot = false,
+                mode = TaskMode.Code, requirements = listOf(Capability.xcode), versions = PromptVersions(listOf("do", "do it"), 1, "do it"),
+            )
+        val task = task(written)
+        task.attach(listOf(Picked("photo.jpg")))
+        runCurrent()
+        val other = task(server = elsewhere)
+        other.leave()
+        move(task, other)
+        val kept = other.draft.copy(attachments = emptyList())
+        assertEquals(written.copy(repo = "/repos/c", repoPicked = true, baseBranch = null), kept)
+        assertEquals(other.draft, elsewhere.disk)
+        assertEquals("main", other.baseBranch)
+        assertFalse(other.restored, "it is the one being written")
+        assertEquals(listOf("photo.jpg" to "/s/1"), other.draft.attachments.map { it.name to it.path })
+        assertEquals(1, elsewhere.uploads)
+        assertEquals(TaskDraft(repo = "/repos/b"), disk)
+        assertEquals(emptyList(), task.attachments.rows)
+        assertEquals(false to true, task.holds to other.holds)
+        start(other)
+        assertEquals("/repos/c" to emptyList<Create>(), elsewhere.creates.single().request.repoPath to server.creates.toList())
+    }
+
+    @Test
+    fun `an issue moves only with its repository`() = runTest {
+        val linked = LinkedIssue(issue, "Work on #7")
+        fun moved(keepIssue: Boolean): TaskDraft {
+            val task = task(TaskDraft("Work on #7", "/repos/b", issue = linked))
+            val other = task(server = elsewhere)
+            move(task, other, keepIssue = keepIssue)
+            return other.draft
+        }
+        assertEquals("Work on #7" to linked, moved(keepIssue = true).run { prompt to issue })
+        assertEquals("" to null, moved(keepIssue = false).run { prompt to issue })
+    }
+
+    @Test
+    fun `an unanswered start warns on the other server that the next one can be a second`() = runTest {
+        server.answer = failed(StartProblem.MayHaveStarted)
+        val task = task()
+        task.write("do it")
+        start(task)
+        val other = task(server = elsewhere)
+        move(task, other)
+        assertEquals(StartProblem.Interrupted, other.problem(), "the promise not to run twice was this server's")
+        assertNull(other.draft.attempt)
+        assertNull(task.outcome)
+        start(other)
+        assertNotEquals(server.creates.single().key, elsewhere.creates.single().key)
+    }
+
+    @Test
+    fun `files left out are named where the draft is`() = runTest {
+        val task = task()
+        task.attach(List(Attachments.MAX_FILES + 2) { Picked("$it") })
+        pass(100)
+        val other = task(server = elsewhere)
+        move(task, other)
+        assertEquals(0 to 2, task.leftOut to other.leftOut)
+        other.discard()
+        assertEquals(0, other.leftOut)
+    }
+
+    @Test
+    fun `a failed start whose text was erased holds nothing and leaves no warning`() = runTest {
+        for (problem in listOf(StartProblem.MayHaveStarted, StartProblem.NotReached(ServerProblem.Unreachable), StartProblem.SignInExpired)) {
+            server.answer = failed(problem)
+            val task = task()
+            task.write("do it")
+            start(task)
+            assertTrue(task.holds, "the draft is still there")
+            task.write("")
+            assertEquals(problem, task.problem())
+            assertFalse(task.holds)
+            val other = task(server = elsewhere)
+            move(task, other)
+            assertNull(other.outcome)
+            assertFalse(other.holds)
+        }
+    }
+
+    @Test
+    fun `a start that ended while nobody looked holds its message`() = runTest {
+        server.answer = { StartResult.Started(session("new").copy(host = SessionHost("m2", "Studio", InstancePlatform.linux))) }
+        val task = task()
+        task.write("do it")
+        task.leave()
+        start(task)
+        assertFalse(task.draft.hasContent)
+        assertTrue(task.holds)
+        task.close()
+        assertFalse(task.holds)
+    }
+
+    @Test
+    fun `a refusal stays with the server that refused`() = runTest {
+        server.answer = failed(StartProblem.Refused("no"))
+        val task = task()
+        task.write("do it")
+        start(task)
+        val other = task(server = elsewhere)
+        move(task, other)
+        assertNull(other.outcome)
+        assertEquals("do it", other.draft.prompt)
+    }
+
+    @Test
+    fun `nothing moves while a start is under way or a file is being copied`() = runTest {
+        val task = task()
+        val other = task(TaskDraft("theirs", "/repos/d"), elsewhere)
+        task.write("mine")
+        task.attach(listOf(Picked("photo.jpg")))
+        move(task, other, moves = false)
+        assertEquals("mine" to "theirs", task.draft.prompt to other.draft.prompt)
+        elsewhere.answer = { CompletableDeferred<StartResult>().await() }
+        start(other)
+        move(task, other, moves = false)
+        assertEquals("mine" to "theirs", task.draft.prompt to other.draft.prompt)
+        server.answer = { CompletableDeferred<StartResult>().await() }
+        start(task)
+        move(task, task(server = Server("third")), moves = false)
+        assertEquals("mine", task.draft.prompt)
+    }
+
+    @Test
+    fun `the repositories of a server that isn't on the screen can be read`() = runTest {
+        val task = task(server = elsewhere)
+        task.leave()
+        elsewhere.repos = { throw ServerProblemException(ServerProblem.Unreachable) }
+        task.loadRepos()
+        runCurrent()
+        assertEquals(ServerProblem.Unreachable, task.repos.problem)
+        elsewhere.repos = { listOf(repo("c")) }
+        task.loadRepos()
+        runCurrent()
+        assertEquals(listOf("c") to null, task.repos.run { value?.map { it.name } to problem })
     }
 }

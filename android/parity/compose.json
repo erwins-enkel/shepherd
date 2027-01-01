@@ -18,8 +18,7 @@
       "id": "run-on",
       "feature": "Choose where the task runs",
       "ios": ["Compose/IOSRunOnControls.swift", "MultiServer/IOSMultiServerComposeSheet.swift"],
-      "status": "partial",
-      "reason": "Repositories of several servers aren't merged into one list: the server is chosen first, and each has its own draft (#4834)."
+      "status": "done"
     },
     {
       "id": "background-upload",

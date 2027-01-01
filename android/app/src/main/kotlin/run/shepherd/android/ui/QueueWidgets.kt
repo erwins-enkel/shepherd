@@ -25,12 +25,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import java.util.UUID
 import kotlinx.coroutines.delay
 import run.shepherd.android.R
 import run.shepherd.android.actions.ActionLane
+import run.shepherd.android.queues.QueueSource
 import run.shepherd.android.queues.SecondTap
-import run.shepherd.android.queues.ServerQueues
 import run.shepherd.android.queues.Shown
 
 /** That one of these actions runs, and what became of the last one. */
@@ -43,18 +42,7 @@ fun LaneOutcome(lane: ActionLane) {
     lane.feedback?.let { FeedbackLine(it) { lane.feedback = null } }
 }
 
-/**
- * One connected server in a list of several. [name] is null when it is the only one. [paths] are those of the
- * picked repository there; none means all.
- */
-class QueueSource(val server: UUID, val name: String?, val queues: ServerQueues, val paths: Set<String>) {
-    /** Two servers may have the same session, task or repository. */
-    fun key(row: String): String = "$server $row"
-
-    fun asked(list: Shown<*>) = Asked(name, list, ::key)
-
-    fun shows(repoPath: String): Boolean = paths.isEmpty() || repoPath in paths
-}
+fun QueueSource.asked(list: Shown<*>) = Asked(name, list, ::key)
 
 /** What became of the last action on that server. */
 @Composable

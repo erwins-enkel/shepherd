@@ -10922,5 +10922,6 @@
   "android_newtask_replace_draft_body": "Auf {server} liegt noch ein anderer Entwurf. Wenn du fortfährst, wird er verworfen und durch diesen ersetzt.",
   "android_steer_prompt_unknown": "Ob der Agent auf eine Antwort wartet, ist noch nicht bekannt.",
   "android_remote_epic_run": "Dieser Lauf wird auf {machine} gesteuert. Hier kannst du ihn nur verfolgen.",
-  "android_remote_epic_gone": "Dieses Epic läuft nicht mehr auf {machine}."
+  "android_remote_epic_gone": "Dieses Epic läuft nicht mehr auf {machine}.",
+  "android_next_default_engine": "Standard überlässt Modell und Aufwand den Einstellungen des jeweiligen Repos."
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +40,7 @@ import run.shepherd.android.queues.HeldRules
 import run.shepherd.android.queues.IssueFilterRules
 import run.shepherd.android.queues.MergedQueues
 import run.shepherd.android.queues.Offer
+import run.shepherd.android.queues.QueueSource
 import run.shepherd.android.queues.ServerQueues
 import run.shepherd.android.queues.TrainPlan
 import run.shepherd.android.queues.UpNextPrRules
@@ -269,8 +271,8 @@ private fun LazyListScope.issues(offers: List<Offer<QueueSource>>, picks: NextPi
         val expanded = group.id in picks.expanded
         item("issues ${group.id}") { Line(text(group.title), Palette.Muted) }
         // A priority issue is in its own section only, so a key is there once.
-        items(group.shown(expanded), key = { it.source.key("issue ${group.id} ${UpNextRules.key(it.value)}") }) { (at, item) ->
-            IssueRow(item, at.name) { at.queues.open(item) }
+        items(group.shown(expanded) { it.source.queues.isSelected(it.value) }, key = { it.source.key("issue ${group.id} ${UpNextRules.key(it.value)}") }) { (at, item) ->
+            IssueRow(item, at.name, at.queues.isSelected(item), { at.queues.toggle(item) }) { at.queues.open(item) }
         }
         if (group.items.size > group.cap)
             item("issues ${group.id} more") {
@@ -331,12 +333,16 @@ private fun NoIssues(sources: List<QueueSource>, picks: NextPicks) {
 }
 
 @Composable
-private fun IssueRow(item: UpNextItem, server: String?, onOpen: () -> Unit) =
-    Box(Modifier.clickable(onClick = onOpen)) {
-        Card {
-            Line("#${item.number} ${item.title}", Palette.Bright)
-            IssueFacts(item)
-            server?.let { ServerName(it) }
+private fun IssueRow(item: UpNextItem, server: String?, selected: Boolean, onSelect: () -> Unit, onOpen: () -> Unit) =
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val said = stringResource(R.string.upnext_select_aria, item.number.toString(), item.title)
+        Checkbox(selected, { onSelect() }, Modifier.semantics { contentDescription = said })
+        Box(Modifier.weight(1f).clickable(onClick = onOpen)) {
+            Card {
+                Line("#${item.number} ${item.title}", Palette.Bright)
+                IssueFacts(item)
+                server?.let { ServerName(it) }
+            }
         }
     }
 

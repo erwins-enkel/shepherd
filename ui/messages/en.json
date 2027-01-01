@@ -10922,5 +10922,6 @@
   "android_newtask_replace_draft_body": "{server} holds another draft. If you go on, that one is discarded and this one takes its place.",
   "android_steer_prompt_unknown": "It isn't known yet whether the agent is waiting for an answer.",
   "android_remote_epic_run": "This run is controlled on {machine}. Here you can only follow it.",
-  "android_remote_epic_gone": "This epic no longer runs on {machine}."
+  "android_remote_epic_gone": "This epic no longer runs on {machine}.",
+  "android_next_default_engine": "Default leaves the model and effort to each repository's own settings."
 }

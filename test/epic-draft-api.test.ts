@@ -438,6 +438,9 @@ test("slowRequestTimeoutSec budgets the known-slow routes and leaves others on t
   expect(sec("POST", "/api/usage/refresh")).toBe(60); // pre-existing budget, unchanged
   // #2773: the requirements helper answers within its own 30 s deadline.
   expect(sec("POST", "/api/requirements/derive")).toBe(60);
+  // #4836: a batch is created item by item.
+  expect(sec("POST", "/api/up-next/start")).toBe(255);
+  expect(sec("GET", "/api/up-next/start")).toBeNull();
   // #2775: a redirect starts the task like a create does, after a clone if need be.
   expect(sec("POST", "/api/remote-dispatches/d-1/redirect")).toBe(255);
   // #3165: answer-ask types the keys, then waits up to 10 s for the verifying PostToolUse.

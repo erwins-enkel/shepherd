@@ -1,5 +1,6 @@
 package run.shepherd.android.queues
 
+import java.util.UUID
 import run.shepherd.android.api.models.PostMergeSteps
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.UpNextCachedSnapshot
@@ -8,6 +9,17 @@ import run.shepherd.android.api.models.UpNextKind
 import run.shepherd.android.api.models.UpNextPr
 import run.shepherd.android.api.models.UpNextPrBand
 import run.shepherd.android.herd.Words
+
+/**
+ * One connected server in a list of several. [name] is null when it is the only one. [paths] are those of the
+ * picked repository there; none means all.
+ */
+class QueueSource(val server: UUID, val name: String?, val queues: ServerQueues, val paths: Set<String>) {
+    /** Two servers may have the same session, task or repository. */
+    fun key(row: String): String = "$server $row"
+
+    fun shows(repoPath: String): Boolean = paths.isEmpty() || repoPath in paths
+}
 
 /** Something of one server in a list of several. */
 data class From<S, T>(val source: S, val value: T)

@@ -1,6 +1,11 @@
 package run.shepherd.android.queues
 
+import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.ChecksState
+import run.shepherd.android.api.models.DiagnosticCheck
+import run.shepherd.android.api.models.DiagnosticState
+import run.shepherd.android.api.models.DiagnosticsSnapshot
+import run.shepherd.android.api.models.LimitWindow
 import run.shepherd.android.api.models.MergeMethod
 import run.shepherd.android.api.models.PrKind
 import run.shepherd.android.api.models.UpNextCachedSnapshot
@@ -12,6 +17,8 @@ import run.shepherd.android.api.models.UpNextPrAction
 import run.shepherd.android.api.models.UpNextPrBand
 import run.shepherd.android.api.models.UpNextPrBlockReason
 import run.shepherd.android.api.models.UpNextSection
+import run.shepherd.android.api.models.UsageLimits
+import run.shepherd.android.task.globalSettings
 
 fun issue(
     number: Long,
@@ -84,3 +91,16 @@ fun pr(
         blockReason = block,
         headSha = head,
     )
+
+/** A server on which the CLIs [ready] work. */
+fun launch(vararg ready: AgentProvider, default: String = "claude", skip: Boolean = false, used: Double? = null) =
+    Launch(
+        LaunchFacts(
+            DiagnosticsSnapshot(ready.map { DiagnosticCheck(it.value, DiagnosticState.ok, "") }, 1, DiagnosticState.ok),
+            globalSettings(provider = default, hold = true).copy(upnextSkipCliPicker = skip),
+        ),
+        used?.let { usage(it) },
+    )
+
+fun usage(session: Double, week: Double = 10.0, sessionReset: Long = 1_000, weekReset: Long = 2_000) =
+    UsageLimits(LimitWindow(session, sessionReset), LimitWindow(week, weekReset), emptyList(), null, false, null, false)

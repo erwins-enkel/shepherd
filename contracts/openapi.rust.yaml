@@ -1019,6 +1019,12 @@ components:
         manualStepsAckedAt:
           type: integer
           description: When the operator acknowledged the manual steps that are due before the merge; null while nobody has.
+        homeIssueNumber:
+          type: integer
+          description: The issue of a task that runs in another repo than the issue's own; `issueNumber` is null then.
+        homeIssueRepoPath:
+          type: string
+          description: The repo `homeIssueNumber` belongs to.
       required:
         - id
         - desig
@@ -9075,6 +9081,10 @@ components:
     UpNextStartHeld:
       type: object
       additionalProperties: true
+      x-shepherd-kotlin-properties:
+        reason:
+          description: Why it waits.
+          $ref: "#/components/schemas/HeldReason"
       required:
         - id
         - repoPath

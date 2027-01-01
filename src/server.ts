@@ -19067,8 +19067,10 @@ export const slowRequestTimeoutSec = (req: Request, url: URL): number | null => 
   // would read as undelivered and the operator would send the steps again. A reply that resumes a
   // stopped session waits for the boot and the input box as well. Redirecting a waiting task (#2775)
   // is a create on the chosen machine, cloning the project there first if it has to.
+  // An Up Next start creates its items one after the other; a batch takes minutes, and a cut would
+  // lose what became of every one of them (#4836).
   if (
-    /^\/api\/(?:sessions(?:\/[^/]+\/(?:restore|reply))?|manual-steps\/[^/]+\/handoff|remote-dispatches\/[^/]+\/redirect)\/?$/.test(
+    /^\/api\/(?:sessions(?:\/[^/]+\/(?:restore|reply))?|manual-steps\/[^/]+\/handoff|up-next\/start|remote-dispatches\/[^/]+\/redirect)\/?$/.test(
       url.pathname,
     )
   )

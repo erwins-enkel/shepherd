@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import run.shepherd.android.R
 import run.shepherd.android.actions.Feedback
+import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.HeldQueueEntry
 import run.shepherd.android.api.models.HeldQueueInput
 import run.shepherd.android.api.models.HeldTask
@@ -23,11 +24,13 @@ import run.shepherd.android.api.models.MergeStep
 import run.shepherd.android.api.models.PostMergeSteps
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.UpNextCachedSnapshot
+import run.shepherd.android.api.models.UpNextStartError
+import run.shepherd.android.api.models.UpNextStartHeld
+import run.shepherd.android.api.models.UpNextStartResult
 import run.shepherd.android.client.CreateSessionResult
 import run.shepherd.android.herd.HerdLens
 import run.shepherd.android.herd.session
 import run.shepherd.android.herd.words
-import run.shepherd.android.server.IssueStart
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.Versioned
 import run.shepherd.android.server.Written
@@ -71,7 +74,7 @@ class ServerQueuesTest {
         assertEquals(emptyList(), server.reads)
         queues.show(HerdLens.Next)
         runCurrent()
-        assertEquals(listOf("upNext compute", "owed", "held", "filter"), server.reads)
+        assertEquals(listOf("upNext compute", "owed", "held", "filter", "facts"), server.reads)
         server.reads.clear()
         announce("session:archived")
         assertEquals(emptyList(), server.reads)
@@ -80,6 +83,8 @@ class ServerQueuesTest {
         announce("held:changed")
         announce("settings:issue-filter")
         assertEquals(listOf("upNext", "held", "filter"), server.reads)
+        announce("diagnostics:status")
+        assertEquals("facts", server.reads.removeLast())
         queues.hide(HerdLens.Next)
         announce("upnext:changed")
         announce("post-merge-steps:changed")
@@ -137,10 +142,10 @@ class ServerQueuesTest {
         queues.hide(HerdLens.All)
         queues.show(HerdLens.Next)
         runCurrent()
-        assertEquals(listOf("upNext", "owed", "owed", "held", "filter"), server.reads)
+        assertEquals(listOf("upNext", "owed", "owed", "held", "filter", "facts"), server.reads)
         answer.complete(Versioned.New(snapshot(), null))
         runCurrent()
-        assertEquals(listOf("upNext", "owed", "owed", "held", "filter", "upNext compute"), server.reads)
+        assertEquals(listOf("upNext", "owed", "owed", "held", "filter", "facts", "upNext compute"), server.reads)
     }
 
     @Test
@@ -344,7 +349,7 @@ class ServerQueuesTest {
         queues.refresh()
         assertTrue(queues.refreshing)
         runCurrent()
-        assertEquals(listOf("recompute", "upNext", "owed", "held", "filter"), server.reads)
+        assertEquals(listOf("recompute", "upNext", "owed", "held", "filter", "facts"), server.reads)
         assertFalse(queues.refreshing)
         queues.hide(HerdLens.Next)
         show(queues, HerdLens.Done)
@@ -364,15 +369,18 @@ class ServerQueuesTest {
         assertNull(queues.upNext.problem)
     }
 
-    // Starting an issue.
+    // Starting issues.
+
+    private fun answer(created: List<Session> = emptyList(), held: List<UpNextStartHeld> = emptyList(), errors: List<UpNextStartError> = emptyList()) =
+        Written.Done(UpNextStartResult(created, held, errors))
 
     @Test
     fun `a started issue leaves the list at once and its session joins the herd`() = test { queues ->
         server.upNext = offers(1, 2)
         show(queues, HerdLens.Next)
         queues.issue.open(issue(1))
-        queues.start(issue(1))
-        queues.start(issue(1))
+        queues.start(listOf(issue(1)), null)
+        queues.start(listOf(issue(1)), null)
         runCurrent()
         assertEquals(listOf("start 1"), server.writes)
         assertEquals(listOf(2L), queues.numbers())
@@ -395,7 +403,7 @@ class ServerQueuesTest {
     fun `an issue the server keeps listing comes back`() = test { queues ->
         server.upNext = offers(1)
         show(queues, HerdLens.Next)
-        queues.start(issue(1))
+        queues.start(listOf(issue(1)), null)
         runCurrent()
         assertEquals(emptyList(), queues.numbers())
         advanceTimeBy(120_001)
@@ -410,11 +418,11 @@ class ServerQueuesTest {
             listOf(
                 Written.Lost to words(R.string.android_plan_unconfirmed),
                 Written.Refused(null, "no") to words(R.string.android_next_not_started, 1L, "no"),
-                Written.Done(IssueStart.Failed("no forge")) to words(R.string.android_next_not_started, 1L, "no forge"),
-                Written.Done(IssueStart.Failed(null)) to words(R.string.upnext_start_failed, 1),
+                answer(errors = listOf(UpNextStartError(1, "no forge"))) to words(R.string.android_next_not_started, 1L, "no forge"),
+                answer() to words(R.string.upnext_start_failed, 1),
             )) {
             server.start = { answer }
-            queues.start(issue(1))
+            queues.start(listOf(issue(1)), null)
             runCurrent()
             assertEquals(text, queues.next.feedback?.text)
             assertEquals(listOf(1L), queues.numbers())
@@ -427,15 +435,15 @@ class ServerQueuesTest {
     fun `an opened issue doesn't show what became of another`() = test { queues ->
         server.start = { Written.Lost }
         queues.open(issue(1))
-        queues.start(issue(1))
+        queues.start(listOf(issue(1)), null)
         runCurrent()
         assertNotNull(queues.next.feedback)
         queues.open(issue(2))
         assertNull(queues.next.feedback)
         // One that is on its way still gets to say how it ended.
-        val answer = CompletableDeferred<Written<IssueStart>>()
+        val answer = CompletableDeferred<Written<UpNextStartResult>>()
         server.start = { answer.await() }
-        queues.start(issue(2))
+        queues.start(listOf(issue(2)), null)
         runCurrent()
         queues.open(issue(3))
         assertTrue(queues.next.busy)
@@ -448,24 +456,79 @@ class ServerQueuesTest {
     fun `a held or already running issue leaves the list without a session to open`() = test { queues ->
         server.upNext = offers(1, 2)
         show(queues, HerdLens.Next)
-        server.start = { Written.Done(IssueStart.Held) }
-        queues.start(issue(1))
+        server.start = { answer(held = listOf(UpNextStartHeld("h", "/a", 1))) }
+        queues.start(listOf(issue(1)), null)
         runCurrent()
         assertTrue("held" in server.reads)
         assertEquals(Feedback(words(R.string.android_newtask_held), Feedback.Tone.Warning), queues.next.feedback)
-        server.start = { Written.Done(IssueStart.AlreadyWorked("TASK-3")) }
-        queues.start(issue(2))
+        server.start = { answer(errors = listOf(UpNextStartError(2, "busy", "already_in_progress", "TASK-3"))) }
+        queues.start(listOf(issue(2)), null)
         runCurrent()
         assertEquals(words(R.string.upnext_already_working, "#2 · TASK-3"), queues.next.feedback?.text)
         assertEquals(emptyList(), queues.numbers())
         assertNull(queues.started)
     }
 
+    private fun ServerQueues.select(vararg numbers: Long) = numbers.forEach { toggle(issue(it)) }
+
+    private fun ServerQueues.chosen() = picked.map { it.number }
+
+    @Test
+    fun `what is selected stays only while it is listed`() = test { queues ->
+        server.upNext = offers(1, 2)
+        show(queues, HerdLens.Next)
+        queues.select(1, 2)
+        assertEquals(listOf(1L, 2L), queues.chosen())
+        server.upNext = { offline() }
+        announce("upnext:changed")
+        assertEquals(listOf(1L, 2L), queues.chosen())
+        server.upNext = offers(2)
+        announce("upnext:changed")
+        server.upNext = offers(1, 2)
+        announce("upnext:changed")
+        assertEquals(listOf(2L), queues.chosen(), "one that comes back isn't selected again")
+        queues.select(2)
+        assertEquals(emptyList(), queues.chosen())
+    }
+
+    @Test
+    fun `each issue leaves the list and the selection by what became of it`() = test { queues ->
+        server.upNext = offers(1, 2, 3, 4)
+        show(queues, HerdLens.Next)
+        queues.select(1, 2, 3, 4)
+        server.start = {
+            answer(listOf(session("s1").copy(issueNumber = 1)), listOf(UpNextStartHeld("h", "/a", 2)), listOf(UpNextStartError(3, "no"), UpNextStartError(99, "?")))
+        }
+        queues.start(queues.picked, StartChoice(AgentProvider.codex), queue = true)
+        runCurrent()
+        assertEquals(listOf("start 1,2,3,4 codex queue"), server.writes)
+        assertEquals(listOf(3L, 4L), queues.numbers())
+        assertEquals(listOf(3L), queues.chosen(), "nobody knows about 4")
+        assertEquals(setOf("held", "upNext"), server.reads.toSet())
+        assertEquals("s1", queues.started)
+        assertEquals(listOf("s1"), listed.map { it.id })
+    }
+
+    @Test
+    fun `a start nobody confirmed hides nothing and keeps the selection`() = test { queues ->
+        server.upNext = offers(1, 2)
+        show(queues, HerdLens.Next)
+        queues.select(1, 2)
+        server.start = { Written.Lost }
+        queues.start(queues.picked, null)
+        runCurrent()
+        assertEquals(Feedback(words(R.string.android_plan_unconfirmed), Feedback.Tone.Warning), queues.next.feedback)
+        assertEquals(listOf(1L, 2L), queues.numbers())
+        assertEquals(listOf(1L, 2L), queues.chosen())
+        assertEquals(setOf("held", "upNext"), server.reads.toSet())
+        assertEquals(1, server.writes.size)
+    }
+
     @Test
     fun `nothing is sent without a connection`() = test { queues ->
         live.value = false
         runCurrent()
-        queues.start(issue(1))
+        queues.start(listOf(issue(1)), null)
         queues.spawn(entry)
         queues.discard(entry)
         queues.restore(session("s1"))

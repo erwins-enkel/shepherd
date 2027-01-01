@@ -12,6 +12,7 @@ import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.queues.DoneRules
 import run.shepherd.android.queues.From
 import run.shepherd.android.queues.MergedQueues
+import run.shepherd.android.queues.QueueSource
 import run.shepherd.android.queues.ServerQueues
 
 /** The manual steps still owed after a merge, on all servers (`PostMergeStepsPanel.svelte`). */

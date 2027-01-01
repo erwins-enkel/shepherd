@@ -193,10 +193,11 @@ fun LazyListScope.engine(
     onProvider: (AgentProvider) -> Unit,
     onModel: (String) -> Unit,
     onEffort: (String) -> Unit,
+    providers: List<AgentProvider> = listOf(AgentProvider.claude, AgentProvider.codex),
 ) {
     item("providers") {
         FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (option in listOf(AgentProvider.claude, AgentProvider.codex)) {
+            for (option in providers) {
                 val label = stringResource(providerLabel(option))
                 Pick(label, provider == option, label) { onProvider(option) }
             }

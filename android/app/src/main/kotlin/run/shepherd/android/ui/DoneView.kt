@@ -4,8 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -22,6 +22,7 @@ import run.shepherd.android.herd.SessionOrigin
 import run.shepherd.android.queues.DoneRules
 import run.shepherd.android.queues.From
 import run.shepherd.android.queues.MergedQueues
+import run.shepherd.android.queues.QueueSource
 import run.shepherd.android.queues.ServerQueues
 import run.shepherd.android.server.ServerConnection
 

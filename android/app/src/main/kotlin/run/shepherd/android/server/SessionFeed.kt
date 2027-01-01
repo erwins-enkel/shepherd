@@ -449,6 +449,7 @@ internal constructor(
         const val UP_NEXT_CHANGED = "upnext:changed"
         const val HELD_CHANGED = "held:changed"
         const val FILTER_CHANGED = "settings:issue-filter"
+        const val DIAGNOSTICS_CHANGED = "diagnostics:status"
         const val STEPS_CHANGED = "post-merge-steps:changed"
         const val SESSION_NEW = "session:new"
         const val SESSION_ARCHIVED = "session:archived"
@@ -463,6 +464,7 @@ internal constructor(
                 UP_NEXT_CHANGED,
                 HELD_CHANGED,
                 FILTER_CHANGED,
+                DIAGNOSTICS_CHANGED,
                 STEPS_CHANGED,
                 SESSION_NEW,
                 SESSION_ARCHIVED,

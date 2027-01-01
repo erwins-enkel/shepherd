@@ -44,6 +44,7 @@ import run.shepherd.android.api.models.PrKind
 import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.UpNextPr
 import run.shepherd.android.api.models.UpNextPrAction
+import run.shepherd.android.queues.BatchStart
 import run.shepherd.android.queues.IssueFilterRules
 import run.shepherd.android.queues.PrPreview
 import run.shepherd.android.queues.ServerQueues
@@ -55,8 +56,8 @@ import run.shepherd.android.task.TaskDraft
 
 /** The issue, the pull request or the merge train that is open. [onCompose] prepares a task in the New Task form. */
 @Composable
-fun UpNextSheets(queues: ServerQueues, onCompose: (TaskDraft) -> Unit) {
-    if (queues.issue.item != null) IssueSheet(queues, onCompose)
+fun UpNextSheets(queues: ServerQueues, start: BatchStart, onCompose: (TaskDraft) -> Unit) {
+    if (queues.issue.item != null) IssueSheet(queues, start, onCompose)
     if (queues.pullRequest.pr != null) PrSheet(queues)
     queues.train?.let { TrainSheet(queues, it) }
 }
@@ -70,7 +71,7 @@ fun Scrolling(content: @Composable ColumnScope.() -> Unit) =
     )
 
 @Composable
-private fun IssueSheet(queues: ServerQueues, onCompose: (TaskDraft) -> Unit) {
+private fun IssueSheet(queues: ServerQueues, start: BatchStart, onCompose: (TaskDraft) -> Unit) {
     val preview = queues.issue
     val item = preview.item ?: return
     val open = rememberLinkOpener()
@@ -79,7 +80,7 @@ private fun IssueSheet(queues: ServerQueues, onCompose: (TaskDraft) -> Unit) {
             SheetTitle("#${item.number} ${item.title}")
             IssueFacts(item)
             LaneOutcome(queues.next)
-            WideButton(stringResource(R.string.upnext_start), queues.live && !queues.next.busy, Palette.Green) { queues.start(item) }
+            WideButton(stringResource(R.string.upnext_start), queues.live && !queues.next.busy, Palette.Green) { start.request(mapOf(queues to listOf(item))) }
             val body = preview.body
             // The task carries the issue's text, so it can't be prepared without it.
             val draft = body?.let { issueTask(item.repoPath, IssueRef(item.number, item.url, item.title, it)) }

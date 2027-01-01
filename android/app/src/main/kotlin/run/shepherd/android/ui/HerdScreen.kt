@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -68,7 +69,9 @@ import run.shepherd.android.herd.SessionKey
 import run.shepherd.android.herd.SessionOrigin
 import run.shepherd.android.herd.words
 import run.shepherd.android.machines.Explanation
+import run.shepherd.android.queues.BatchStart
 import run.shepherd.android.queues.DoneRules
+import run.shepherd.android.queues.QueueSource
 import run.shepherd.android.queues.ServerQueues
 import run.shepherd.android.queues.owedCount
 import run.shepherd.android.server.ServerConnection
@@ -181,6 +184,13 @@ fun HerdScreen(
     var explanation by remember { mutableStateOf<Explanation?>(null) }
     val list = rememberLazyListState()
     LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) swiped = null }
+    // What becomes of a start is said at the top.
+    val sent = model.start.sent
+    var seen by rememberSaveable { mutableIntStateOf(sent) }
+    LaunchedEffect(sent) {
+        if (sent != seen) list.animateScrollToItem(0)
+        seen = sent
+    }
     // A pull is no gesture for TalkBack.
     val pulls =
         listOf(R.string.commandbar_title to onSearch, R.string.native_detail_refresh to refresh).map { (name, run) ->
@@ -220,7 +230,7 @@ fun HerdScreen(
             Column(Modifier.padding(horizontal = 16.dp)) {
                 for (connection in connections) key(connection) { UsageWarnings(connection.usage, connection.profile.name.takeIf { several }) }
             }
-            CommandPullBox(refreshing, onSearch, refresh, Modifier.fillMaxSize()) {
+            CommandPullBox(refreshing, onSearch, refresh, Modifier.fillMaxWidth().weight(1f)) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     list,
@@ -363,6 +373,7 @@ fun HerdScreen(
                     items(state.settles, key = { "settle ${it.key}" }) { PendingSettleRow(it) { explanation = it } }
                 }
             }
+            if (lens == HerdLens.Next) BatchBar(model.start, BatchStart.selected(sources))
         }
     }
     explanation?.let { ExplanationSheet(it) { explanation = null } }
@@ -401,11 +412,12 @@ fun HerdScreen(
                 queues.pullRequest.close()
                 onNew(server)
             }
-            if (lens == HerdLens.Next) UpNextSheets(queues, propose)
+            if (lens == HerdLens.Next) UpNextSheets(queues, model.start, propose)
             merged.question?.let {
                 ClearMergedDialog(it, !merged.busy && state.freshness(server) == Freshness.Live, merged::confirm, merged::cancel)
             }
         }
+    if (lens == HerdLens.Next) StartSheets(model.start)
     // Here and not in the row, which leaves the screen when the list moves.
     ending?.let { at ->
         // The session beside the list shows its sheets itself.

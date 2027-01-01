@@ -13,9 +13,9 @@ import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.UpNextCachedSnapshot
 import run.shepherd.android.api.models.UpNextItem
 import run.shepherd.android.api.models.UpNextPr
+import run.shepherd.android.api.models.UpNextStartResult
 import run.shepherd.android.client.CreateSessionResult
 import run.shepherd.android.herd.session
-import run.shepherd.android.server.IssueStart
 import run.shepherd.android.server.PrMergeAnswer
 import run.shepherd.android.server.QueueServer
 import run.shepherd.android.server.ServerProblem
@@ -37,7 +37,12 @@ class FakeQueues : QueueServer {
     var owed: suspend () -> List<PostMergeSteps> = { emptyList() }
     var body: suspend () -> String = { "body" }
     var sync: suspend () -> UpNextPr? = { null }
-    var start: suspend () -> Written<IssueStart> = { Written.Done(IssueStart.Started(session("new"))) }
+    var facts: suspend () -> LaunchFacts = { offline() }
+
+    /** Starts what it is asked for. */
+    var start: suspend (List<UpNextItem>) -> Written<UpNextStartResult> = { items ->
+        Written.Done(UpNextStartResult(items.map { session(if (items.size == 1) "new" else "new ${it.number}").copy(issueNumber = it.number) }, emptyList(), emptyList()))
+    }
     var merge: suspend (MergeConfirmation) -> Written<PrMergeAnswer> = { Written.Done(PrMergeAnswer.Merged) }
     var begin: suspend () -> Written<Session> = { Written.Done(session("new")) }
     var branch: suspend () -> String = { "trunk" }
@@ -83,9 +88,15 @@ class FakeQueues : QueueServer {
         return sync()
     }
 
-    override suspend fun startIssue(item: UpNextItem): Written<IssueStart> {
-        writes += "start ${item.number}"
-        return start()
+    override suspend fun launchFacts(): LaunchFacts {
+        reads += "facts"
+        return facts()
+    }
+
+    override suspend fun start(items: List<UpNextItem>, choice: StartChoice?, queue: Boolean): Written<UpNextStartResult> {
+        val how = listOfNotNull(choice?.provider?.value, choice?.model, choice?.effort, "queue".takeIf { queue })
+        writes += (listOf("start", items.joinToString(",") { it.number.toString() }) + how).joinToString(" ")
+        return start(items)
     }
 
     override suspend fun mergePr(

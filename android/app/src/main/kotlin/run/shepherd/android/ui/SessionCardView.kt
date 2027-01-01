@@ -81,7 +81,7 @@ fun SessionCardView(
             }
         } +
             row.actions.map { action ->
-                CustomAccessibilityAction(stringResource(actionLabel(action, card.readyToMerge))) {
+                CustomAccessibilityAction(stringResource(actionLabel(action, card.readyToMerge, card.shelved))) {
                     onAction(action)
                     true
                 }

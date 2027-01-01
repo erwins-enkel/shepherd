@@ -210,6 +210,15 @@ class RemoteEpicsTest {
     }
 
     @Test
+    fun `a shelved child leaves its epic on a machine too, sent there or led there`() {
+        val sent = sections(source(mirrored = listOf(mirrored("sent", host = linux).copy(shelved = true)), led = led))
+        val there = sections(source(listOf(remote()), listOf(mirrored("child", 101).copy(shelved = true))))
+        assertEquals(listOf("sent"), sent.others())
+        assertEquals(listOf("child"), there.others())
+        assertEquals(emptyList(), (sent + there).epics(), "somebody works on them")
+    }
+
+    @Test
     fun `under its own repository an epic keeps a child from a checkout with another name`() {
         val here = session("here", repo = calendar.repo)
         val source = source(mirrored = listOf(mirrored("sent", host = linux)), own = listOf(here), led = led)

@@ -58,7 +58,8 @@ object EpicGroups {
     /**
      * The epics of [shown], those with sessions first. [all]: also the epics that lead a repository without a
      * session here, if the filter [repos] lets them through (empty means no filter). [joined]: what works on its
-     * epics elsewhere. An empty list says that something does but isn't shown.
+     * epics elsewhere. An empty list says that something does but isn't shown. A shelved session leaves its epic's
+     * group, but the epic still has someone working on it.
      */
     fun of(
         shown: List<Session>,
@@ -69,7 +70,7 @@ object EpicGroups {
         joined: Map<EpicKey, List<Joined>> = emptyMap(),
         stage: (Session) -> HerdStage,
     ): List<EpicGroup> {
-        val members = shown.groupBy { epicOf(it, herd, entries) }.toMutableMap()
+        val members = shown.filter { it.shelved != true }.groupBy { epicOf(it, herd, entries) }.toMutableMap()
         for ((key, more) in joined) if (more.isNotEmpty()) members.putIfAbsent(key, emptyList())
         val worked =
             herd.sessions.filter { it.status != SessionStatus.archived }.mapNotNullTo(mutableSetOf()) { epicOf(it, herd, entries) }

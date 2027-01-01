@@ -116,7 +116,7 @@ data class HerdControls(
     val status: HerdStatus? = null,
     /** Only these sessions. Counts among the finished ones too. */
     val origin: SessionOrigin? = null,
-    val collapsedStages: Set<HerdStage> = emptySet(),
+    val collapsedStages: Set<HerdStage> = setOf(HerdStage.Shelved),
     val collapsedEpics: Set<ServerEpic> = emptySet(),
     /** Those whose other steps are shown. */
     val unfoldedEpics: Set<ServerEpic> = emptySet(),
@@ -329,7 +329,7 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
             .mapNotNull(places::of)
             .filter { (place, _) -> repo == null || repo.name == (places.remote[place]?.repoName ?: HerdPartition.repoName(place.key.repo)) }
             .groupBy({ it.first }, { it.second })
-            .mapValues { (_, all) -> all.filter { it.at.key in inList } }
+            .mapValues { (_, all) -> all.filter { it.at.key in inList && it.at.stage != HerdStage.Shelved } }
     val away = joined.values.flatten().mapTo(mutableSetOf()) { it.at.key }
     members += away
     fun section(server: UUID, group: EpicGroup, rows: List<HerdRow>): HerdSection.Epic {
@@ -449,7 +449,7 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
     )
 }
 
-/** Blocked, or stopped on the way with nothing going on (`IOSCommandBarContext.swift`). */
+/** It needs the operator when blocked, or stopped on the way with nothing going on (`IOSCommandBarContext.swift`), unless shelved. */
 private fun searchable(at: Listed): CommandSession {
     val shown = at.herd.shown(at.session)
     return CommandSession(
@@ -459,7 +459,9 @@ private fun searchable(at: Listed): CommandSession {
         at.repo,
         at.session.prompt,
         SessionCard.statusOf(at.session, at.herd),
-        needsYou = shown == SessionStatus.blocked || (at.session.autopilotPaused && shown != SessionStatus.running),
+        needsYou =
+            at.stage != HerdStage.Shelved &&
+                (shown == SessionStatus.blocked || (at.session.autopilotPaused && shown != SessionStatus.running)),
         at.session.updatedAt,
     )
 }

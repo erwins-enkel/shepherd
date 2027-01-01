@@ -131,6 +131,17 @@ class EpicGroupsTest {
     }
 
     @Test
+    fun `a shelved child leaves its epic, which still isn't one nobody works on`() {
+        val shelved = member("s-189", 189, status = SessionStatus.blocked).copy(shelved = true)
+        val herd = HerdData(listOf(shelved), drain = mapOf(calendar.repo to drain()))
+        assertEquals(listOf(listOf("s-189")), sections(herd).map { it.ids() })
+        assertEquals(emptyList(), sections(herd).epics())
+        val both = sections(herd.copy(sessions = listOf(shelved, member("s-187", 187)))).epics().single()
+        assertEquals(listOf("s-187"), both.ids())
+        assertEquals(0, both.group.cues.blocked)
+    }
+
+    @Test
     fun `those without a session come last`() {
         val herd = HerdData(listOf(member("z", 1, parent = 9, repo = "/repos/zz")), drain = mapOf(calendar.repo to drain()))
         assertEquals(listOf(9L, 193L), sections(herd).epics().map { it.group.key.parent })

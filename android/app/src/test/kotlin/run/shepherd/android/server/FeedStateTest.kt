@@ -65,6 +65,8 @@ class FeedStateTest {
         val renamed = patched("renamed", """"name":"new","branch":"b"""")
         assertEquals("new" to "b", renamed.name to renamed.branch)
         assertEquals(true, patched("ready", """"ready":true""").readyToMerge)
+        assertEquals(true, patched("shelved", """"shelved":true""").shelved)
+        assertEquals(false, patched("shelved", """"shelved":false""", session("s1").copy(shelved = true)).shelved)
         assertEquals(5L, patched("merging", """"since":5,"trainId":"t"""").mergingSince)
         assertEquals(1, patched("manual-steps", """"manualSteps":[{"text":"x"}]""").manualSteps.size)
         assertEquals(Session.HaltReason.error, patched("halt", """"haltReason":"error","haltedAt":1""").haltReason)

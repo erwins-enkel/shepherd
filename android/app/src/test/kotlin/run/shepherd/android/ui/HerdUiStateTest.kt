@@ -3,6 +3,7 @@ package run.shepherd.android.ui
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -166,9 +167,54 @@ class HerdUiStateTest {
     fun `a card has the actions of its session, and none while the list isn't live`() {
         fun actions(state: HerdUiState) = sections(state).flatMap { it.rows }.associate { it.card.id to it.actions }
         val offered = actions(ui())
-        assertEquals(listOf(SessionAction.Stop, SessionAction.End), offered["80"])
-        assertEquals(listOf(SessionAction.Resume, SessionAction.Ready, SessionAction.End), offered["72"])
+        assertEquals(listOf(SessionAction.Stop, SessionAction.Shelve, SessionAction.End), offered["80"])
+        assertEquals(listOf(SessionAction.Resume, SessionAction.Shelve, SessionAction.Ready, SessionAction.End), offered["72"])
         assertTrue(actions(ui(live.copy(live = false))).values.all { it.isEmpty() })
+    }
+
+    private fun shelve(vararg ids: String) =
+        live.copy(herd = herd.copy(sessions = herd.sessions.map { if (it.id in ids) it.copy(shelved = true) else it }))
+
+    @Test
+    fun `shelved sessions are in one folded group at the bottom, whatever they are at`() {
+        val state = ui(shelve("01", "80", "72", "99"))
+        val group = assertIs<HerdSection.Stage>(sections(state).single())
+        assertEquals(words(R.string.herd_shelved_group, 4), group.heading)
+        assertTrue(group.collapsed)
+        assertEquals(emptyList(), state.merged, "one that is shelved isn't cleared away")
+        val some = sections(ui(shelve("99"))).map { assertIs<HerdSection.Stage>(it) }
+        assertEquals(listOf(HerdStage.Active, HerdStage.CiRunning, HerdStage.Merged, HerdStage.Shelved), some.map { it.stage })
+        assertEquals(listOf(false, false, false, true), some.map { it.collapsed })
+        assertTrue(some.last().rows.single().card.shelved)
+    }
+
+    @Test
+    fun `a shelved session asks for nothing but still counts while it works`() {
+        assertEquals(mapOf(HerdStatus.Running to 1, HerdStatus.Blocked to 1, HerdStatus.Idle to 2), ui().tallies?.counts)
+        val state = ui(shelve("01", "80", "72", "99"))
+        assertEquals(HerdTallies(4, mapOf(HerdStatus.Running to 1)), state.tallies)
+        assertTrue(state.searchable.none { it.needsYou })
+        assertIs<HerdContent.Empty>(ui(shelve("99"), HerdControls(status = HerdStatus.Blocked)).content)
+        assertTrue(sections(ui(shelve("72", "99"), HerdControls(lens = HerdLens.Ready))).flatMap { it.ids() }.none { it in setOf("72", "99") })
+    }
+
+    @Test
+    fun `by repository a shelved session is last and says so`() {
+        val repo = sections(ui(shelve("80"), HerdControls(HerdLayout(byRepo = true)))).first()
+        assertEquals(listOf("99", "01", "80"), repo.ids())
+        assertEquals(listOf(null, null, R.string.herd_stage_name_shelved), repo.rows.map { it.stageTag })
+    }
+
+    @Test
+    fun `a session shelved on a machine is in the group, without the action`() {
+        val host = SessionHost("mac", "MacBook", InstancePlatform.macos)
+        val far = session("far", SessionStatus.blocked).copy(host = host, shelved = true)
+        val machine = MachineHerd(host, SessionConnection(SessionConnection.State.connected, 1), HerdData(listOf(far)))
+        val state = ui(live.copy(machines = mapOf("mac" to machine)))
+        val row = sections(state).last().rows.single()
+        assertEquals("far", row.card.id)
+        assertFalse(SessionAction.Shelve in row.actions)
+        assertEquals(1, state.tallies?.counts?.get(HerdStatus.Blocked), "only the one here")
     }
 
     private val second = live.copy(herd = HerdData(listOf(session("80", SessionStatus.running), session("b1", repo = "/home/x/b"))))

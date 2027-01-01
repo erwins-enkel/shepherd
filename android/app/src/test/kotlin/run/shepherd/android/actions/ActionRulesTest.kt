@@ -16,6 +16,7 @@ import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.NOW
 import run.shepherd.android.herd.git
 import run.shepherd.android.herd.session
+import run.shepherd.android.machines.mac
 import run.shepherd.android.server.FeedState
 import run.shepherd.android.task.repoConfig
 
@@ -104,12 +105,23 @@ class ActionRulesTest {
     }
 
     @Test
+    fun `any session of the server itself can be shelved and unshelved`() {
+        for (session in SessionStatus.entries.filter { it != SessionStatus.archived }.map(::at) + idle.copy(terminal = true)) {
+            assertTrue(offers(SessionAction.Shelve, session))
+            assertTrue(offers(SessionAction.Shelve, session.copy(shelved = true)))
+            assertFalse(offers(SessionAction.Shelve, session.copy(host = mac)), "the server doesn't pass it on")
+        }
+        assertFalse(offers(SessionAction.Shelve, at(SessionStatus.archived)))
+        assertFalse(offers(SessionAction.Shelve, situation(live = false)))
+    }
+
+    @Test
     fun `a card offers the quick ones`() {
         assertEquals(
-            listOf(SessionAction.Resume, SessionAction.Ready, SessionAction.End),
+            listOf(SessionAction.Resume, SessionAction.Shelve, SessionAction.Ready, SessionAction.End),
             ActionRules.quick(situation(idle, git())),
         )
-        assertEquals(listOf(SessionAction.Stop, SessionAction.End), ActionRules.quick(situation(at(SessionStatus.running))))
+        assertEquals(listOf(SessionAction.Stop, SessionAction.Shelve, SessionAction.End), ActionRules.quick(situation(at(SessionStatus.running))))
     }
 
     private val repo = repoConfig(autopilot = true)

@@ -110,6 +110,8 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   marked as out of date.
 - **`herd/` is ported from Swift** (`native/Sources/ShepherdAppCore`), test cases included. Change a rule
   on both sides.
+- **Shelved** (`HerdStage.Shelved`) follows the web app; the iPhone app doesn't have it. It wins over every other
+  stage, starts folded, leaves its epic's group, and counts only while its agent works.
 
 ## Large screens
 
@@ -157,8 +159,8 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   Of the 502s only `machine_unauthorized`, and `machine_unreachable` with the reason `disconnected`, surely did
   nothing; any other one may have arrived (`passedOn`, `Written.Lost`).
 - **Mirrored sessions** have everything the server passes on (`FORWARDED` in `src/remote-instances/forward.ts`).
-  Not among it: moving to another machine, signing off protected files, the steps owed after a merge, subagents and
-  Codex speed. A machine's repository defaults can't be read, so a switch without a setting of its own offers On and Off.
+  Not among it: shelving (what is shelved there still shows as such), moving to another machine, signing off
+  protected files, the steps owed after a merge, subagents and Codex speed. A machine's repository defaults can't be read, so a switch without a setting of its own offers On and Off.
 - **Epics of machines** (`FeedState.remoteEpics`, `EpicPlaces`) can only be looked at: no server route controls them.
   Their path is a checkout there, so never ask `EpicDirectory` or `EpicControl` about one. A child that an epic sent to
   another machine is in that epic's group.

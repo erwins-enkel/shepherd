@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.SocketEffect
@@ -49,6 +50,12 @@ class ActionApiTest {
         server.on("POST $s1/ready", 200, """{"ok":true}""")
         assertEquals(Written.Done(Unit), call { ready("s1", false) })
         assertEquals("""{"ready":false}""", body())
+        server.on("POST $s1/shelve", 200, """{"ok":true}""")
+        assertEquals(Written.Done(Unit), call { shelve("s1", true) })
+        assertEquals("""{"shelved":true}""", body())
+        server.on("POST $s1/shelve", 404, """{"error":"not found"}""")
+        assertTrue(call { shelve("s1", false) } is Written.Refused)
+        assertEquals("""{"shelved":false}""", body())
         server.on("PUT $s1/autopilot", 200, sessionJson("s1"))
         assertEquals(Written.Done(Unit), call { autopilot("s1", true) })
         assertEquals("""{"enabled":true}""", body())

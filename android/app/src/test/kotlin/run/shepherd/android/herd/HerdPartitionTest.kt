@@ -86,7 +86,7 @@ class HerdPartitionTest {
             )
         assertEquals(listOf("idle", "blocked"), shown(sessions))
         assertEquals(listOf("idle"), shown(sessions, workingBlocked = mapOf("blocked" to true)))
-        for (stage in listOf(HerdStage.CiRunning, HerdStage.WaitingOnReviewer, HerdStage.WaitingOnMerger, HerdStage.Merging))
+        for (stage in listOf(HerdStage.CiRunning, HerdStage.WaitingOnReviewer, HerdStage.WaitingOnMerger, HerdStage.Merging, HerdStage.Shelved))
             assertEquals(emptyList(), shown(sessions) { stage })
         assertEquals(2, shown(sessions) { HerdStage.CiFailed }.size, "a failed CI run is the operator's")
     }
@@ -148,11 +148,11 @@ class HerdPartitionTest {
 
     @Test
     fun `the stages are in the order of the web app`() {
-        assertEquals(14, HerdStage.entries.size)
+        assertEquals(15, HerdStage.entries.size)
         assertEquals(HerdStage.Active, HerdStage.entries.first())
         assertEquals(
-            listOf(HerdStage.AwaitingMerge, HerdStage.Ready, HerdStage.Merging, HerdStage.Merged),
-            HerdStage.entries.takeLast(4),
+            listOf(HerdStage.AwaitingMerge, HerdStage.Ready, HerdStage.Merging, HerdStage.Merged, HerdStage.Shelved),
+            HerdStage.entries.takeLast(5),
         )
     }
 
@@ -218,6 +218,12 @@ class HerdPartitionTest {
     }
 
     @Test
+    fun `a shelved session counts only while it works`() {
+        for (status in SessionStatus.entries)
+            assertEquals(HerdStatus.Running.takeIf { status == SessionStatus.running }, HerdStatus.of(status, HerdStage.Shelved), "$status")
+    }
+
+    @Test
     fun `repo sections combine checkouts by name and keep the stage order`() {
         val sessions =
             listOf(
@@ -247,5 +253,6 @@ class HerdPartitionTest {
             R.string.herd_stage_name_waiting_merger,
             RepoRow(session(), HerdStage.WaitingOnMerger, null).stageTag,
         )
+        assertEquals(R.string.herd_stage_name_shelved, RepoRow(session(), HerdStage.Shelved, null).stageTag)
     }
 }

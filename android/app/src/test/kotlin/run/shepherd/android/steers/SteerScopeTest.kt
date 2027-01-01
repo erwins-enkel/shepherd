@@ -41,4 +41,14 @@ class SteerScopeTest {
         assertEquals("a", steer("a").copy(emoji = "").title)
         assertEquals("🚀 a", steer("a").copy(emoji = "🚀").title)
     }
+
+    /** From `SteerShortcutTests.swift`. */
+    @Test
+    fun `icons only keeps the label of a steer without an emoji`() {
+        val steer = steer("commit")
+        assertEquals("commit", steer.title(iconsOnly = true))
+        assertEquals("commit", steer.copy(emoji = "").title(iconsOnly = true))
+        assertEquals("💯", steer.copy(emoji = "💯").title(iconsOnly = true))
+        assertEquals("💯 commit", steer.copy(emoji = "💯").title(iconsOnly = false))
+    }
 }

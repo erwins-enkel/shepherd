@@ -46,7 +46,7 @@
         "Steers/IOSSteerViews.swift"
       ],
       "status": "partial",
-      "reason": "Icon-only chips are missing. The terminal keys of the panel are left out with the terminal (#4845)."
+      "reason": "The terminal keys of the panel are left out with the terminal."
     }
   ]
 }

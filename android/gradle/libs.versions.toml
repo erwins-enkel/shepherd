@@ -4,6 +4,7 @@ kotlin = "2.5.0"
 openapi-generator = "7.29.0"
 camera = "1.7.0"
 compose-bom = "2026.12.00"
+exifinterface = "1.4.2"
 activity = "1.13.1"
 lifecycle = "2.11.1"
 coroutines = "1.11.0"
@@ -22,6 +23,7 @@ androidx-activity-compose = { module = "androidx.activity:activity-compose", ver
 androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camera" }
 androidx-camera-compose = { module = "androidx.camera:camera-compose", version.ref = "camera" }
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camera" }
+androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
 androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "lifecycle" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }

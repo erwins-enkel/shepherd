@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What other apps may be given access to: a photo the camera app is asked to take (CameraPhoto). -->
+<paths>
+    <cache-path
+        name="camera"
+        path="camera/" />
+</paths>

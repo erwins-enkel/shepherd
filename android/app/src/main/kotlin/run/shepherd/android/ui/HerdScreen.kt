@@ -151,9 +151,13 @@ fun HerdScreen(
         if (repo == null) return emptySet()
         return repoPaths(connection).filter { HerdPartition.repoName(it) == repo.name }.toSet().ifEmpty { null }
     }
+    val sources =
+        connections.mapNotNull { at ->
+            picked(at)?.let { QueueSource(at.profile.id, at.profile.name.takeIf { several }, at.queues, it) }
+        }
     var sorting by rememberSaveable(lens) { mutableStateOf(false) }
     var filtering by rememberSaveable(lens) { mutableStateOf<UUID?>(null) }
-    var expanded by rememberSaveable { mutableStateOf(setOf<Pair<UUID, String>>()) }
+    var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
     val refresh: () -> Unit = {
         for (connection in connections) {
             when {
@@ -249,10 +253,8 @@ fun HerdScreen(
                         val server = connection.profile.id
                         val paths = picked(connection) ?: continue
                         val feed = feeds.getValue(connection)
-                        val queues = connection.queues
                         val open = { id: String -> onOpen(SessionKey(server, id)) }
                         with(ServerRows(this, server)) {
-                            if (several && !lens.ofSessions) item("name") { Title(connection.profile.name) }
                             if (lens != HerdLens.Done && lens != HerdLens.Open)
                                 landingBand(
                                     LandingRows(
@@ -270,27 +272,13 @@ fun HerdScreen(
                                     connection.profile.name.takeIf { several },
                                 )
                             when (lens) {
-                                HerdLens.Next ->
-                                    nextView(
-                                        queues,
-                                        NextPicks(
-                                            repo?.name,
-                                            paths,
-                                            state.controls.layout.nextSort,
-                                            expanded.filter { it.first == server }.map { it.second }.toSet(),
-                                            onExpand = { group ->
-                                                val at = server to group
-                                                expanded = if (at in expanded) expanded - at else expanded + at
-                                            },
-                                            onSort = { sorting = true },
-                                            onFilter = { filtering = server },
-                                            onOpenSession = open,
-                                        ),
-                                    )
                                 HerdLens.Done ->
-                                    if (history) epicHistory(connection.epics.completed, repo?.name, paths, feed.live, now)
-                                    else doneView(queues, repo?.name, paths, state.controls.origin, now) { onRecap(SessionKey(server, it)) }
-                                HerdLens.Open -> openView(queues, repo?.name, paths, now)
+                                    if (history) {
+                                        if (several) item("name") { Title(connection.profile.name) }
+                                        epicHistory(connection.epics.completed, repo?.name, paths, feed.live, now)
+                                    }
+                                HerdLens.Next,
+                                HerdLens.Open -> Unit
                                 HerdLens.All,
                                 HerdLens.Ready -> {
                                     if (lens == HerdLens.All)
@@ -308,6 +296,23 @@ fun HerdScreen(
                                 }
                             }
                         }
+                    }
+                    when {
+                        lens == HerdLens.Next ->
+                            nextView(
+                                sources,
+                                NextPicks(
+                                    repo?.name,
+                                    state.controls.layout.nextSort,
+                                    expanded,
+                                    onExpand = { expanded = if (it in expanded) expanded - it else expanded + it },
+                                    onSort = { sorting = true },
+                                    onFilter = { filtering = it },
+                                    onOpenSession = onOpen,
+                                ),
+                            )
+                        lens == HerdLens.Open -> openView(sources, repo?.name, now)
+                        lens == HerdLens.Done && !history -> doneView(sources, repo?.name, state.controls.origin, now, onRecap)
                     }
                     if (!lens.ofSessions) return@LazyColumn
                     val clear: @Composable () -> Unit = {

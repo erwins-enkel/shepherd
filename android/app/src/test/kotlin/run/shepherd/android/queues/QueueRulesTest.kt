@@ -60,9 +60,9 @@ class QueueRulesTest {
                 words(R.string.upnext_filter_empty_by_labels, 1L),
                 words(R.string.upnext_filter_empty_by_repo, 2L),
             ),
-            IssueFilterRules.reasons(stats, emptySet()),
+            IssueFilterRules.reasons(listOf(stats, null), picked = false),
         )
-        assertTrue(IssueFilterRules.reasons(stats, setOf("/a")).isEmpty())
+        assertTrue(IssueFilterRules.reasons(listOf(stats), picked = true).isEmpty())
     }
 
     @Test

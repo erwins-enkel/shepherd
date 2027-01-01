@@ -10,25 +10,28 @@ import run.shepherd.android.R
 import run.shepherd.android.api.models.PostMergeSteps
 import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.queues.DoneRules
+import run.shepherd.android.queues.From
+import run.shepherd.android.queues.MergedQueues
 import run.shepherd.android.queues.ServerQueues
 
-/** The manual steps still owed after a merge (`PostMergeStepsPanel.svelte`). */
-fun LazyListScope.openView(queues: ServerQueues, repo: String?, paths: Set<String>, now: Long) {
-    val records = queues.records.filter { paths.isEmpty() || it.repoPath in paths }
-    item("owed outcome") { LaneOutcome(queues.settling) }
+/** The manual steps still owed after a merge, on all servers (`PostMergeStepsPanel.svelte`). */
+fun LazyListScope.openView(sources: List<QueueSource>, repo: String?, now: Long) {
+    val records = MergedQueues.owed(sources.flatMap { at -> at.queues.records.filter { at.shows(it.repoPath) }.map { From(at, it) } })
+    for (at in sources) item(at.key("owed outcome")) { SourceOutcome(at, at.queues.settling) }
     rows(
         "owed",
-        queues.owed,
+        sources.map { it.asked(it.queues.owed) },
         records.isEmpty(),
         { repo?.let { stringResource(R.string.owed_repo_filter_empty, it) } ?: stringResource(R.string.owed_empty) },
     ) {
         item("owed note") { Line(stringResource(R.string.owed_note), Palette.Muted, small = true) }
-        items(records, key = { "owed ${it.sessionId}" }) { Record(it, queues, now) }
+        items(records, key = { it.source.key("owed ${it.value.sessionId}") }) { Record(it.value, it.source, now) }
     }
 }
 
 @Composable
-private fun Record(record: PostMergeSteps, queues: ServerQueues, now: Long) = Card {
+private fun Record(record: PostMergeSteps, source: QueueSource, now: Long) = Card {
+    val queues = source.queues
     val open = rememberLinkOpener()
     val enabled = queues.live && !queues.settling.busy
     Title(listOfNotNull(record.prNumber?.let { "#$it" }, record.prTitle).joinToString(" "))
@@ -47,6 +50,7 @@ private fun Record(record: PostMergeSteps, queues: ServerQueues, now: Long) = Ca
         Palette.Muted,
         small = true,
     )
+    source.name?.let { ServerName(it) }
     for (step in record.steps)
         CheckRow(step.doneAt != null, enabled, { queues.tick(record, step.id, it) }) { Line(step.text) }
     record.prUrl?.let { url ->

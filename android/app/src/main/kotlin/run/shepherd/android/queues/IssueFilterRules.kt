@@ -86,15 +86,15 @@ object IssueFilterRules {
             else -> repos.sumOf { stats.hiddenByRepo[it] ?: 0 }
         }
 
-    /** What hides them. The server counts this for all repositories together only. */
-    fun reasons(stats: UpNextFilterStats?, repos: Set<String>): List<Words> {
-        if (stats == null || repos.isNotEmpty()) return emptyList()
-        val by = stats.hiddenBy
+    /** What hides them on all servers. Each counts this for all its repositories together only, so not for a [picked] one. */
+    fun reasons(stats: List<UpNextFilterStats?>, picked: Boolean): List<Words> {
+        if (picked) return emptyList()
+        val by = stats.mapNotNull { it?.hiddenBy }
         return listOf(
-                R.string.upnext_filter_empty_by_scope to by.scope,
-                R.string.upnext_filter_empty_by_forks to by.forks,
-                R.string.upnext_filter_empty_by_labels to by.labels,
-                R.string.upnext_filter_empty_by_repo to (by.repo ?: 0),
+                R.string.upnext_filter_empty_by_scope to by.sumOf { it.scope },
+                R.string.upnext_filter_empty_by_forks to by.sumOf { it.forks },
+                R.string.upnext_filter_empty_by_labels to by.sumOf { it.labels },
+                R.string.upnext_filter_empty_by_repo to by.sumOf { it.repo ?: 0 },
             )
             .filter { (_, count) -> count > 0 }
             .map { (text, count) -> words(text, count) }

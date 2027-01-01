@@ -79,8 +79,8 @@ object UpNextRules {
         item.labels.filter { it != "shepherd:priority" && !(item.kind == UpNextKind.epic && it == "epic") }
 
     /** Repositories that were left out because nothing of theirs is known yet. */
-    fun coldSkipped(snapshot: UpNextCachedSnapshot?): Words? {
-        val count = snapshot?.coldSkippedCount ?: 0
+    fun coldSkipped(snapshots: List<UpNextCachedSnapshot?>): Words? {
+        val count = snapshots.sumOf { it?.coldSkippedCount ?: 0 }
         return when {
             count <= 0 -> null
             count == 1L -> words(R.string.upnext_cold_skipped_one)
@@ -92,30 +92,39 @@ object UpNextRules {
     fun groups(snapshot: UpNextCachedSnapshot?, sort: UpNextSort, repos: Set<String> = emptySet()): List<UpNextGroup> {
         val sections = snapshot?.sections.orEmpty().mapNotNull { within(it, repos) }
         if (sort == UpNextSort.Recommended)
-            return sections.mapIndexed { index, section ->
+            return sections.map { section ->
                 val priority = section.kind == UpNextSection.Kind.priority
                 val name = section.repoLabel ?: HerdPartition.repoName(section.repoPath.orEmpty())
                 UpNextGroup(
-                    "section $index ${section.repoPath ?: "priority"}",
+                    if (priority) PRIORITY else groupId(section.repoPath.orEmpty()),
                     if (priority) words(R.string.upnext_priority_section) else Words.Plain(name),
                     section.items,
                     section.totalCount,
                     cap(priority),
                 )
             }
-        val collator = Collator.getInstance()
-        val order =
-            sort
-                .comparator(UpNextItem::createdAt, UpNextItem::title)
-                .thenComparing { a, b -> collator.compare(a.repoLabel, b.repoLabel) }
-                .thenComparing { a, b -> collator.compare(a.repoPath, b.repoPath) }
-                .thenComparing(compareBy { it.number })
+        val order = order(sort)
         val (priority, normal) = sections.flatMap { it.items }.partition { it.priority }
         return listOf(
-                UpNextGroup("priority", words(R.string.upnext_priority_section), priority.sortedWith(order), priority.size.toLong(), cap(true)),
+                UpNextGroup(PRIORITY, words(R.string.upnext_priority_section), priority.sortedWith(order), priority.size.toLong(), cap(true)),
                 UpNextGroup("normal", words(R.string.upnext_normal_section), normal.sortedWith(order), normal.size.toLong(), cap(false)),
             )
             .filter { it.items.isNotEmpty() }
+    }
+
+    const val PRIORITY = "priority"
+
+    /** The group of one repository. */
+    fun groupId(repo: String): String = "repo:$repo"
+
+    /** For every sort but [UpNextSort.Recommended], where the server decides. */
+    fun order(sort: UpNextSort): Comparator<UpNextItem> {
+        val collator = Collator.getInstance()
+        return sort
+            .comparator(UpNextItem::createdAt, UpNextItem::title)
+            .thenComparing { a, b -> collator.compare(a.repoLabel, b.repoLabel) }
+            .thenComparing { a, b -> collator.compare(a.repoPath, b.repoPath) }
+            .thenComparing(compareBy { it.number })
     }
 
     private fun cap(priority: Boolean) = if (priority) 10 else 5

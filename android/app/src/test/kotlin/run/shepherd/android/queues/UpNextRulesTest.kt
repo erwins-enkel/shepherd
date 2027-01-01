@@ -98,12 +98,12 @@ class UpNextRulesTest {
 
     @Test
     fun `repositories left out are named and are no failure`() {
-        assertNull(UpNextRules.coldSkipped(null))
-        assertNull(UpNextRules.coldSkipped(snapshot()))
-        assertEquals(words(R.string.upnext_cold_skipped_one), UpNextRules.coldSkipped(snapshot().copy(coldSkippedCount = 1)))
-        val three = snapshot().copy(coldSkippedCount = 3)
+        assertNull(UpNextRules.coldSkipped(listOf(null)))
+        assertNull(UpNextRules.coldSkipped(listOf(snapshot())))
+        assertEquals(words(R.string.upnext_cold_skipped_one), UpNextRules.coldSkipped(listOf(snapshot().copy(coldSkippedCount = 1), null)))
+        val three = listOf(snapshot().copy(coldSkippedCount = 1), snapshot().copy(coldSkippedCount = 2))
         assertEquals(words(R.string.upnext_cold_skipped, 3L), UpNextRules.coldSkipped(three))
-        assertEquals(UpNextRules.Phase.Empty, phase(three))
+        assertEquals(UpNextRules.Phase.Empty, phase(three.first()))
     }
 
     @Test

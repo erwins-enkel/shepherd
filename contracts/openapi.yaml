@@ -8028,12 +8028,16 @@ components:
         mode: { type: string, enum: [auto, attended] }
         status: { type: string, enum: [idle, running, paused] }
         agentProvider:
-          { "oneOf": [{ "$ref": "#/components/schemas/AgentProvider" }, { "type": "null" }] }
-        model: { type: [string, "null"] }
-        effort: { type: [string, "null"] }
+          oneOf: [{ $ref: "#/components/schemas/AgentProvider" }, { type: "null" }]
+          x-shepherd-kotlin-free-form: true
+        model: { type: [string, "null"], x-shepherd-kotlin-free-form: true }
+        effort: { type: [string, "null"], x-shepherd-kotlin-free-form: true }
         ignoreUsageCeiling: { type: boolean }
         landing: { type: string, enum: [integration, incremental] }
-        machine: { type: [string, "null"], x-shepherd-explicit-null: true }
+        machine:
+          type: [string, "null"]
+          x-shepherd-explicit-null: true
+          x-shepherd-kotlin-free-form: true
     EpicUpdateResult:
       description: >-
         PUT /api/epic and POST /api/epic/approve-next answer the re-assembled Epic, or `{ok: true}`
@@ -8166,6 +8170,7 @@ components:
             null without options.
     EpicAutoFixState:
       type: object
+      x-shepherd-kotlin-free-form: true
       additionalProperties: false
       description: >-
         Settings a fix writes, or what they held before (the `previous` Undo sends back as

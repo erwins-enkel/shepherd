@@ -52,12 +52,12 @@ import run.shepherd.android.R
 import run.shepherd.android.actions.ClearMerged
 import run.shepherd.android.actions.SessionAction
 import run.shepherd.android.actions.SessionActions
+import run.shepherd.android.epics.EpicKey
 import run.shepherd.android.herd.HerdLens
 import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.HerdStage
 import run.shepherd.android.herd.HerdStatus
 import run.shepherd.android.server.ServerConnection
-import run.shepherd.android.task.TaskDraft
 
 private enum class NextSheet { Sort, Filter }
 
@@ -68,6 +68,7 @@ fun HerdScreen(
     model: HerdViewModel,
     onOpen: (String) -> Unit,
     onRecap: (String) -> Unit,
+    onEpic: (EpicKey) -> Unit,
     onNew: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -79,21 +80,44 @@ fun HerdScreen(
         queues.show(lens)
         onStopOrDispose { queues.hide(lens) }
     }
+    val finished = remember(connection) { connection.epics.completed }
+    // Done has the finished sessions and the finished epics.
+    var doneEpics by rememberSaveable { mutableStateOf(false) }
+    val history = lens == HerdLens.Done && doneEpics
+    LifecycleStartEffect(finished, history) {
+        if (history) finished.showHistory()
+        onStopOrDispose { if (history) finished.hideHistory() }
+    }
+    val feed by connection.feed.state.collectAsStateWithLifecycle()
+    var band by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val now = System.currentTimeMillis()
     // Each view has its own repositories, also those without a session.
-    val repos = if (lens.ofSessions) state.repos else HerdPartition.chipsOf(queues.repoPaths(lens))
+    val repos =
+        when {
+            lens.ofSessions -> state.repos
+            history -> HerdPartition.chipsOf(finished.history.value.map { it.repoPath })
+            else -> HerdPartition.chipsOf(queues.repoPaths(lens))
+        }
     val repo = repos.firstOrNull { it.name == state.controls.repo }
     var sheet by rememberSaveable(lens) { mutableStateOf<NextSheet?>(null) }
     var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
-    // Prepared in Next, while the form still holds something else.
-    var proposal by remember { mutableStateOf<TaskDraft?>(null) }
-    val propose = { draft: TaskDraft ->
-        connection.newTask.propose(draft)
+    val propose = taskProposal(connection) {
         queues.issue.close()
         queues.pullRequest.close()
         onNew()
     }
-    val refresh = if (lens.ofSessions) connection.feed::refresh else queues::refresh
+    val refresh: () -> Unit =
+        when {
+            lens.ofSessions -> connection.feed::refresh
+            history -> ({ finished.history.read() })
+            else -> queues::refresh
+        }
+    val refreshing =
+        when {
+            lens.ofSessions -> state.refreshing
+            history -> finished.history.loading
+            else -> queues.refreshing
+        }
     val merged = remember(connection) { connection.actions }.merged
     OnLeave(merged, merged::cancel)
     // The one card whose buttons are uncovered, and the one whose sheet is open.
@@ -115,7 +139,7 @@ fun HerdScreen(
             }
             // The error screen says the same with more detail.
             if (!lens.ofSessions || state.content !is HerdContent.Failed) ConnectionLine(connection.profile.name, state.freshness)
-            PullToRefreshBox(if (lens.ofSessions) state.refreshing else queues.refreshing, refresh, Modifier.fillMaxSize()) {
+            PullToRefreshBox(refreshing, refresh, Modifier.fillMaxSize()) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     list,
@@ -131,6 +155,8 @@ fun HerdScreen(
                             onLayout = { model.groupByRepo(connection, it) },
                         )
                     }
+                    if (lens != HerdLens.Done && lens != HerdLens.Open)
+                        landingBand(LandingRows(finished, feed, repo?.paths.orEmpty(), now, band, { band = it }, onOpen))
                     when (lens) {
                         HerdLens.Next ->
                             nextView(
@@ -146,7 +172,11 @@ fun HerdScreen(
                                     onOpenSession = onOpen,
                                 ),
                             )
-                        HerdLens.Done -> doneView(queues, repo?.name, repo?.paths.orEmpty(), now, onRecap)
+                        HerdLens.Done -> {
+                            item("done kind") { DoneKinds(doneEpics) { doneEpics = it } }
+                            if (history) epicHistory(finished, repo?.name, repo?.paths.orEmpty(), feed.live, now)
+                            else doneView(queues, repo?.name, repo?.paths.orEmpty(), now, onRecap)
+                        }
                         HerdLens.Open -> openView(queues, repo?.name, repo?.paths.orEmpty(), now)
                         HerdLens.All,
                         HerdLens.Ready -> Unit
@@ -159,9 +189,11 @@ fun HerdScreen(
                         ClearMergedButton(state, merged.busy) { merged.ask(state.merged) }
                     }
                     if (state.controls.layout.byRepo && state.merged.isNotEmpty()) item("clear merged") { clear() }
-                    content(state, refresh, clear, onToggle = { section ->
+                    val epics = EpicRows(connection, model::unfold, onEpic, onOpen)
+                    content(state, refresh, clear, epics, onToggle = { section ->
                         when (section) {
                             is HerdSection.Stage -> model.toggle(section.stage)
+                            is HerdSection.Epic -> model.toggle(section.group.key)
                             is HerdSection.Repo -> model.toggleRepo(connection, section.name)
                         }
                     }) { row ->
@@ -209,30 +241,25 @@ fun HerdScreen(
         NextSheet.Filter -> queues.filter?.let { UpNextFilterSheet(queues, it) { sheet = null } }
         null -> Unit
     }
-    if (lens == HerdLens.Next)
-        UpNextSheets(queues) { draft ->
-            // While a start is under way the form shows that instead.
-            if (connection.newTask.draft.hasContent && connection.newTask.starting == null) proposal = draft else propose(draft)
-        }
-    proposal?.let { draft ->
-        Confirmation(
-            stringResource(R.string.android_next_replace_draft),
-            stringResource(R.string.android_next_replace_draft_body),
-            stringResource(R.string.android_next_replace_draft_confirm),
-            { proposal = null },
-        ) {
-            propose(draft)
-        }
-    }
+    if (lens == HerdLens.Next) UpNextSheets(queues, propose)
     merged.question?.let { ClearMergedDialog(it, !merged.busy && state.freshness == Freshness.Live, merged::confirm, merged::cancel) }
     // Here and not in the row, which leaves the screen when the list moves.
     ending?.let { id ->
-        val feed by connection.feed.state.collectAsStateWithLifecycle()
         val actions = remember(connection, id) { connection.actions.of(id) }
         OnLeave(actions, actions::leave)
         feed.herd.sessions.firstOrNull { it.id == id }?.let { ActionSheets(actions, it) }
     }
 }
+
+@Composable
+private fun DoneKinds(epics: Boolean, onPick: (epics: Boolean) -> Unit) =
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val view = stringResource(R.string.herd_done_view_label)
+        for ((option, label) in listOf(false to R.string.herd_done_view_sessions, true to R.string.herd_done_view_epics)) {
+            val name = stringResource(label)
+            Pick(name, epics == option, "$view: $name") { onPick(option) }
+        }
+    }
 
 @Composable
 private fun ClearMergedButton(state: HerdUiState, busy: Boolean, onClick: () -> Unit) {
@@ -322,7 +349,7 @@ fun ConnectionLine(server: String, freshness: Freshness) {
 }
 
 /** The time, with the date unless it was today. */
-private fun asOf(context: Context, time: Long): String {
+fun asOf(context: Context, time: Long): String {
     val date = if (DateUtils.isToday(time)) 0 else DateUtils.FORMAT_SHOW_DATE
     return DateUtils.formatDateTime(context, time, DateUtils.FORMAT_SHOW_TIME or date)
 }
@@ -385,6 +412,7 @@ private fun LazyListScope.content(
     state: HerdUiState,
     onRefresh: () -> Unit,
     clearMerged: @Composable () -> Unit,
+    epics: EpicRows,
     onToggle: (HerdSection) -> Unit,
     card: @Composable (HerdRow) -> Unit,
 ) {
@@ -399,10 +427,15 @@ private fun LazyListScope.content(
             item("empty") { Text(text(content.why), Modifier.padding(4.dp, 24.dp), color = Palette.Muted) }
         is HerdContent.Sections ->
             for (section in content.sections) {
+                if (section is HerdSection.Epic) {
+                    epicSection(section, epics, { onToggle(section) }, card)
+                    continue
+                }
                 val key =
                     when (section) {
                         is HerdSection.Stage -> "stage ${section.stage}"
                         is HerdSection.Repo -> "repo ${section.name}"
+                        is HerdSection.Epic -> continue
                     }
                 item(key, contentType = "heading") {
                     SectionHeading(section) { onToggle(section) }
@@ -420,6 +453,7 @@ private fun SectionHeading(section: HerdSection, onToggle: () -> Unit) {
         when (section) {
             is HerdSection.Stage -> section.heading?.let { text(it) } ?: return
             is HerdSection.Repo -> section.name
+            is HerdSection.Epic -> return
         }
     val expanded =
         stringResource(if (section.collapsed) R.string.native_ios_group_collapsed else R.string.native_ios_group_expanded)

@@ -199,6 +199,26 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   tag 3.1.0 still carries the LGPL-2.1 text; its repository moved to Apache-2.0 afterwards to match. Used
   unmodified, either is fine here. Look again before changing or copying its code.
 
+## Epics
+
+- **`epics/` is ported from Swift** (`ShepherdAppCore/Epics` and the iPhone app), test cases included. Change a
+  rule on both sides.
+- **`EpicDirectory`** holds the graphs of the epics that the list or an open screen needs. An epic that
+  couldn't be read says so and keeps what was known. A new session groups under its epic at once, even before
+  the graph is there.
+- **A takeover is asked for, never assumed.** Before an epic is set running, `EpicControl` reads the repository's
+  queue again. If that read fails, nothing is sent. If another epic leads, the operator chooses what becomes
+  of it. The request carries `noSupersede=1`, so the server refuses if a leader appeared in between.
+- **One approval, one child.** After an approval that was sent or whose answer got lost, the button stays off
+  until the epic was read again. An approval belongs to the repository and not to an epic, so it is offered
+  only while that epic leads.
+- **Explicit null.** In the run settings `null` means "inherit" and a missing field means "unchanged". The
+  generated classes can't tell them apart, so `gen-contract-kotlin.ts` makes that request body free-form.
+- **Holds and ways out** (`EpicHold`, `EpicAutoFix`) show what the server reports. A way whose effect the app
+  can't name isn't offered.
+- **Finished epics** (`CompletedEpics`): landing asks first. What a row shows comes from the server, not from
+  the tap.
+
 ## Session actions
 
 - **`ActionRules` decides what is offered**, in the detail's menu and in the list. Nothing is while the list

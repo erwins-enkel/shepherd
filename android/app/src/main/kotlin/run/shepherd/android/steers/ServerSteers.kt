@@ -42,9 +42,15 @@ class ServerSteers(
     /** By path. Without a name, a repo's own steers stay hidden. */
     private var repoNames by mutableStateOf(emptyMap<String, String>())
 
-    /** Why the last read failed; what is shown is then from before. */
-    var loadProblem by mutableStateOf<ServerProblem?>(null)
-        private set
+    /** Why [steers] are from before, or missing. */
+    private var steersProblem by mutableStateOf<ServerProblem?>(null)
+
+    /** Why [repoNames] are from before, or missing. */
+    private var namesProblem by mutableStateOf<ServerProblem?>(null)
+
+    /** Why what is shown may be out of date or incomplete. */
+    val loadProblem: ServerProblem?
+        get() = steersProblem ?: namesProblem
 
     var saving by mutableStateOf(false)
         private set
@@ -55,27 +61,35 @@ class ServerSteers(
     var draft by mutableStateOf<Draft?>(null)
         private set
 
-    /** Counts the writes, so a read that began before one doesn't undo it. */
-    private var writes = 0
+    /** Counts the lists that changes took from the server, so a read that began before one doesn't undo it. */
+    private var adopted = 0
 
     fun barSteers(session: Session): List<ComposeSteer> =
         SteerScope.barSteers(steers.orEmpty(), repoNames[session.repoPath], session.agentProvider)
 
     suspend fun load() {
-        val before = writes
-        var problem: ServerProblem? = null
+        val before = adopted
         try {
             val read = server.steers()
-            if (writes == before) steers = read
+            if (adopted == before) {
+                steers = read
+                steersProblem = null
+            }
         } catch (e: ServerProblemException) {
-            problem = e.problem
+            if (adopted == before) steersProblem = e.problem
         }
         try {
             repoNames = server.repoNames()
+            namesProblem = null
         } catch (e: ServerProblemException) {
-            problem = problem ?: e.problem
+            namesProblem = e.problem
         }
-        loadProblem = problem
+    }
+
+    private fun adopt(list: List<ComposeSteer>) {
+        adopted++
+        steers = list
+        steersProblem = null
     }
 
     /** Opens the editor; null writes a new steer. */
@@ -112,7 +126,6 @@ class ServerSteers(
         if (saving) return
         saving = true
         saveProblem = null
-        writes++
         scope.launch {
             saveProblem = save(edit)
             if (saveProblem == null) draft = null
@@ -127,20 +140,20 @@ class ServerSteers(
             } catch (e: ServerProblemException) {
                 return SteerSaveProblem.Server(e.problem)
             }
-        steers = fresh
+        adopt(fresh)
         val next = edit(fresh)
         if (next == fresh) return null
         if (next.size > SteerRules.MAX_STEERS) return SteerSaveProblem.TooMany
         return when (val result = server.save(next)) {
             is Written.Done -> {
-                steers = result.value
+                adopt(result.value)
                 null
             }
             is Written.Refused -> SteerSaveProblem.Refused(result.reason)
             Written.Offline -> SteerSaveProblem.Server(ServerProblem.Unreachable)
             Written.Lost -> {
                 try {
-                    steers = server.steers()
+                    adopt(server.steers())
                 } catch (_: ServerProblemException) {
                     // The list stays as it was, and the problem says that this is open.
                 }

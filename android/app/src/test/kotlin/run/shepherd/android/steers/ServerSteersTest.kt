@@ -31,8 +31,13 @@ class ServerSteersTest {
             var outcome: (suspend (List<ComposeSteer>) -> Written<List<ComposeSteer>>)? = null
             val saves = mutableListOf<List<ComposeSteer>>()
 
-            override suspend fun steers() =
-                if (readFails) throw ServerProblemException(ServerProblem.Unreachable) else list
+            var reading: CompletableDeferred<Unit>? = null
+
+            override suspend fun steers(): List<ComposeSteer> {
+                val (fails, read) = readFails to list
+                reading?.await()
+                return if (fails) throw ServerProblemException(ServerProblem.Unreachable) else read
+            }
 
             override suspend fun repoNames() =
                 if (namesFail) throw ServerProblemException(ServerProblem.NotShepherd) else names
@@ -72,6 +77,50 @@ class ServerSteersTest {
         server.readFails = true
         library.load()
         assertEquals(listOf("a"), library.steers?.ids())
+    }
+
+    @Test
+    fun `a change clears a failed read of the steers, but not one of the repo names`() = runTest {
+        server.list = listOf(steer("a"), steer("b"), steer("c"))
+        val library = loaded()
+        server.readFails = true
+        server.namesFail = true
+        library.load()
+        assertEquals(ServerProblem.Unreachable, library.loadProblem)
+        server.readFails = false
+        library.remove("a")
+        runCurrent()
+        assertEquals(ServerProblem.NotShepherd, library.loadProblem)
+        server.namesFail = false
+        library.load()
+        assertNull(library.loadProblem)
+        server.readFails = true
+        library.load()
+        server.readFails = false
+        library.remove("b")
+        runCurrent()
+        assertNull(library.loadProblem)
+    }
+
+    @Test
+    fun `a read from before a change neither undoes it nor reports its own failure`() = runTest {
+        for (fails in listOf(false, true)) {
+            server.list = listOf(steer("a"), steer("b"))
+            val library = loaded()
+            val late = CompletableDeferred<Unit>()
+            server.reading = late
+            server.readFails = fails
+            backgroundScope.launch { library.load() }
+            runCurrent()
+            server.reading = null
+            server.readFails = false
+            library.remove("a")
+            runCurrent()
+            late.complete(Unit)
+            runCurrent()
+            assertEquals(listOf("b"), library.steers?.ids())
+            assertNull(library.loadProblem)
+        }
     }
 
     @Test

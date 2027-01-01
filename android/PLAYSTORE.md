@@ -14,8 +14,8 @@ testers. This page covers the one-time setup and what to do when something goes 
   count.
 - A newer run replaces a build that isn't uploading yet. A running upload always finishes.
 
-The build number is the time in minutes, so it always rises. The version
-name ends in the commit, such as `0.1.0+995eddbcf643`; the app shows it under Settings → App version.
+The build number is the time in minutes, so it always rises. The version name ends in the commit,
+such as `0.1.0+995eddbcf643`; the app shows it under Settings → App version.
 
 ## Setup
 
@@ -121,8 +121,8 @@ New permissions can take a while to work. From now on everything is automatic.
 
 ### 8. Check it (Operator)
 
-- Merge an app change into `main` and run `gh workflow run android-play.yml`. The run ends with "is with the testers", and the build shows
-  up in the Play Console with notes in both languages.
+- Merge an app change into `main` and run `gh workflow run android-play.yml`. The run ends with "is with
+  the testers", and the build shows up in the Play Console with notes in both languages.
 - On a real phone, with the build from Google Play: sign in, chat, answer an agent's question, and get a
   notification while the app is closed.
 

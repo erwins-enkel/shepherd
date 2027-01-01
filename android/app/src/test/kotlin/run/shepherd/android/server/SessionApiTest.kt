@@ -1,11 +1,13 @@
 package run.shepherd.android.server
 
+import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.SocketEffect
@@ -21,7 +23,7 @@ class SessionApiTest {
     @AfterTest fun stop() = server.close()
 
     private fun api(replies: OkHttpClient = http.sendingOnce(REPLY_LIMIT)) =
-        SessionApi(shepherdApi(server.url, http), shepherdApi(server.url, replies)) { expired++ }
+        SessionApi(shepherdApi(server.url, http), shepherdApi(server.url, replies), shepherdApi(server.url, http.forUploads())) { expired++ }
 
     private fun reply(replies: OkHttpClient = http.sendingOnce(REPLY_LIMIT)) = runBlocking { api(replies).reply("s1", "go on") }
 
@@ -35,6 +37,23 @@ class SessionApiTest {
         assertNull(reply())
         val request = server.requests().single().second
         assertEquals("""{"text":"go on","resume":true}""", request.body?.utf8())
+    }
+
+    @Test
+    fun `a file is put where the session's agent can read it`() {
+        server.on("POST /api/uploads", 200, """{"path":"/w/.shepherd-uploads/1.png"}""")
+        val file = File.createTempFile("upload", null).apply { writeText("pixels") }
+        try {
+            fun upload() = runBlocking { api().upload("s 1", file, "a.png", "image/png") {} }
+            assertEquals("/w/.shepherd-uploads/1.png", upload())
+            val request = server.requests().single().second
+            assertEquals("s 1", request.url.queryParameter("session"))
+            assertTrue("pixels" in request.body!!.utf8())
+            server.on("POST /api/uploads", 404, refusal("unknown session"))
+            assertEquals(UploadProblem.Refused("unknown session"), assertFailsWith<UploadException> { upload() }.problem)
+        } finally {
+            file.delete()
+        }
     }
 
     @Test

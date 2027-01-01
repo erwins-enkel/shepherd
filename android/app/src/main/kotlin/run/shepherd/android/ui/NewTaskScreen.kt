@@ -1,11 +1,6 @@
 package run.shepherd.android.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
-import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
-import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,7 +33,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -54,14 +48,11 @@ import run.shepherd.android.api.models.SpawnPhase
 import run.shepherd.android.dictation.Dictation
 import run.shepherd.android.dictation.Dictations
 import run.shepherd.android.server.ServerConnection
-import run.shepherd.android.task.AttachmentRow
 import run.shepherd.android.task.Attachments
 import run.shepherd.android.task.Blocker
-import run.shepherd.android.task.ContentFile
 import run.shepherd.android.task.NewTask
 import run.shepherd.android.task.Outcome
 import run.shepherd.android.task.Starting
-import run.shepherd.android.task.UploadState
 
 enum class NewTaskSheet {
     Repo,
@@ -266,15 +257,7 @@ fun Guard(label: String, on: Boolean?, inherited: Boolean, enabled: Boolean, onP
 
 @Composable
 private fun Files(task: NewTask, editable: Boolean) {
-    val content = LocalContext.current.contentResolver
-    val media =
-        rememberLauncherForActivityResult(PickMultipleVisualMedia(Attachments.MAX_FILES)) { picked ->
-            task.attach(picked.map { ContentFile(content, it) })
-        }
-    val documents =
-        rememberLauncherForActivityResult(OpenMultipleDocuments()) { picked ->
-            task.attach(picked.map { ContentFile(content, it) })
-        }
+    val pick = rememberFilePickers(task::attach)
     for (row in task.attachments.rows) FileRow(row, editable, { task.attachments.retry(row.id) }) { task.detach(row.id) }
     if (task.leftOut > 0)
         StatusLine(
@@ -287,40 +270,11 @@ private fun Files(task: NewTask, editable: Boolean) {
         )
     val room = editable && task.attachments.rows.size < Attachments.MAX_FILES
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton({ media.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) }, enabled = room) {
+        TextButton(pick.photos, enabled = room) {
             Text("+ ${stringResource(R.string.native_compose_photos)}")
         }
-        TextButton({ documents.launch(arrayOf("*/*")) }, enabled = room) {
+        TextButton(pick.files, enabled = room) {
             Text("+ ${stringResource(R.string.native_compose_files)}")
-        }
-    }
-}
-
-@Composable
-private fun FileRow(row: AttachmentRow, editable: Boolean, onRetry: () -> Unit, onRemove: () -> Unit) {
-    val state = row.state
-    val preparing = stringResource(R.string.native_compose_upload_preparing)
-    val name = row.file.name.ifEmpty { if (state == UploadState.Copying) preparing else "–" }
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (state == UploadState.Uploaded) "✓ $name" else name,
-                Modifier.weight(1f),
-                color = Palette.Ink,
-                maxLines = 1,
-                overflow = TextOverflow.MiddleEllipsis,
-            )
-            if (row.canRetry) TextButton(onRetry, enabled = editable) { Text(stringResource(R.string.common_retry)) }
-            val remove = stringResource(R.string.native_ios_attachment_remove, name)
-            TextButton(onRemove, enabled = editable) { Text("✕", Modifier.semantics { contentDescription = remove }) }
-        }
-        when (state) {
-            UploadState.Uploading -> {
-                val size = row.file.size
-                LinearProgressIndicator({ if (size == 0L) 0f else row.sent.toFloat() / size }, Modifier.fillMaxWidth())
-            }
-            is UploadState.Failed -> StatusLine(problemText(state.problem, name), Palette.Red)
-            else -> Unit
         }
     }
 }

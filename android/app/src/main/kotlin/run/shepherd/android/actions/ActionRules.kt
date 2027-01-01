@@ -9,6 +9,7 @@ import run.shepherd.android.api.models.SandboxProfile
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.herd.HerdPartition
+import run.shepherd.android.merge.MergeRowRules
 import run.shepherd.android.server.FeedState
 
 /** In the order of the session menu. */
@@ -114,7 +115,7 @@ object ActionRules {
         val session = at.session
         val never =
             session.epicParent != null ||
-                epicBranch.matches(session.baseBranch) ||
+                MergeRowRules.epicBranch.matches(session.baseBranch) ||
                 (session.agentProvider == AgentProvider.codex && !session.isolated) ||
                 repo?.draftMode == true
         return if (automatic(at) && !never) switch(at, session.autoMergeEnabled, repo?.autoMergeEnabled) else null
@@ -122,6 +123,4 @@ object ActionRules {
 
     private fun switch(at: ActionSituation, own: Boolean?, repo: Boolean?) =
         Switch(own ?: repo, inherited = own == null, untold = own == null && at.session.host != null)
-
-    private val epicBranch = Regex("""epic/\d+(-[a-z0-9-]+)?""")
 }

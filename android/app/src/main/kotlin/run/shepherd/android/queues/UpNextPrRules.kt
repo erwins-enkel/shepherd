@@ -122,9 +122,16 @@ object UpNextPrRules {
             .joinToString(" · ")
             .ifEmpty { null }
 
-    /** How it can be merged. A server that doesn't say so takes any. */
+    /** How it can be merged. Empty where there is nothing to choose: only the default is allowed, or the server doesn't say. */
     fun methods(pr: UpNextPr): List<MergeMethod> =
-        (pr.allowedMergeMethods ?: MergeMethod.entries).filter { it != MergeMethod.unknown_default_open_api }
+        pr.allowedMergeMethods.orEmpty().let { allowed ->
+            if (allowed.all { it == pr.mergeMethod || it == MergeMethod.unknown_default_open_api }) emptyList()
+            else allowed - MergeMethod.unknown_default_open_api
+        }
+
+    /** The method the repository is set to, where [picked] is another one. */
+    fun replacedMethod(pr: UpNextPr, picked: MergeMethod?): MergeMethod? =
+        pr.mergeMethod?.takeIf { picked != null && picked != it }
 
     /** The issue beside the pull request on its forge. */
     fun closesUrl(pr: UpNextPr): String? {
@@ -163,7 +170,7 @@ object UpNextPrRules {
             }
         )
 
-    /** Why it can't be merged now; null when it can. */
+    /** Why it can't be merged now; null when it can. Only where the server recommends the merge is it free. */
     fun mergeLock(pr: UpNextPr): Words? {
         val base = pr.baseRefName ?: "main"
         return when {
@@ -172,8 +179,11 @@ object UpNextPrRules {
             pr.blockReason == UpNextPrBlockReason.ci_failed || pr.checks == ChecksState.failure ->
                 words(R.string.native_ios_upnext_pr_lock_ci)
             pr.blockReason == UpNextPrBlockReason.workflow_approval -> words(R.string.native_ios_upnext_pr_lock_approval)
-            pr.checks == ChecksState.pending || pr.action == null -> words(R.string.native_ios_upnext_pr_lock_running)
-            else -> null
+            pr.checks == ChecksState.pending -> words(R.string.native_ios_upnext_pr_lock_running)
+            pr.action == UpNextPrAction.merge -> null
+            pr.action == UpNextPrAction.review -> words(R.string.upnext_pr_why_review)
+            pr.mergeable == null -> words(R.string.upnext_pr_why_mergeability)
+            else -> words(R.string.native_ios_upnext_pr_lock_running)
         }
     }
 

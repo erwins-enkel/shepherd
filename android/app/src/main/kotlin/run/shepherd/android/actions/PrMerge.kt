@@ -9,7 +9,6 @@ import kotlinx.coroutines.launch
 import run.shepherd.android.R
 import run.shepherd.android.api.models.ForgeKind
 import run.shepherd.android.api.models.GitState
-import run.shepherd.android.api.models.MergeMethod
 import run.shepherd.android.api.models.PrHandoff
 import run.shepherd.android.api.models.PrState
 import run.shepherd.android.herd.Words
@@ -25,7 +24,8 @@ import run.shepherd.android.server.Written
  * Merges one session's pull request, by a hold or through the sheet (`IOSSessionActions.swift`).
  *
  * What is merged is what was on the screen: the pull request is read again right before, and the server
- * gets the revision that was shown. Nothing is tried again by itself. Used on the main thread.
+ * gets the revision that was shown. Nothing is tried again by itself: where the facts turned out to be others, the
+ * sheet shows them and asks anew. A merge goes on without the screen. Used on the main thread.
  */
 class PrMerge(
     private val id: String,
@@ -48,8 +48,6 @@ class PrMerge(
     /** False for a moment after the sheet has its facts, so that a tap meant for something else merges nothing. */
     private var armed by mutableStateOf(false)
 
-    /** Null is the server's own choice. */
-    var method by mutableStateOf<MergeMethod?>(null)
     var deleteBranch by mutableStateOf(true)
 
     /** A merge is on its way from here. */
@@ -79,7 +77,6 @@ class PrMerge(
             !MergeRowRules.visible(git) || kind == MergeKind.Merged -> words(R.string.android_merge_changed)
             !at.reviewKnown -> words(R.string.native_merge_load_failed)
             kind != MergeKind.Ready -> MergeRowRules.blockedText(kind)
-            !at.session.readyToMerge -> words(R.string.android_merge_not_ready)
             git.mergeGate?.handoff == PrHandoff.unknown_default_open_api -> words(R.string.android_merge_unknown_gate)
             else -> null
         }
@@ -106,13 +103,13 @@ class PrMerge(
         if (git == null || changed(shown, git)) return lane.fail(words(R.string.android_merge_changed))
         lock(git, at)?.let { return lane.fail(it) }
         if (MergeConfirmations.isTakeover(git)) return ask()
-        lane.run { merge(shown, null, deleteBranch = true) }
+        deleteBranch = true
+        send(shown)
     }
 
     /** Opens the sheet, which shows the pull request as it is now and asks. */
     fun ask() {
         if (!free) return
-        method = null
         deleteBranch = true
         lane.open(ActionSheet.Merge)
         read()
@@ -138,9 +135,13 @@ class PrMerge(
                     }
                 if (lock != null) return@launch lane.fail(lock)
                 candidate = git
-                delay(ARMING_MS)
-                armed = true
+                arm()
             }
+    }
+
+    private suspend fun arm() {
+        delay(ARMING_MS)
+        armed = true
     }
 
     val canConfirm: Boolean
@@ -152,64 +153,77 @@ class PrMerge(
     fun confirm() {
         val shown = candidate
         if (shown == null || !canConfirm) return
-        val method = method
-        val deleteBranch = deleteBranch
-        // A confirmation counts once, whatever comes of it.
-        armed = false
-        lane.run {
-            if (merge(shown, method, deleteBranch)) lane.sheet = null else candidate = null
-        }
+        // A confirmation counts once, whatever comes of it. The card shows how the merge goes on.
+        reset()
+        lane.sheet = null
+        send(shown)
     }
 
-    /** Merges exactly [shown]. False when it didn't, after saying why. */
-    private suspend fun merge(shown: GitState, method: MergeMethod?, deleteBranch: Boolean): Boolean {
+    private fun send(shown: GitState) {
+        val visit = lane.visit
+        lane.run { if (!merge(shown, deleteBranch)) askAgain(visit) }
+    }
+
+    /** Shows the pull request as it is now, below what was just said. Nobody is asked who has left since [visit]. */
+    private suspend fun askAgain(visit: Int) {
+        val git = readGit()
+        val at = current()
+        if (git == null || at == null || lock(git, at) != null || visit != lane.visit || lane.sheet != null) return
+        reset()
+        candidate = git
+        lane.sheet = ActionSheet.Merge
+        opening = lane.scope.launch { arm() }
+    }
+
+    /** Merges exactly [shown], and says what came of it. False when something else than [shown] has to be confirmed. */
+    private suspend fun merge(shown: GitState, deleteBranch: Boolean): Boolean {
         sending = true
         try {
             // The server doesn't look at the checks, so the last look at them is here.
             val fresh = readGit()
             val at = current()
+            val changed = fresh != null && changed(shown, fresh)
             val refusal =
                 when {
                     fresh == null || at == null -> words(R.string.native_merge_load_failed)
-                    changed(shown, fresh) -> words(R.string.android_merge_changed)
+                    changed -> words(R.string.android_merge_changed)
                     else -> lock(fresh, at)
                 }
             if (refusal != null) {
                 lane.fail(refusal)
                 lane.refresh()
-                return false
+                return !changed
             }
-            return when (val result = server.merge(id, MergeConfirmations.payload(shown), method, deleteBranch)) {
+            when (val result = server.merge(id, MergeConfirmations.payload(shown), deleteBranch)) {
                 is Written.Done ->
                     when (val step = result.value) {
                         MergeStep.Merged -> merged(shown)
                         MergeStep.InProgress -> {
                             lane.warn(words(R.string.android_merge_in_progress))
                             lane.refresh()
-                            true
                         }
                         is MergeStep.Unclear -> settle(shown, step.reason)
                     }
                 Written.Lost -> settle(shown, null)
                 else -> {
                     lane.take(result) { refused(it) }
-                    false
+                    return (result as? Written.Refused)?.code !in outdated
                 }
             }
+            return true
         } finally {
             sending = false
         }
     }
 
-    private fun merged(shown: GitState): Boolean {
+    private fun merged(shown: GitState) {
         lane.done(words(R.string.prbadge_merged_toast, shown.number ?: "?"))
         lane.refresh()
         if (shown.kind == ForgeKind.local) onEnded()
-        return true
     }
 
     /** The merge may have gone through all the same, or met another revision: the pull request says which. */
-    private suspend fun settle(shown: GitState, reason: String?): Boolean {
+    private suspend fun settle(shown: GitState, reason: String?) {
         val now = readGit()
         if (now?.state == PrState.merged) return merged(shown)
         when {
@@ -220,7 +234,6 @@ class PrMerge(
             else -> lane.fail(words(R.string.mergeconfirm_failed, reason))
         }
         lane.refresh()
-        return false
     }
 
     private fun refused(refusal: Written.Refused): Words =
@@ -251,6 +264,9 @@ class PrMerge(
         }
 
     private companion object {
+        /** The server's word that it isn't what was confirmed any more, or that it is someone else's turn. */
+        val outdated = setOf("merge_confirm_stale", "merge_confirm_required")
+
         /** As on the iPhone. */
         const val ARMING_MS = 350L
     }

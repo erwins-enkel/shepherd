@@ -10828,7 +10828,6 @@
   "android_voice_download": "Download for offline use",
   "android_voice_no_send": "Nothing is sent automatically",
   "android_merge_changed": "The pull request changed since it was shown. Nothing was merged from here. Check it before you merge.",
-  "android_merge_not_ready": "The session isn't marked ready. Mark it ready once the agent is done, then merge.",
   "android_merge_unknown_gate": "This version of the app can't tell who is responsible for the merge. Merge in the browser.",
   "android_merge_in_progress": "The merge is running. The status changes here once it's done.",
   "android_merge_hold_hint": "Hold to merge. Tap to check the details first.",

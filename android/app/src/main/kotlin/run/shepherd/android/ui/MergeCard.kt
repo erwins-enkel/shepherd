@@ -94,11 +94,11 @@ private fun MergeCard(actions: SessionActions, at: PrSituation, git: GitState, o
     ) {
         Row(Modifier.padding(start = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Summary(at, git, kind, Modifier.weight(1f))
-            MoreMenu(actions, at, git, kind, step, onShow)
+            MoreMenu(actions, at, git, kind, onShow)
         }
         ClaudeShipRow(git, ClaudeShip.deferring(git, actions.stewardDefers))
         at.hold?.let { Box(Modifier.padding(horizontal = 12.dp)) { Line(text(it.text), color(it.tint), small = true) } }
-        MainAction(actions, at, git, kind, step)
+        MainAction(actions, at, git, step)
         at.signOff?.let { SignOff(it, actions, at.writable) }
         StepsDue(actions, at)
         at.owed?.let { OwedSteps(it, actions.followUp, at.writable && !actions.busy) }
@@ -129,7 +129,7 @@ private fun Summary(at: PrSituation, git: GitState, kind: MergeKind, modifier: M
         )
         val time = DateFormat.getTimeFormat(LocalContext.current)
         val facts =
-            MergeRowRules.facts(git, at.verdict, at.reviewing, at.base) { time.format(Date(it)) }
+            MergeRowRules.facts(git, at.verdict, at.reviewing, at.base, at.criticOn) { time.format(Date(it)) }
                 .map { it.tone.glyph to text(it.text) }
         if (facts.isNotEmpty())
             Text(
@@ -177,22 +177,17 @@ private fun kindColor(kind: MergeKind): Color =
         else -> Palette.Ink
     }
 
-/** Only a pull request that could be merged asks for the session to be marked ready first. */
-private fun asksForReady(actions: SessionActions, at: PrSituation, kind: MergeKind): Boolean =
-    kind == MergeKind.Ready && !at.session.readyToMerge && offersReady(actions)
-
 private fun offersReady(actions: SessionActions): Boolean =
     actions.situation?.let { SessionAction.Ready in ActionRules.offered(it) } == true
 
 @Composable
-private fun MainAction(actions: SessionActions, at: PrSituation, git: GitState, kind: MergeKind, step: NextStep) {
+private fun MainAction(actions: SessionActions, at: PrSituation, git: GitState, step: NextStep) {
     val free = at.writable && !actions.busy
-    if (step.action == NextAction.Merge && !asksForReady(actions, at, kind)) return MergeButton(actions, at, git)
+    if (step.action == NextAction.Merge) return MergeButton(actions, at, git)
     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (step.mode != NextStep.Mode.Button) step.reason?.let { Line(text(it), Palette.Muted, small = true) }
         when (step.action) {
-            NextAction.Merge ->
-                WideButton(stringResource(R.string.native_ios_actions_ready), free) { actions.choose(SessionAction.Ready) }
+            NextAction.Merge -> Unit
             NextAction.End ->
                 WideButton(stringResource(R.string.gitrail_decommission_action), free) { actions.choose(SessionAction.End) }
             NextAction.FixCi,
@@ -218,14 +213,15 @@ private fun MergeButton(actions: SessionActions, at: PrSituation, git: GitState)
         return Box(Modifier.padding(12.dp)) {
             StatusLine(stringResource(R.string.mergeconfirm_progress, git.number.toString()), Palette.Amber)
         }
+    val label = stringResource(MergeRowRules.mergeLabel(git, at.epic != null))
     val lock = merge.lock(git, at)
     if (lock == null && MergeConfirmations.isTakeover(git))
         // Never in passing: the sheet names who is responsible.
         return Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-            WideButton(stringResource(R.string.prbadge_merge), merge.free, onClick = merge::ask)
+            WideButton(label, merge.free, onClick = merge::ask)
         }
     HoldButton(
-        stringResource(R.string.prbadge_merge),
+        label,
         lock?.let { text(it) } ?: stringResource(R.string.android_merge_hold_hint),
         enabled = merge.canHold,
         onTap = merge::ask,
@@ -241,7 +237,6 @@ private fun MoreMenu(
     at: PrSituation,
     git: GitState,
     kind: MergeKind,
-    step: NextStep,
     onShow: (call: String?) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -264,13 +259,19 @@ private fun MoreMenu(
             Text("⋯", Modifier.semantics { contentDescription = label }, style = MaterialTheme.typography.titleLarge)
         }
         DropdownMenu(open, { open = false }, containerColor = Palette.Panel2) {
-            if (kind != MergeKind.Merged && MergeRowRules.checksCleared(git) && !at.reviewing)
+            if (kind != MergeKind.Merged && MergeRowRules.checksCleared(git) && at.criticOn != false)
                 Item(
-                    stringResource(if (at.verdict == null) R.string.gitrail_review else R.string.gitrail_rereview),
+                    stringResource(
+                        when {
+                            at.reviewing -> R.string.gitrail_restart_review
+                            at.verdict == null -> R.string.gitrail_review
+                            else -> R.string.gitrail_rereview
+                        }
+                    ),
                     free,
                     actions.followUp::review,
                 )
-            if (offersReady(actions) && !(step.action == NextAction.Merge && asksForReady(actions, at, kind)))
+            if (offersReady(actions))
                 Item(stringResource(actionLabel(SessionAction.Ready, at.session.readyToMerge)), free) {
                     actions.choose(SessionAction.Ready)
                 }

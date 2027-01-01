@@ -5183,6 +5183,10 @@ components:
       type: object
       additionalProperties: true
       description: PR + forge state for one session. GET /git and ready/draft/close answer the full object; POST /git/pr and /git/merge answer the bare PR status, which carries no `kind` (the web UI re-attaches it client-side). Treat `kind` as optional.
+      x-shepherd-kotlin-properties:
+        mergeMethod:
+          description: The method Shepherd would land this PR with. Absent when the host did not say.
+          $ref: "#/components/schemas/MergeMethod"
       required:
         - state
         - checks

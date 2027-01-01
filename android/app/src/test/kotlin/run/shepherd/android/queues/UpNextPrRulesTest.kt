@@ -9,6 +9,7 @@ import run.shepherd.android.R
 import run.shepherd.android.api.models.ChecksState
 import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.DependabotCommandBody.Command
+import run.shepherd.android.api.models.MergeMethod
 import run.shepherd.android.api.models.PrKind
 import run.shepherd.android.api.models.PrReview
 import run.shepherd.android.api.models.PrReviewState
@@ -139,7 +140,41 @@ class UpNextPrRulesTest {
         assertEquals(words(R.string.native_ios_upnext_pr_lock_ci), UpNextPrRules.mergeLock(red))
         assertEquals(words(R.string.native_ios_upnext_pr_lock_running), UpNextPrRules.mergeLock(running))
         assertEquals(words(R.string.native_ios_upnext_pr_lock_approval), UpNextPrRules.mergeLock(approval))
-        assertNull(UpNextPrRules.mergeLock(pr(5, UpNextPrBand.review, UpNextPrAction.review)))
+        // The cases of `up-next-prs.test.ts`.
+        assertEquals(words(R.string.upnext_pr_why_review), UpNextPrRules.mergeLock(pr(5, UpNextPrBand.review, UpNextPrAction.review)))
+        val computing = pr(6, action = null).copy(mergeable = null)
+        assertEquals(words(R.string.upnext_pr_why_mergeability), UpNextPrRules.mergeLock(computing))
+        assertEquals(
+            words(R.string.native_ios_upnext_pr_lock_running),
+            UpNextPrRules.mergeLock(computing.copy(checks = ChecksState.pending)),
+        )
+    }
+
+    @Test
+    fun `only a merge the server recommends is free`() {
+        assertNull(UpNextPrRules.mergeLock(pr(1)))
+        assertNull(UpNextPrRules.mergeLock(pr(1, checks = ChecksState.none)), "a repository without CI")
+        for (action in UpNextPrAction.entries - UpNextPrAction.merge + null)
+            assertNotNull(UpNextPrRules.mergeLock(UpNextPrRules.readable(pr(1, action = action))), "$action")
+        for (reason in UpNextPrBlockReason.entries - UpNextPrBlockReason.unknown_default_open_api)
+            assertNotNull(UpNextPrRules.mergeLock(pr(1, block = reason)), "$reason")
+        for (checks in listOf(ChecksState.failure, ChecksState.pending)) assertNotNull(UpNextPrRules.mergeLock(pr(1, checks = checks)))
+    }
+
+    @Test
+    fun `there is a choice of methods only where the repository allows another one`() {
+        val squash = pr(1)
+        fun methods(vararg allowed: MergeMethod) = UpNextPrRules.methods(squash.copy(allowedMergeMethods = allowed.toList()))
+        assertEquals(emptyList(), UpNextPrRules.methods(squash.copy(allowedMergeMethods = null)))
+        assertEquals(emptyList(), methods())
+        assertEquals(emptyList(), methods(MergeMethod.squash))
+        assertEquals(emptyList(), methods(MergeMethod.squash, MergeMethod.unknown_default_open_api))
+        assertEquals(listOf(MergeMethod.squash, MergeMethod.rebase), methods(MergeMethod.squash, MergeMethod.rebase))
+        assertEquals(listOf(MergeMethod.merge), methods(MergeMethod.merge))
+        assertEquals(MergeMethod.squash, UpNextPrRules.replacedMethod(squash, MergeMethod.rebase))
+        assertNull(UpNextPrRules.replacedMethod(squash, MergeMethod.squash))
+        assertNull(UpNextPrRules.replacedMethod(squash, null))
+        assertNull(UpNextPrRules.replacedMethod(squash.copy(mergeMethod = null), MergeMethod.rebase))
     }
 
     @Test

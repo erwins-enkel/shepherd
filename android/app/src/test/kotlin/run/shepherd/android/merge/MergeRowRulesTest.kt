@@ -10,6 +10,7 @@ import run.shepherd.android.R
 import run.shepherd.android.api.models.ChecksState
 import run.shepherd.android.api.models.ForgeKind
 import run.shepherd.android.api.models.GitState
+import run.shepherd.android.api.models.MergeMethod
 import run.shepherd.android.api.models.MergeStateStatus
 import run.shepherd.android.api.models.PrState
 import run.shepherd.android.api.models.ReviewDecision
@@ -195,6 +196,55 @@ class MergeRowRulesTest {
         assertEquals(MergeKind.Reviewing, rules.kind(clean, false, reviewing = true, criticFailed = true))
         assertEquals(MergeKind.CiFailed, rules.kind(clean.checks(ChecksState.failure), false, criticFailed = true))
         assertEquals(MergeKind.Protected, rules.kind(clean.merge(MergeStateStatus.blocked), false, criticFailed = true))
+    }
+
+    @Test
+    fun `a review is only awaited where the critic is known to be on`() {
+        fun critic(on: Boolean?, reviewing: Boolean = false, verdict: ReviewVerdict? = null) =
+            rules.facts(git(), verdict, reviewing, "main", on) { "" }.singleOrNull { it.id == MergeFact.Id.Critic }?.text
+        assertEquals(words(R.string.prrow_fact_critic_pending), critic(true))
+        assertNull(critic(false))
+        assertNull(critic(null))
+        assertEquals(words(R.string.prrow_fact_critic_reviewing), critic(true, reviewing = true))
+        assertEquals(words(R.string.prrow_fact_critic_reviewed), critic(true, verdict = verdict(ReviewDecision.commented)))
+    }
+
+    /** The cases of `pr-action-row.test.ts`. */
+    @Test
+    fun `a running review keeps the locks before it`() {
+        val clean = git().merge(MergeStateStatus.clean).copy(kind = ForgeKind.github, mergeable = true)
+        for ((pr, kind) in
+            listOf(
+                clean.copy(state = PrState.merged) to MergeKind.Merged,
+                clean.copy(isDraft = true) to MergeKind.Draft,
+                clean.merge(MergeStateStatus.dirty).copy(mergeable = false) to MergeKind.Conflict,
+                clean.merge(MergeStateStatus.behind) to MergeKind.Behind,
+                clean.checks(ChecksState.failure) to MergeKind.CiFailed,
+                clean.checks(ChecksState.pending) to MergeKind.CiRunning,
+                clean.checks(ChecksState.none) to MergeKind.NoChecks,
+                clean.merge(MergeStateStatus.blocked) to MergeKind.Protected,
+                clean to MergeKind.Reviewing,
+            )) assertEquals(kind, rules.kind(pr, merging = false, reviewing = true))
+        assertEquals(MergeKind.Merging, rules.kind(clean, merging = true, reviewing = true, criticFailed = true))
+        val gitea = clean.copy(kind = ForgeKind.gitea, mergeStateStatus = null)
+        assertEquals(MergeKind.CiRunning, rules.kind(gitea.checks(ChecksState.pending), false))
+    }
+
+    @Test
+    fun `the button says where the work lands`() {
+        assertEquals(R.string.prbadge_merge, rules.mergeLabel(git(), epicChild = false))
+        assertEquals(R.string.gitrail_merge_into_epic, rules.mergeLabel(git(), epicChild = true))
+        assertEquals(R.string.gitrail_merge_locally, rules.mergeLabel(git().copy(kind = ForgeKind.local), epicChild = true))
+        assertTrue(rules.epicChild(session().copy(epicParent = 7)))
+        assertTrue(rules.epicChild(session().copy(baseBranch = "epic/7-x")))
+        assertFalse(rules.epicChild(session()))
+        assertFalse(rules.epicChild(session().copy(baseBranch = "epic/later")))
+    }
+
+    @Test
+    fun `the method is the server's, if it says so`() {
+        assertEquals(MergeMethod.rebase, git(""""mergeMethod":"rebase"""").mergeMethod)
+        assertNull(git().mergeMethod)
     }
 
     @Test

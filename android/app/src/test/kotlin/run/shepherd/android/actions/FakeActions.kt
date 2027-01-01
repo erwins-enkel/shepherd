@@ -11,7 +11,6 @@ import run.shepherd.android.api.models.ComposeReplaceRequest
 import run.shepherd.android.api.models.ForgeKind
 import run.shepherd.android.api.models.GitState
 import run.shepherd.android.api.models.MergeConfirmation
-import run.shepherd.android.api.models.MergeMethod
 import run.shepherd.android.api.models.MergeStateStatus
 import run.shepherd.android.api.models.PrReviewTrigger
 import run.shepherd.android.api.models.PrState
@@ -95,7 +94,7 @@ class FakeActions : ActionServer {
     val replacements = mutableListOf<ComposeReplaceRequest>()
     val moves = mutableListOf<SessionMoveRequest>()
     val merges = mutableListOf<MergeConfirmation>()
-    val choices = mutableListOf<Pair<MergeMethod?, Boolean>>()
+    val branchDeletions = mutableListOf<Boolean>()
 
     private suspend fun <T> write(call: String, result: () -> T): T {
         calls += call
@@ -132,10 +131,10 @@ class FakeActions : ActionServer {
 
     override suspend fun autoMerge(id: String, on: Boolean) = write("automerge $on") { plain }
 
-    override suspend fun merge(id: String, confirmed: MergeConfirmation, method: MergeMethod?, deleteBranch: Boolean) =
+    override suspend fun merge(id: String, confirmed: MergeConfirmation, deleteBranch: Boolean) =
         write("merge") {
             merges += confirmed
-            choices += method to deleteBranch
+            branchDeletions += deleteBranch
             merged.also { gitAfter?.invoke() }
         }
 

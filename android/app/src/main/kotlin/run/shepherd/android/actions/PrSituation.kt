@@ -11,6 +11,7 @@ import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.merge.ClaudeHold
+import run.shepherd.android.merge.EpicMerge
 import run.shepherd.android.merge.ManualSteps
 import run.shepherd.android.merge.MergeKind
 import run.shepherd.android.merge.MergeRowRules
@@ -38,6 +39,10 @@ data class PrSituation(
     val writable: Boolean = true,
     /** It is known whether the critic is at it. */
     val reviewKnown: Boolean = true,
+    /** The repository has the critic on. Null while that is unknown, as on a connected machine. */
+    val criticOn: Boolean? = null,
+    /** Set for a child of an epic. */
+    val epic: EpicMerge? = null,
     val comments: List<ReviewFeedbackItem> = emptyList(),
     /** The server stopped sending comments by itself for a while. */
     val commentsPaused: Boolean = false,
@@ -54,9 +59,14 @@ data class PrSituation(
     val base: String
         get() = git?.baseRefName ?: session.baseBranch
 
-    /** Where [git] stands, which may be newer than the list's. */
+    /** Where [git] stands, which may be newer than the list's. An old failure counts unless the critic is known to be off. */
     fun kind(git: GitState): MergeKind =
-        MergeRowRules.kind(git, merging, reviewing, MergeRowRules.criticRetry(verdict, git.headSha) != null)
+        MergeRowRules.kind(
+            git,
+            merging,
+            reviewing,
+            criticFailed = criticOn != false && MergeRowRules.criticRetry(verdict, git.headSha) != null,
+        )
 
     val steerLock: Int?
         get() = steerLock(prompting, promptKnown)
@@ -83,6 +93,14 @@ data class PrSituation(
                 promptKnown = machine?.current(MachinePart.Blocks) != false,
                 writable = feed.reaches(id) && session.archivedAt == null && session.status != SessionStatus.archived,
                 reviewKnown = machine?.current(MachinePart.Verdicts, MachinePart.CriticRunning) != false,
+                epic =
+                    EpicMerge(
+                            session.baseBranch,
+                            stopped =
+                                machine == null &&
+                                    herd.drain?.values?.none { it.repoPath == session.repoPath && it.enabled } == true,
+                        )
+                        .takeIf { MergeRowRules.epicChild(session) },
                 comments = comments?.items.orEmpty(),
                 commentsPaused = comments?.autoPaused == true,
                 signOff =

@@ -5376,6 +5376,9 @@ components:
           type: boolean
         claudeShip:
           $ref: "#/components/schemas/ClaudeShipSignal"
+        mergeMethod:
+          description: The method Shepherd would land this PR with. Absent when the host did not say.
+          $ref: "#/components/schemas/MergeMethod"
     ClaudeShipSignal:
       type: object
       description: "Claude Ship signs on a GitHub PR (#4145): PR Steward's watch label or a Claude App check run. Those checks are review gates and are NOT part of the PR's `checks`/`jobs`. Absent when no sign is present. A check field is absent when that check is not on the head."

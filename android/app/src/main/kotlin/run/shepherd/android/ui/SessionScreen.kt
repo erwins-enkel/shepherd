@@ -111,7 +111,8 @@ fun SessionScreen(
     val actions = connection.actions.of(id, lastHost[0])
     LaunchedEffect(actions) { actions.enter() }
     OnLeave(actions, actions::leave)
-    val pullRequest = remember(feed, id) { PrSituation.of(feed, id, System.currentTimeMillis()) }
+    val listed = remember(feed, id) { PrSituation.of(feed, id, System.currentTimeMillis()) }
+    val pullRequest = listed?.let(actions::ruled)
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     // Only what is still on the screen takes the operator elsewhere.
     LaunchedEffect(actions.departure) {

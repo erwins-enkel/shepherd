@@ -56,6 +56,10 @@ private enum class Part(
     ReviewComments(part({ listPendingReviewFeedback() }) { copy(reviewComments = it) }, listed = false),
     AutoMerge(part({ listAutomerge() }) { all -> copy(autoMerge = all.associateBy { it.repoPath }) }, listed = false),
     AgentAlive(part({ claudeAliveStates() }) { copy(agentAlive = it) }, listed = false),
+    GhRequests(part({ listGhPermissionRequests() }) { copy(ghRequests = it) }, listed = false),
+    RepoRequests(part({ listSharedRepoRequests() }) { copy(repoRequests = it) }, listed = false),
+    Subagents(part({ subagentsSnapshot() }) { copy(subagents = it) }, listed = false),
+    BackgroundBusy(part({ getBackgroundBusy() }) { copy(backgroundBusy = it) }, listed = false),
     OwedSteps(
         part({ listOutstandingManualSteps() }) { all -> copy(owedSteps = all.associateBy { it.sessionId }) },
         listed = false,
@@ -127,6 +131,11 @@ internal constructor(
 
     /** How far the sessions that are being started have come. */
     val spawns: SharedFlow<SpawnProgressEvent> = mutableSpawns.asSharedFlow()
+
+    private val mutableServerFrames = MutableSharedFlow<StreamEvent.Frame>(extraBufferCapacity = Int.MAX_VALUE)
+
+    /** The frames about the server itself ([OF_SERVER]), in their order. None is dropped: some say only once that something ended. */
+    val serverFrames: SharedFlow<StreamEvent.Frame> = mutableServerFrames.asSharedFlow()
 
     private val mutableNews = MutableStateFlow(emptyMap<String, Long>())
 
@@ -244,6 +253,7 @@ internal constructor(
                 apply(frame)
                 read(Part.CompletedEpics)
             }
+            OF_SERVER.any(frame.name::startsWith) -> mutableServerFrames.tryEmit(frame)
             frame.name == "spawn:progress" -> progress(frame)?.let(mutableSpawns::tryEmit)
             else -> apply(frame)
         }
@@ -415,6 +425,8 @@ internal constructor(
         const val SESSION_RECAP = "session:recap"
         const val EPIC_COMPLETED = "epic:completed"
         const val EPIC_CLEARED = "epic:completed-cleared"
+
+        private val OF_SERVER = listOf("usage:limits", "herdr-update:", "codex-update:")
 
         private val ANNOUNCED =
             setOf(

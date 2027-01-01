@@ -88,12 +88,21 @@ object HerdPartition {
     const val MERGING_WINDOW_MS = 24 * 60 * 60 * 1_000L
 
     /**
-     * A blocked session that still produces output is shown as running. Only what is shown uses
-     * this; what decides something reads the raw status.
+     * A blocked session that still produces output is shown as running, and so is a resting one with a
+     * command in the background (`display-status.ts`). Only what is shown uses this; what decides
+     * something reads the raw status.
      */
-    fun displayStatus(session: Session, workingBlocked: Map<String, Boolean>): SessionStatus =
-        if (session.status == SessionStatus.blocked && workingBlocked[session.id] == true) SessionStatus.running
-        else session.status
+    fun displayStatus(
+        session: Session,
+        workingBlocked: Map<String, Boolean>,
+        backgroundBusy: Map<String, Boolean> = emptyMap(),
+    ): SessionStatus =
+        when (session.status) {
+            SessionStatus.blocked -> if (workingBlocked[session.id] == true) SessionStatus.running else session.status
+            SessionStatus.idle,
+            SessionStatus.done -> if (backgroundBusy[session.id] == true) SessionStatus.running else session.status
+            else -> session.status
+        }
 
     fun repoName(path: String): String = path.trimEnd('/').substringAfterLast('/')
 
@@ -119,7 +128,7 @@ object HerdPartition {
     fun shown(
         sessions: List<Session>,
         lens: HerdLens,
-        workingBlocked: Map<String, Boolean>,
+        display: (Session) -> SessionStatus,
         stage: (Session) -> HerdStage,
         inReview: (Session) -> Boolean,
     ): List<Session> =
@@ -132,7 +141,7 @@ object HerdPartition {
                 sessions.filter { session ->
                     // The operator's own shell always stays.
                     session.terminal == true ||
-                        (displayStatus(session, workingBlocked) != SessionStatus.running &&
+                        (display(session) != SessionStatus.running &&
                             !inReview(session) &&
                             stage(session) !in notYourTurn)
                 }

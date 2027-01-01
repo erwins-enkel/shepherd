@@ -20,12 +20,17 @@ import kotlinx.coroutines.withContext
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import run.shepherd.android.actions.ServerActions
+import run.shepherd.android.api.models.AuthenticatedIdentity
 import run.shepherd.android.chat.ChatStore
 import run.shepherd.android.chat.SessionChats
 import run.shepherd.android.client.shepherdApi
 import run.shepherd.android.dictation.Dictations
 import run.shepherd.android.dictation.VoicePhone
 import run.shepherd.android.epics.ServerEpics
+import run.shepherd.android.grants.ServerGrants
+import run.shepherd.android.latency.LatencyRecorder
+import run.shepherd.android.latency.ServerLatency
+import run.shepherd.android.latency.timing
 import run.shepherd.android.plan.ServerPlans
 import run.shepherd.android.prompts.ServerPrompts
 import run.shepherd.android.push.PushDesk
@@ -37,6 +42,9 @@ import run.shepherd.android.repo.ServerRepos
 import run.shepherd.android.steers.ServerSteers
 import run.shepherd.android.task.DraftStore
 import run.shepherd.android.task.NewTask
+import run.shepherd.android.updates.RunnerUpdates
+import run.shepherd.android.updates.ServerUpdate
+import run.shepherd.android.usage.ServerUsage
 
 /** What the app knows about a server it is signed in to. */
 sealed interface ServerState {
@@ -71,7 +79,10 @@ class ServerConnection(
     internal val scope = CoroutineScope(SupervisorJob() + dispatcher)
     /** With a queue of its own: OkHttp runs only so many calls at once, and a server that hangs would hold up the others. */
     private val signedIn = http.newBuilder().dispatcher(Dispatcher()).build().signedIn(credential)
-    private val api = shepherdApi(profile.baseUrl, signedIn)
+    private val timings = LatencyRecorder()
+
+    /** The only client whose requests are timed: the others carry work that takes its time. */
+    private val api = shepherdApi(profile.baseUrl, signedIn.newBuilder().addInterceptor(timing(timings)).build())
 
     /** For what goes through to a connected machine, which may hang while the server itself answers. */
     private val toMachines = signedIn.newBuilder().dispatcher(Dispatcher()).build()
@@ -159,6 +170,48 @@ class ServerConnection(
 
     /** Used from the main thread only. */
     val prompts by lazy { ServerPrompts(::sessionsOn, mainScope) }
+
+    /** Used from the main thread only. */
+    val grants by lazy {
+        ServerGrants(::sessionsOn, repos = { reading { read { api.listRepos() } }.repos }, { feed.state.value }, feed::refresh, mainScope)
+    }
+
+    val speeds = SpeedApi(api, once) { signInExpired() }
+
+    /** Used from the main thread only. */
+    val usage by lazy {
+        ServerUsage({ reading { read { api.getUsageLimits() } }.limits }, feed.state.map { it.live }, feed.serverFrames, mainScope)
+    }
+
+    /** Used from the main thread only. */
+    val latency by lazy {
+        val probe: suspend () -> Unit = {
+            reading<AuthenticatedIdentity> { read { api.getAuthenticatedIdentity() } }
+        }
+        ServerLatency(timings, probe, System::currentTimeMillis)
+    }
+
+    private val updateApi = UpdateApi(api, once) { signInExpired() }
+
+    /** Used from the main thread only. */
+    val update by lazy {
+        ServerUpdate(updateApi, feed.state.map { it.live }, mainScope, System::currentTimeMillis) {
+            feed.refresh()
+            check()
+        }
+    }
+
+    /** Used from the main thread only. */
+    val runners by lazy { RunnerUpdates(updateApi, feed.state.map { it.live }, feed.serverFrames, mainScope) }
+
+    /** @throws ServerProblemException */
+    private suspend fun <T> reading(request: suspend () -> T): T =
+        try {
+            request()
+        } catch (_: SignInExpiredException) {
+            signInExpired()
+            throw ServerProblemException(ServerProblem.NotShepherd)
+        }
 
     /** Used from the main thread only. */
     val plans by lazy { ServerPlans(PlanApi(api, once) { signInExpired() }, sessions, feed, mainScope) }

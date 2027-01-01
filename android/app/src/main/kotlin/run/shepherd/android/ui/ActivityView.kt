@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import java.util.Date
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.update
 import run.shepherd.android.R
 import run.shepherd.android.api.models.ActivityEntry
 import run.shepherd.android.api.models.ActivityStatus
+import run.shepherd.android.herd.SubagentRow
 import run.shepherd.android.server.ServerConnection
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServerProblemException
@@ -69,6 +71,9 @@ fun ActivityView(connection: ServerConnection, id: String, host: String?) {
         refreshing = true
         asked.update { it + 1 }
     }
+    val feed by connection.feed.state.collectAsStateWithLifecycle()
+    val herd = feed.herdOf(id)
+    val subagents = remember(herd.subagents, id) { herd.subagents?.let { SubagentRow.of(it[id].orEmpty()) } }
     val time = DateFormat.getTimeFormat(LocalContext.current)
     PullToRefreshBox(refreshing, refresh, Modifier.fillMaxSize()) {
         LazyColumn(
@@ -76,6 +81,10 @@ fun ActivityView(connection: ServerConnection, id: String, host: String?) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (herd.backgroundBusy?.get(id) == true)
+                item("background") { Line(stringResource(R.string.android_background_busy), Palette.Amber) }
+            // A server doesn't pass them on for its machines.
+            if (host == null && (subagents == null && feed.live || !subagents.isNullOrEmpty())) item("subagents") { SubagentSection(subagents) }
             val shown = entries
             problem?.let { item("problem") { Failure(it, retry = refresh.takeUnless { refreshing }) } }
             when {

@@ -16,6 +16,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -41,7 +43,7 @@ class SessionFeedTest {
     private val feed = connection.feed
 
     private val maps =
-        listOf("git", "activity", "reviews", "working-blocked", "blocks", "plan-gates", "recaps", "queues", "claude-alive", "review-feedback/pending")
+        listOf("git", "activity", "reviews", "working-blocked", "blocks", "plan-gates", "recaps", "queues", "claude-alive", "review-feedback/pending", "gh-permission-requests", "shared-repo-requests", "subagents", "background-busy")
             .map { "GET /api/$it" }
 
     @BeforeTest
@@ -105,6 +107,77 @@ class SessionFeedTest {
         await("blocked") { it.herd.sessions.last().status == SessionStatus.blocked }
         socket.send("session:archived", """{"id":"s1"}""")
         await("archived") { it.ids() == listOf("s2", "s3") }
+    }
+
+    private fun ask(id: String) = """{"id":"$id","permission":"workflows","reason":"CI","files":[],"createdAt":1}"""
+
+    @Test
+    fun `a permission request comes with the list and goes with its answer or its session`() {
+        server.on("GET /api/gh-permission-requests", 200, """{"s1":${ask("r1")},"s2":${ask("r2")}}""")
+        val (socket, _) = live()
+        await("asked") { it.herd.ghRequests?.keys == setOf("s1", "s2") }
+        socket.send("session:gh-permission-request", """{"id":"s1","request":null}""")
+        await("answered") { it.herd.ghRequests?.keys == setOf("s2") }
+        socket.send("session:gh-permission-request", """{"id":"s1","request":${ask("r3")}}""")
+        await("replaced") { it.herd.ghRequests?.get("s1")?.id == "r3" }
+        socket.send("session:archived", """{"id":"s2"}""")
+        await("archived") { it.herd.ghRequests?.keys == setOf("s1") }
+    }
+
+    @Test
+    fun `an answer during the read isn't undone by it`() {
+        val (asked, go) = stall("GET /api/gh-permission-requests", 200, """{"s1":${ask("r1")}}""")
+        connection.follow(phase)
+        asked.arrive()
+        val socket = socket()
+        socket.send("session:gh-permission-request", """{"id":"s1","request":null}""")
+        socket.send("session:status", """{"id":"s1","status":"blocked"}""")
+        Thread.sleep(100)
+        go.countDown()
+        val state = await("live") { it.live }
+        assertEquals(emptyMap(), state.herd.ghRequests)
+    }
+
+    @Test
+    fun `a server without the newer routes leaves them unknown`() {
+        for (route in listOf("gh-permission-requests", "shared-repo-requests", "subagents", "background-busy"))
+            server.on("GET /api/$route", 404, refusal("not found"))
+        val (socket, state) = live()
+        assertFalse(state.incomplete)
+        socket.send("session:background-busy", """{"id":"s1","busy":true}""")
+        socket.send("session:status", """{"id":"s1","status":"done"}""")
+        val herd = await("done") { it.herd.sessions.first().status == SessionStatus.done }.herd
+        assertNull(herd.ghRequests)
+        assertNull(herd.backgroundBusy)
+    }
+
+    @Test
+    fun `grants, subagents, background work and speed follow their events`() {
+        val (socket, _) = live()
+        val by = """"grantedAt":1,"grantedBy":"operator""" + "\""
+        socket.send("session:gh-grants", """{"id":"s1","ghGrants":[{"permission":"workflows",$by}]}""")
+        socket.send("session:shared-repo-grants", """{"id":"s1","sharedRepoGrants":[{"repo":"a/b",$by}]}""")
+        socket.send("session:subagents", """{"id":"s1","subagents":[{"agentId":"x","agentType":"Explore","startedAt":1}]}""")
+        socket.send("session:codex-speed", """{"id":"s1","codexSpeed":"fast"}""")
+        socket.send("session:background-busy", """{"id":"s1","busy":true}""")
+        val herd = await("busy") { it.herd.backgroundBusy?.get("s1") == true }.herd
+        val session = herd.sessions.first()
+        assertEquals(1, session.ghGrants?.size)
+        assertEquals("a/b", session.sharedRepoGrants?.single()?.repo)
+        assertEquals("fast", session.codexSpeed?.value)
+        assertEquals("Explore", herd.subagents?.get("s1")?.single()?.agentType)
+        assertEquals(SessionStatus.running, herd.shown(session))
+    }
+
+    @Test
+    fun `what concerns the server itself is passed on`() = runBlocking {
+        val (socket, _) = live()
+        val seen = async(Dispatchers.Default) { withTimeout(5_000) { feed.serverFrames.take(3).toList() } }
+        while (!seen.isCompleted) {
+            socket.send("herdr-update:log", """{"line":"a"}""")
+            delay(20)
+        }
+        assertEquals(setOf("herdr-update:log"), seen.await().map { it.name }.toSet())
     }
 
     @Test

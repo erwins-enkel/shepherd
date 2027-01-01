@@ -15,10 +15,18 @@ import run.shepherd.android.api.models.AnswerAskRequest
 import run.shepherd.android.api.models.AnswerAskResult
 import run.shepherd.android.api.models.AnswerPromptRequest
 import run.shepherd.android.api.models.AnswerPromptResult
+import run.shepherd.android.api.models.GhPermissionAnswer
+import run.shepherd.android.api.models.Ok
+import run.shepherd.android.api.models.PlanQuotaStatus
 import run.shepherd.android.api.models.RawAnswer
 import run.shepherd.android.api.models.ReplyRequest
+import run.shepherd.android.api.models.RepoAccess
 import run.shepherd.android.api.models.SessionMessages
 import run.shepherd.android.api.models.SessionReplyResult
+import run.shepherd.android.api.models.SharedRepoAnswer
+import run.shepherd.android.api.models.SharedRepoRequest
+import run.shepherd.android.grants.GrantServer
+import run.shepherd.android.grants.RepoAnswer
 
 /** Why a reply isn't known to have reached the agent. */
 sealed interface SendProblem {
@@ -126,7 +134,7 @@ internal constructor(
     /** Built on [forUploads]. */
     private val uploads: DefaultApi,
     private val onSignInExpired: () -> Unit,
-) {
+) : GrantServer {
     /** @throws ServerProblemException */
     suspend fun messages(id: String): SessionMessages = reading {
         api.getSessionMessages(id, limit = 50, includeUser = true, includeTools = true)
@@ -182,6 +190,68 @@ internal constructor(
                 AnswerPromptResult.Result.unverified,
                 AnswerPromptResult.Result.unknown_default_open_api -> AnswerOutcome.Unverified
             }
+        }
+
+    override suspend fun answerGhRequest(id: String, granted: Boolean): Written<Unit> {
+        val outcome = if (granted) GhPermissionAnswer.Outcome.granted else GhPermissionAnswer.Outcome.denied
+        return granting { replies.answerGhPermissionRequest(id, GhPermissionAnswer(outcome)).goneIsDone() }
+    }
+
+    /** A 404 without a code: the request was answered somewhere else, so there is nothing left to do. */
+    private fun Response<Ok>.goneIsDone(): Response<Ok> {
+        if (code() != 404) return this
+        val body = errorBody()?.bytes() ?: return this
+        fun again() = Response.error<Ok>(body.toResponseBody(), raw())
+        val refusal = again().refusal()
+        return if (refusal != null && refusal.code == null) Response.success(Ok(true)) else again()
+    }
+
+    override suspend fun answerRepoRequest(id: String, request: SharedRepoRequest, answer: RepoAnswer): Written<Unit> {
+        val body =
+            if (answer == RepoAnswer.Deny) SharedRepoAnswer(request.id, SharedRepoAnswer.Outcome.denied)
+            else
+                SharedRepoAnswer(
+                    request.id,
+                    SharedRepoAnswer.Outcome.granted,
+                    request.access ?: RepoAccess.read,
+                    remember = answer == RepoAnswer.Always,
+                )
+        return granting { replies.answerSharedRepoRequest(id, body) }
+    }
+
+    override suspend fun revokeGhGrant(id: String, permission: String) = granting { replies.revokeGhGrant(id, permission) }
+
+    override suspend fun revokeRepoGrant(id: String, repo: String, access: RepoAccess) =
+        granting { replies.revokeSharedRepoGrant(id, repo, access) }
+
+    override suspend fun resolveQuota(id: String, resume: Boolean): Written<PlanQuotaStatus> =
+        written(
+                onSignInExpired,
+                { if (resume) replies.resumePlanQuota(id) else replies.dismissPlanQuota(id) },
+                ::beforeTheMachine,
+            ) {
+                it.ok
+            }
+            .map { it.status }
+
+    /** With these, a failure at GitHub comes with a code and leaves the request or grant as it was. */
+    private suspend fun granting(request: suspend () -> Response<Ok>): Written<Unit> =
+        written(
+                onSignInExpired,
+                request,
+                { e ->
+                    beforeTheMachine(e)
+                        ?: Written.Refused(e.code, e.error).takeIf { e.code?.startsWith("machine_") == false }
+                },
+            ) {
+                it.ok
+            }
+            .map {}
+
+    /** The request didn't get as far as the machine the session runs on. */
+    private fun beforeTheMachine(error: Refusal): Written.Refused? =
+        Written.Refused(error.code, error.error).takeIf {
+            error.machineProblem != null && error.machineProblem != MachineProblem.Timeout
         }
 
     private suspend fun <T> answering(request: suspend () -> Response<T>, outcome: (T) -> AnswerOutcome): AnswerOutcome {

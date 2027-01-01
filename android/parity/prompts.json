@@ -11,7 +11,7 @@
       "id": "gh-permissions",
       "feature": "Decide GitHub permission requests",
       "ios": ["Actions/IOSGhGrants.swift", "Actions/IOSGhGrantViews.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "terminal-dialogs",

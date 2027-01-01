@@ -216,14 +216,15 @@ fun Heading(text: String) =
 @Composable fun Hint(text: String) = Text(text, Modifier.padding(20.dp), color = Palette.Muted)
 
 @Composable
-fun Choice(name: String, detail: String?, selected: Boolean, onClick: () -> Unit) =
+fun Choice(name: String, detail: String?, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) =
     Column(
         Modifier.fillMaxWidth()
             .heightIn(min = 48.dp)
-            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected, enabled, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
-        Text(if (selected) "✓ $name" else name, color = if (selected) Palette.Amber else Palette.Ink)
+        val color = if (selected) Palette.Amber else if (enabled) Palette.Ink else Palette.Muted
+        Text(if (selected) "✓ $name" else name, color = color)
         if (detail != null) Text(detail, color = Palette.Muted, style = MaterialTheme.typography.bodySmall)
     }
 

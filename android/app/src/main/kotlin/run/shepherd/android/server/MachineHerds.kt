@@ -42,6 +42,8 @@ enum class MachinePart(internal val read: suspend (DefaultApi, host: String) -> 
     Blocks(part({ getBlocks(it) }) { copy(blocks = it) }),
     AgentAlive(part({ claudeAliveStates(it) }) { copy(agentAlive = it) }),
     Recaps(part({ listRecaps(it) }) { copy(recaps = it) }),
+    GhRequests(part({ listGhPermissionRequests(it) }) { copy(ghRequests = it) }),
+    RepoRequests(part({ listSharedRepoRequests(it) }) { copy(repoRequests = it) }),
 }
 
 private fun <T> part(

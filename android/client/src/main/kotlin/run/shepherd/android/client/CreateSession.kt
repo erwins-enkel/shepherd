@@ -44,10 +44,10 @@ suspend fun DefaultApi.redirectResult(dispatch: String, machine: String): Respon
 
 private fun Response<JsonElement>.toCreateSessionResult(): CreateSessionResult {
     if (!isSuccessful) throw HttpException(this)
-    val body = body() ?: throw SerializationException("the start was with ${code()} without a body")
+    val body = body() ?: throw SerializationException("the start was answered with ${code()} and no body")
     return when (code()) {
         200 -> CreateSessionResult.Held(ShepherdJson.decodeFromJsonElement(body))
         201 -> CreateSessionResult.Created(ShepherdJson.decodeFromJsonElement(body))
-        else -> throw SerializationException("the start was with an undocumented ${code()}")
+        else -> throw SerializationException("the start was answered with an undocumented ${code()}")
     }
 }

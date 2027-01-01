@@ -171,12 +171,12 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
 
 - **The server decides where a task runs.** `RunOn` asks it for a preview and, if it wants that, has the prompt
   read for what the task needs. Each answer counts only for exactly the input it was asked for. Start waits for
-  both. The app shows the choice, its reason and what a machine lacks (`MachineWords`), and never picks one.
+  a repository's first preview and for a reading that matters to the choice. The app shows the choice, its reason and what a machine lacks (`MachineWords`), and never picks one.
 - **A failed check is shown**, never read as "no other machines". Only a 404 or 403 means the server offers no
   choice. A capability this app doesn't know makes the reading fail instead of being dropped.
 - **Waiting tasks** are in `HerdData.dispatches` and above the sections of the All view. `WaitingTasks` cancels or
   redirects them. `remote:dispatch` names a machine but belongs to the server that sent it.
-- **Shaping** changes the prompt only when the brief is accepted. The other text stays in `TaskDraft.kept`, and a
+- **Shaping** changes the prompt only when the brief is accepted. What the operator wrote stays in `TaskDraft.kept`, and a
   button swaps the two. A change to what the round was about ends it.
 - **Ported from Swift**, test cases included: `RunOnModel`, `RemoteDispatches`, the shape rules and `PromptCoach`.
 

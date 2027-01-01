@@ -727,18 +727,42 @@ class NewTaskTest {
         first.write("Brief, edited")
         val task = task(disk)
         task.swapPrompt()
-        assertEquals("Rough prompt\n" to KeptPrompt("Brief, edited", brief = true), task.draft.run { prompt to kept })
+        assertEquals("Rough prompt\n" to KeptPrompt("Brief, edited", brief = true, accepted = "Brief"), task.draft.run { prompt to kept })
         task.swapPrompt()
-        assertEquals("Brief, edited" to KeptPrompt("Rough prompt\n", brief = false), disk.run { prompt to kept })
-        // A second round starts from the brief, and the first original is still the original.
-        shapes.onBrief = { "Second brief" }
-        task.shape()
-        runCurrent()
-        task.useBrief()
-        runCurrent()
-        assertEquals("Second brief" to KeptPrompt("Rough prompt\n", brief = false), disk.run { prompt to kept })
+        assertEquals("Brief, edited" to KeptPrompt("Rough prompt\n", brief = false, accepted = "Brief"), disk.run { prompt to kept })
         start(task)
         assertNull(disk.kept)
+    }
+
+    @Test
+    fun `a second round keeps what the operator wrote last`() = runTest {
+        shapes.onShape = { shapeRound(questions = "") }
+        fun TestScope.accepted(task: NewTask, brief: String) {
+            shapes.onBrief = { brief }
+            task.shape()
+            runCurrent()
+            task.useBrief()
+            runCurrent()
+        }
+        for ((written, original) in
+            listOf(
+                // An untouched brief, also one that was swapped away and back, is not the operator's.
+                null to "Rough prompt",
+                "Something else entirely" to "Something else entirely",
+                "First brief, edited" to "First brief, edited",
+            )) {
+            val first = task()
+            first.write("Rough prompt")
+            accepted(first, "First brief")
+            first.swapPrompt()
+            first.swapPrompt()
+            if (written != null) first.write(written)
+            val task = task(disk)
+            accepted(task, "Second brief")
+            assertEquals("Second brief" to original, disk.run { prompt to kept?.text })
+            task.swapPrompt()
+            assertEquals(original, task.draft.prompt)
+        }
     }
 
     @Test

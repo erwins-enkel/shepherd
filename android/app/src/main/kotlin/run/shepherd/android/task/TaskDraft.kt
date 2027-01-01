@@ -33,8 +33,11 @@ data class Attempt(
     val machine: String? = null,
 )
 
-/** The other text, next to the prompt: the original, or the [brief] that replaced it. */
-@Serializable data class KeptPrompt(val text: String, val brief: Boolean)
+/**
+ * The other text, next to the prompt: the original, or the [brief] that replaced it. [accepted] is that brief
+ * before any edit.
+ */
+@Serializable data class KeptPrompt(val text: String, val brief: Boolean, val accepted: String? = null)
 
 /** A task that wasn't started yet. What the operator didn't pick is null and follows the repo. */
 @Serializable

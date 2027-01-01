@@ -386,9 +386,13 @@ class NewTask(
         follow()
     }
 
-    /** Puts the brief in place of the prompt and keeps the original. */
+    /** Puts the brief in place of the prompt and keeps what the operator wrote. */
     fun useBrief() = shaping.useBrief { brief ->
-        change { copy(prompt = brief, kept = kept?.takeIf { !it.brief } ?: KeptPrompt(prompt, brief = false)) }
+        change {
+            // Only an untouched brief isn't the operator's own text; then the one it replaced stays.
+            val original = kept?.takeIf { !it.brief && it.accepted == prompt }?.text ?: prompt
+            copy(prompt = brief, kept = KeptPrompt(original, brief = false, accepted = brief))
+        }
     }
 
     fun discardShaping() {
@@ -398,7 +402,7 @@ class NewTask(
 
     /** Swaps the prompt with the one that was kept, edits included. */
     fun swapPrompt() = change {
-        kept?.let { copy(prompt = it.text, kept = KeptPrompt(prompt, brief = !it.brief)) } ?: this
+        kept?.let { copy(prompt = it.text, kept = it.copy(text = prompt, brief = !it.brief)) } ?: this
     }
 
     fun pickRepo(path: String) {

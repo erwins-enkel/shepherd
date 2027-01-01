@@ -17,7 +17,6 @@ import run.shepherd.android.api.models.PrState
 import run.shepherd.android.api.models.ReviewDecision
 import run.shepherd.android.api.models.SandboxProfile
 import run.shepherd.android.api.models.Session
-import run.shepherd.android.api.models.SessionActivitySignal
 import run.shepherd.android.api.models.SessionLaunchMetadata
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.client.ShepherdJson
@@ -215,30 +214,6 @@ class SessionBadgesTest {
         assertNull(text(codex.copy(autopilotEnabled = false)))
         assertNull(text(codex.copy(autopilotEnabled = null)))
         assertNull(text(session().copy(autopilotEnabled = true)))
-    }
-
-    @Test
-    fun `the heartbeat sorts recent activity into cells`() {
-        val now = 1_000_000L
-        val activity =
-            SessionActivitySignal(
-                lastActivityTs = now,
-                summary = null,
-                recentTs = listOf(0, now + 1, now - 480_000, now - 479_999, now - 25_000, now),
-                recentErrTs = listOf(now - 25_000, now + 1),
-            )
-        val cells = HerdHeartbeat.cells(activity, now)
-        assertEquals(24, cells.size)
-        assertEquals(1, cells[0].level)
-        assertTrue(cells[22].error)
-        assertTrue(cells[23].newest && !cells[23].error)
-        assertEquals(3, cells.count { it.level > 0 })
-        assertEquals(R.string.heartbeat_legend_error_label, HerdHeartbeat.label(cells))
-        assertEquals(1, HerdHeartbeat.cells(activity, now + 480_000).count { it.level > 0 })
-        for (quiet in listOf(HerdHeartbeat.cells(activity, now + 480_001), HerdHeartbeat.cells(null, now))) {
-            assertTrue(quiet.all { it.level == 0 })
-            assertEquals(R.string.heartbeat_legend_idle_label, HerdHeartbeat.label(quiet))
-        }
     }
 
     @Test

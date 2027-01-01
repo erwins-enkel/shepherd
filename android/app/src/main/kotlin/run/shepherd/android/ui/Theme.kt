@@ -28,7 +28,8 @@ private val Colors =
         outlineVariant = Palette.Line,
     )
 
-private val Corner = RoundedCornerShape(6.dp)
+val CornerRadius = 6.dp
+private val Corner = RoundedCornerShape(CornerRadius)
 
 /** Shepherd is dark on every device setting, like the iPhone app. */
 @Composable

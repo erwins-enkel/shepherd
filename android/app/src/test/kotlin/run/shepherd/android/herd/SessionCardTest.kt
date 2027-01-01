@@ -176,13 +176,30 @@ class SessionCardTest {
     }
 
     @Test
-    fun `the heartbeat shows only while the agent works`() {
+    fun `the fuse shows only while the agent works`() {
         val blocked = session(status = SessionStatus.blocked)
         val data = HerdData(activity = mapOf("s1" to activity("Read", listOf(NOW), listOf(NOW))))
-        assertTrue(card(blocked, data).heartbeat.isEmpty())
+        for (idle in listOf(card(blocked, data), card(session(status = SessionStatus.idle), data))) {
+            assertNull(idle.fuse)
+            assertNull(idle.recency)
+        }
         val working = card(blocked, data.copy(workingBlocked = mapOf("s1" to true)))
-        assertEquals(HerdHeartbeat.Cell(level = 1, error = true, newest = true), working.heartbeat.last())
+        assertEquals(FuseInput(NOW, listOf(NOW), listOf(NOW)), working.fuse)
         assertEquals(SessionStatus.running, working.status)
+    }
+
+    @Test
+    fun `a screen reader hears how recent the activity is`() {
+        val running = session(status = SessionStatus.running)
+        val data = HerdData(activity = mapOf("s1" to activity()))
+        val later = SessionCard.of(running, data, showCli = false, now = NOW + 125_000)
+        assertEquals(words(R.string.activity_active, "2m"), later.recency)
+        assertEquals(card(running, data).fuse, later.fuse, "time alone doesn't change it")
+        val silent = HerdData(activity = mapOf("s1" to activity().copy(lastActivityTs = 0)))
+        for (starting in listOf(card(running), card(running, silent))) {
+            assertEquals(FuseInput(), starting.fuse)
+            assertEquals(words(R.string.activity_starting), starting.recency)
+        }
     }
 
     @Test

@@ -44,7 +44,6 @@ import run.shepherd.android.R
 import run.shepherd.android.actions.SessionAction
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.epics.EpicText
-import run.shepherd.android.herd.HerdHeartbeat
 import run.shepherd.android.herd.HerdStepper
 import run.shepherd.android.herd.SessionBadge
 import run.shepherd.android.herd.SessionCard
@@ -104,67 +103,77 @@ fun SessionCardView(
                 onRefresh()
                 true
             }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(if (opened) Palette.Panel2 else Palette.Panel, MaterialTheme.shapes.small)
-            .border(1.dp, if (opened) Palette.Amber else Palette.Line, MaterialTheme.shapes.small)
-            .clip(MaterialTheme.shapes.small)
-            .combinedClickable(onLongClick = onLongPress, onClick = onOpen)
-            .clearAndSetSemantics {
-                contentDescription = description
-                role = Role.Button
-                if (opened) selected = true
-                onClick {
-                    onOpen()
-                    true
+    val background = if (opened) Palette.Panel2 else Palette.Panel
+    Box(modifier) {
+        Column(
+            Modifier.fillMaxWidth()
+                .background(background, MaterialTheme.shapes.small)
+                .border(1.dp, if (opened) Palette.Amber else Palette.Line, MaterialTheme.shapes.small)
+                .clip(MaterialTheme.shapes.small)
+                .combinedClickable(onLongClick = onLongPress, onClick = onOpen)
+                .clearAndSetSemantics {
+                    contentDescription = description
+                    role = Role.Button
+                    if (opened) selected = true
+                    onClick {
+                        onOpen()
+                        true
+                    }
+                    customActions = actions
                 }
-                customActions = actions
-            }
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(
-            card.title,
-            color = Palette.Bright,
-            fontWeight = FontWeight.SemiBold,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = lines(3),
-            overflow = TextOverflow.Ellipsis,
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatusText(card)
-            tag?.let { Text(it, color = Palette.Muted, style = MaterialTheme.typography.labelLarge) }
-            Text(card.age, color = Palette.Ink, style = MaterialTheme.typography.labelLarge)
-        }
-        if (card.badges.isNotEmpty())
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                card.badges.forEach { BadgeChip(it, open) }
-            }
-        // The last activity is the news; the prompt only helps while there is none.
-        (card.summary ?: card.prompt).ifEmpty { null }?.let {
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Text(
-                it,
-                color = Palette.Ink,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = lines(2),
+                card.title,
+                color = Palette.Bright,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = lines(3),
                 overflow = TextOverflow.Ellipsis,
             )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatusText(card)
+                tag?.let { Text(it, color = Palette.Muted, style = MaterialTheme.typography.labelLarge) }
+                Text(card.age, color = Palette.Ink, style = MaterialTheme.typography.labelLarge)
+            }
+            if (card.badges.isNotEmpty())
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    card.badges.forEach { BadgeChip(it, open) }
+                }
+            // The last activity is the news; the prompt only helps while there is none.
+            (card.summary ?: card.prompt).ifEmpty { null }?.let {
+                Text(
+                    it,
+                    color = Palette.Ink,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = lines(2),
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(metadata(row), color = Palette.Muted, style = MaterialTheme.typography.bodySmall)
+                Progress(card.progress)
+            }
+            row.chain?.let { ChainStrip(it) }
+            row.note?.let { IntegratedNoteView(it, onExplain) }
         }
-        if (card.heartbeat.isNotEmpty()) Heartbeat(card.heartbeat)
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(metadata(row), color = Palette.Muted, style = MaterialTheme.typography.bodySmall)
-            Progress(card.progress)
+        // Over the lower border. Between the corners, which would cut off the last of it.
+        card.fuse?.let { fuse ->
+            ActivityFuseView(
+                fuse,
+                track = if (opened) Palette.LineBright else Palette.Line,
+                background,
+                Modifier.align(Alignment.BottomCenter).padding(horizontal = CornerRadius).fillMaxWidth().height(2.dp),
+            )
         }
-        row.chain?.let { ChainStrip(it) }
-        row.note?.let { IntegratedNoteView(it, onExplain) }
     }
 }
 
@@ -197,7 +206,7 @@ private fun description(row: HerdRow, tag: String?): String {
             card.summary ?: card.prompt,
             // A finished pull request is the status already.
             progress.joinToString(", ").takeIf { card.progress.info.terminal == null },
-            if (card.heartbeat.isEmpty()) null else stringResource(HerdHeartbeat.label(card.heartbeat)),
+            card.recency?.let { text(it) },
             metadata(row),
         )
         .filter { it.isNotEmpty() }
@@ -247,22 +256,6 @@ private fun BadgeChip(badge: SessionBadge, open: (String) -> Unit) {
         }
     }
 }
-
-@Composable
-private fun Heartbeat(cells: List<HerdHeartbeat.Cell>) =
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        for (cell in cells) {
-            val color =
-                when {
-                    cell.level == 0 -> Palette.Line
-                    cell.error -> Palette.Red
-                    cell.newest -> Palette.Amber
-                    else -> Palette.Amber.copy(alpha = cell.level / 5f + 0.2f)
-                }
-            val outline = if (cell.error) Modifier.border(1.dp, Palette.Bright) else Modifier
-            Box(Modifier.weight(1f).height(10.dp).background(color).then(outline))
-        }
-    }
 
 @Composable
 private fun Progress(stepper: HerdStepper) =

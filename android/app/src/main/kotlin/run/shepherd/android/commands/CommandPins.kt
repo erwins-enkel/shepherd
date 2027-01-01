@@ -86,6 +86,6 @@ data class CommandPinSources(val sessions: Map<UUID, Set<String>> = emptyMap()) 
         }
 
     private companion object {
-        val COMMANDS = setOf("newTask", "nextNeedsYou", "servers")
+        val COMMANDS = setOf("newTask", "nextNeedsYou", "servers", "shelve", "unshelve")
     }
 }

@@ -214,6 +214,7 @@ class HerdUiStateTest {
         val row = sections(state).last().rows.single()
         assertEquals("far", row.card.id)
         assertFalse(SessionAction.Shelve in row.actions)
+        assertEquals(null, state.searchable.single { it.key.session == "far" }.shelved)
         assertEquals(1, state.tallies?.counts?.get(HerdStatus.Blocked), "only the one here")
     }
 
@@ -449,6 +450,12 @@ class HerdUiStateTest {
         val feed = live.copy(herd = herd.copy(sessions = herd.sessions + paused + busy + working, workingBlocked = mapOf("working" to true)))
         assertEquals(listOf("99", "paused"), ui(feed).searchable.filter { it.needsYou }.map { it.key.session })
         assertEquals(words(R.string.activity_merged), ui(feed).searchable.first().status)
+    }
+
+    @Test
+    fun `the command bar knows what can be shelved, and nothing while the list isn't live`() {
+        assertEquals(mapOf("01" to false, "80" to true, "72" to false, "99" to false), ui(shelve("80")).searchable.associate { it.key.session to it.shelved })
+        assertTrue(ui(shelve("80").copy(live = false)).searchable.let { all -> all.isNotEmpty() && all.all { it.shelved == null } })
     }
 
     @Test

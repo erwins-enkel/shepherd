@@ -19,6 +19,8 @@ data class CommandSession(
     /** It can't go on without the operator. */
     val needsYou: Boolean,
     val updatedAt: Long,
+    /** Whether it is shelved now; null when the operator can't shelve it. */
+    val shelved: Boolean? = null,
 )
 
 sealed interface CommandAction {
@@ -33,6 +35,9 @@ sealed interface CommandAction {
     data class NextNeedsYou(val session: SessionKey) : CommandAction
 
     data object ManageServers : CommandAction
+
+    /** Unshelves one that is [shelved]. */
+    data class Shelve(val session: SessionKey, val shelved: Boolean) : CommandAction
 }
 
 data class CommandRow(
@@ -57,6 +62,7 @@ data class CommandRow(
                 CommandAction.NewTask -> "c:newTask"
                 is CommandAction.NextNeedsYou -> "c:nextNeedsYou"
                 CommandAction.ManageServers -> "c:servers"
+                is CommandAction.Shelve -> if (action.shelved) "c:unshelve" else "c:shelve"
             }
 }
 
@@ -69,7 +75,7 @@ data class CommandGroup(val kind: Kind, val title: String, val rows: List<Comman
 data class CommandAvailability(
     val newTask: Boolean = false,
     val servers: Boolean = true,
-    /** The open session, which is no answer to "what is next". */
+    /** The open session: no answer to "what is next", and the one to shelve. */
     val selected: SessionKey? = null,
 )
 
@@ -144,20 +150,26 @@ class CommandBar(private val text: (Words) -> String) {
     }
 
     private fun commands(sessions: List<CommandSession>, availability: CommandAvailability, wanted: String): List<CommandRow> {
-        fun of(action: CommandAction, title: Int, keywords: Int? = null) =
-            simple(action, text(words(title)), wanted, keywords?.let { text(words(it)) }.orEmpty())
+        fun of(action: CommandAction, title: Words, keywords: Int? = null) =
+            simple(action, text(title), wanted, keywords?.let { text(words(it)) }.orEmpty())
         val next = sessions.firstOrNull { it.needsYou && it.key != availability.selected }
+        val open = sessions.firstOrNull { it.key == availability.selected }
         return listOfNotNull(
-            if (availability.newTask) of(CommandAction.NewTask, R.string.commandbar_cmd_new_task, R.string.commandbar_cmd_new_task_kw) else null,
+            if (availability.newTask) of(CommandAction.NewTask, words(R.string.commandbar_cmd_new_task), R.string.commandbar_cmd_new_task_kw) else null,
             next?.let {
-                of(CommandAction.NextNeedsYou(it.key), R.string.commandbar_cmd_next_needs_you, R.string.commandbar_cmd_next_needs_you_kw)
+                of(CommandAction.NextNeedsYou(it.key), words(R.string.commandbar_cmd_next_needs_you), R.string.commandbar_cmd_next_needs_you_kw)
             },
-            if (availability.servers) of(CommandAction.ManageServers, R.string.native_toolbar_servers) else null,
+            if (availability.servers) of(CommandAction.ManageServers, words(R.string.native_toolbar_servers)) else null,
+            open?.shelved?.let { shelved ->
+                val title = words(if (shelved) R.string.commandbar_cmd_unshelve else R.string.commandbar_cmd_shelve, open.desig)
+                // Its title may start with the task number, which is typed to find a session.
+                of(CommandAction.Shelve(open.key, shelved), title, R.string.commandbar_cmd_shelve_kw)?.let { it.copy(rank = it.rank - ASIDE) }
+            },
         )
     }
 
     companion object {
-        /** A hit in the task number or the repository counts less than one in the title. */
+        /** A hit in the task number or the repository, or in the command that names a session, counts less than one in the title. */
         private const val ASIDE = 100
         /** Only the prompt or a keyword has it. */
         private const val MENTIONED = 500

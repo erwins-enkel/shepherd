@@ -257,6 +257,7 @@ private fun glyph(action: CommandAction): String =
         CommandAction.NewTask -> "+"
         is CommandAction.NextNeedsYou -> "→"
         CommandAction.ManageServers -> "≡"
+        is CommandAction.Shelve -> if (action.shelved) "↑" else "↓"
     }
 
 private fun marked(text: String, hits: List<Int>): AnnotatedString =

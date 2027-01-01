@@ -23,6 +23,9 @@ class CommandBarTest {
             R.string.commandbar_cmd_new_task_kw to "create start compose prompt",
             R.string.commandbar_cmd_next_needs_you to "Jump to next needs-you",
             R.string.commandbar_cmd_next_needs_you_kw to "waiting blocked attention",
+            R.string.commandbar_cmd_shelve to "Shelve ",
+            R.string.commandbar_cmd_unshelve to "Unshelve ",
+            R.string.commandbar_cmd_shelve_kw to "shelve unshelve park hide",
             R.string.native_toolbar_servers to "Servers",
             R.string.herd_seg_next to "Next",
             R.string.herd_seg_all to "All",
@@ -148,13 +151,61 @@ class CommandBarTest {
     }
 
     @Test
+    fun `the open session can be shelved, and unshelved once it is`() {
+        val open = row("7", "Repair").copy(shelved = false)
+        val sessions = listOf(open, row("8", "Other").copy(shelved = true))
+        fun found(query: String, sessions: List<CommandSession>) =
+            rows(query, sessions, CommandAvailability(selected = open.key)).filter { it.action is CommandAction.Shelve }.map { Triple(it.title, it.key, it.action) }
+        val shelve = Triple("Shelve TASK-7", "c:shelve", CommandAction.Shelve(open.key, shelved = false))
+        val unshelve = Triple("Unshelve TASK-7", "c:unshelve", CommandAction.Shelve(open.key, shelved = true))
+        val shelved = listOf(open.copy(shelved = true), sessions[1])
+        for (query in listOf("shelve task-7", "park")) assertEquals(listOf(shelve), found(query, sessions), query)
+        for (query in listOf("unshelve", "park")) assertEquals(listOf(unshelve), found(query, shelved), query)
+    }
+
+    @Test
+    fun `nothing is to be shelved without an open session, or with one that can't be`() {
+        val own = row("7", "Repair").copy(shelved = false)
+        val far = row("8", "Far")
+        fun offered(selected: SessionKey?) =
+            listOf("shelve", "park").flatMap { rows(it, listOf(own, far), CommandAvailability(selected = selected)) }.any { it.action is CommandAction.Shelve }
+        assertTrue(offered(own.key))
+        assertFalse(offered(null))
+        assertFalse(offered(far.key), "on a connected machine")
+        assertFalse(offered(SessionKey(server, "gone")))
+        assertFalse(offered(SessionKey(other, "7")))
+    }
+
+    @Test
+    fun `a pinned shelve shows only while the open session isn't shelved`() {
+        val open = row("7", "Repair").copy(shelved = false)
+        fun pinned(session: CommandSession, selected: SessionKey?) =
+            groups("", listOf(session), CommandAvailability(selected = selected), listOf("c:shelve", "c:unshelve")).filter { it.kind == Kind.Pinned }.flatMap { it.rows }.map { it.key }
+        assertEquals(listOf("c:shelve"), pinned(open, open.key))
+        assertEquals(listOf("c:unshelve"), pinned(open.copy(shelved = true), open.key))
+        assertEquals(emptyList(), pinned(open, null))
+    }
+
+    @Test
+    fun `a task number finds the session before the command that starts with it`() {
+        val german = CommandBar { words -> (words as Words.Key).let { if (it.id == R.string.commandbar_cmd_shelve) "${(it.arguments[0] as Words.Plain).text} zurückstellen" else "#" } }
+        val open = row("71", "Repair").copy(shelved = false)
+        for (query in listOf("TASK", "TASK-7", "TASK-71")) {
+            val groups = german.groups(query, listOf(open, row("72", "Other").copy(shelved = false)), chips, CommandAvailability(selected = open.key))
+            assertEquals(listOf(Kind.Sessions, Kind.Commands), groups.map { it.kind }, query)
+        }
+    }
+
+    @Test
     fun `commands have a fixed order, one id each and a group of their own`() {
         // Every label has an e, and none of the sessions does.
-        val groups = groups("e", listOf(row("1", "x", repo = "x", needsYou = true)), CommandAvailability(newTask = true))
+        val sessions = listOf(row("1", "x", repo = "x", needsYou = true), row("2", "x", repo = "x").copy(shelved = false))
+        val availability = CommandAvailability(newTask = true, selected = sessions[1].key)
+        val groups = groups("e", sessions, availability)
         val commands = groups.single { it.kind == Kind.Commands }.rows
-        assertEquals(setOf("c:newTask", "c:nextNeedsYou", "c:servers"), commands.map { it.key }.toSet())
-        assertEquals(3, commands.size)
-        assertEquals(groups, groups("e", listOf(row("1", "x", repo = "x", needsYou = true)), CommandAvailability(newTask = true)))
+        assertEquals(setOf("c:newTask", "c:nextNeedsYou", "c:servers", "c:shelve"), commands.map { it.key }.toSet())
+        assertEquals(4, commands.size)
+        assertEquals(groups, groups("e", sessions, availability))
         assertTrue(groups.filter { it.kind != Kind.Commands }.flatMap { it.rows }.none { it.key.startsWith("c:") })
     }
 }

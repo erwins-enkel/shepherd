@@ -33,7 +33,7 @@
     },
     {
       "id": "shelve",
-      "feature": "Shelve and unshelve a session, with a folded group at the bottom",
+      "feature": "Shelve and unshelve a session, from its menu or the command bar, with a folded group at the bottom",
       "ios": [],
       "status": "done"
     }

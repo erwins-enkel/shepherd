@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.UUID
 import run.shepherd.android.QuickActions
 import run.shepherd.android.R
+import run.shepherd.android.actions.SessionAction
 import run.shepherd.android.commands.CommandAction
 import run.shepherd.android.commands.CommandAvailability
 import run.shepherd.android.commands.CommandPins
@@ -355,6 +356,9 @@ private fun Connected(
                     }
                     CommandAction.NewTask -> newTaskOn = herd.newTaskServer(known.connections)
                     CommandAction.ManageServers -> inSettings = true
+                    // Only a server's own sessions can be shelved. The open screen says what became of it.
+                    is CommandAction.Shelve ->
+                        known.connection(action.session.server)?.actions?.of(action.session.session, null)?.choose(SessionAction.Shelve)
                 }
             },
             onDismiss = { searching = false },

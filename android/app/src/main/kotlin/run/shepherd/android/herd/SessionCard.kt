@@ -51,7 +51,7 @@ data class SessionCard(
             val gate = data.planGates[session.id]
             val shown = data.shown(session)
             val badges = SessionBadges.items(session, block, git, verdict, reviewing, showCli, now).toMutableList()
-            ClaudeShipBadge.of(git)?.let { badges.add(badges.indexOfFirst { badge -> badge.id == "pr" } + 1, it) }
+            ClaudeShip.badge(git)?.let { badges.add(badges.indexOfFirst { badge -> badge.id == "pr" } + 1, it) }
             PlanGateChip.badge(session, gate, session.id in data.planReviewRunning)?.let(badges::add)
             if (GoalChip.of(session) != null) badges += SessionBadge("goal", words(R.string.goalchip_label), Tint.Muted)
             val asks = session.planPhase == Session.PlanPhase.planning && PlanGateChip.questionsUnanswered(gate)

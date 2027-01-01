@@ -31,6 +31,7 @@ fun repoConfig(
     effort: String = "inherit",
     planGate: Boolean = false,
     autopilot: Boolean = false,
+    stewardDefer: Boolean = false,
 ): RepoConfig =
     ShepherdJson.decodeFromString(
         """{"fieldSources":{},"repoConfigCommit":null,"criticEnabled":true,"criticAllPrs":false,
@@ -38,7 +39,7 @@ fun repoConfig(
             "planGateEnabled":$planGate,"autoDrainEnabled":false,"autoMergeEnabled":false,
             "buildQueueEnabled":false,"draftMode":false,"manualStepsIssueEnabled":false,
             "preWarmEpicLandingCi":false,"epicClaimAutoRelease":false,"mergeWithoutCi":false,
-            "epicStacksEnabled":false,"claudeShipStewardDefer":false,"sharedBrowserEnabled":false,
+            "epicStacksEnabled":false,"claudeShipStewardDefer":$stewardDefer,"sharedBrowserEnabled":false,
             "claudeAiConnectorsEnabled":false,"hidden":false,"pinned":false,"signoffAuthority":"x",
             "maxAuto":1,"autoLabel":"x","usageCeilingPct":80,"sandboxProfile":"inherit",
             "defaultModel":"$model","defaultEffort":"$effort","agentProvider":"$provider",

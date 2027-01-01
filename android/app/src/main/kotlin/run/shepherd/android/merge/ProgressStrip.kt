@@ -70,6 +70,8 @@ sealed interface ProgressStrip {
                 pulseShown -> null
                 git?.state == PrState.`open` && git.checks == ChecksState.pending -> Ci(git.number)
                 wait == null -> null
+                // The merge card says it.
+                !handedBack && ClaudeHold.of(git, wait) != null -> null
                 else -> AutoMerge(wait, handedBack || if (wait == MergeWaitCode.changes_requested) !autoAddress else wait in operators)
             }
 

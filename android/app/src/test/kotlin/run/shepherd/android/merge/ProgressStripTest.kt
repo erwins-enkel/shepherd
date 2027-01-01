@@ -68,6 +68,17 @@ class ProgressStripTest {
     }
 
     @Test
+    fun `what the merge card names isn't said twice`() {
+        val open = git().copy(number = 7)
+        for (code in listOf(MergeWaitCode.code_review_pending, MergeWaitCode.code_review_failed, MergeWaitCode.steward_watching, MergeWaitCode.steward_behind)) {
+            assertNull(strip(open, wait = code), "$code")
+            assertTrue(strip(wait = code) is AutoMerge, "$code without a card")
+            assertEquals(AutoMerge(code, yours = true), strip(open, wait = code, handedBack = true), "the strip says something else")
+            assertEquals(Ci(7), strip(pending, wait = code), "CI goes first")
+        }
+    }
+
+    @Test
     fun `the wait is that of the session`() {
         val status =
             ShepherdJson.decodeFromString<AutoMergeStatus>(

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -53,7 +54,7 @@ import run.shepherd.android.actions.SessionActions
 import run.shepherd.android.api.models.AutoMergeWait
 import run.shepherd.android.api.models.GitState
 import run.shepherd.android.api.models.PostMergeSteps
-import run.shepherd.android.herd.ClaudeShipBadge
+import run.shepherd.android.herd.ClaudeShip
 import run.shepherd.android.merge.ArtifactRules
 import run.shepherd.android.merge.ManualSteps
 import run.shepherd.android.merge.MergeKind
@@ -74,7 +75,9 @@ fun PullRequestBar(actions: SessionActions, at: PrSituation, onShow: (call: Stri
 /** The iPhone app's `IOSMergeCard`: where the pull request stands, why it can't be merged, and one thing to do. */
 @Composable
 private fun MergeCard(actions: SessionActions, at: PrSituation, git: GitState, onShow: (call: String?) -> Unit) {
-    LaunchedEffect(actions) { actions.loadRepo() }
+    // Nothing announces a changed rule. What PR Steward takes over matters with each push.
+    val watched = git.headSha.takeIf { ClaudeShip.signal(git)?.stewardWatching == true }
+    LaunchedEffect(actions, watched) { actions.loadRepo() }
     val kind = at.kind(git)
     val step = actions.followUp.nextStep(at, actions.autopilot?.on == true) ?: return
     // Long lists scroll here instead of taking the conversation's place.
@@ -93,6 +96,8 @@ private fun MergeCard(actions: SessionActions, at: PrSituation, git: GitState, o
             Summary(at, git, kind, Modifier.weight(1f))
             MoreMenu(actions, at, git, kind, step, onShow)
         }
+        ClaudeShipRow(git, ClaudeShip.deferring(git, actions.stewardDefers))
+        at.hold?.let { Box(Modifier.padding(horizontal = 12.dp)) { Line(text(it.text), color(it.tint), small = true) } }
         MainAction(actions, at, git, kind, step)
         at.signOff?.let { SignOff(it, actions, at.writable) }
         StepsDue(actions, at)
@@ -133,8 +138,32 @@ private fun Summary(at: PrSituation, git: GitState, kind: MergeKind, modifier: M
                 color = Palette.Muted,
                 style = MaterialTheme.typography.bodySmall,
             )
-        ClaudeShipBadge.of(git)?.let { Line(text(it.text), color(it.tint), small = true) }
     }
+
+/** That Claude Ship works on the pull request too. A tap says what it does. */
+@Composable
+private fun ClaudeShipRow(git: GitState, deferring: Boolean) {
+    val signal = ClaudeShip.signal(git) ?: return
+    val badge = ClaudeShip.badge(git, deferring) ?: return
+    val explanation = ClaudeShip.explanation(signal, deferring)
+    var explained by rememberSaveable { mutableStateOf(false) }
+    Text(
+        "${text(badge.text)} ⓘ",
+        Modifier.fillMaxWidth()
+            .clickable(
+                onClickLabel = stringResource(R.string.newtask_info_aria, text(explanation.title)),
+                role = Role.Button,
+            ) {
+                explained = true
+            }
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 12.dp)
+            .wrapContentHeight(Alignment.CenterVertically),
+        color = color(badge.tint),
+        style = MaterialTheme.typography.bodySmall,
+    )
+    if (explained) ExplanationSheet(explanation) { explained = false }
+}
 
 private fun kindColor(kind: MergeKind): Color =
     when (kind) {

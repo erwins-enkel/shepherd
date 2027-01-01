@@ -10,9 +10,11 @@ import run.shepherd.android.api.models.ReviewVerdict
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.herd.HerdPartition
+import run.shepherd.android.merge.ClaudeHold
 import run.shepherd.android.merge.ManualSteps
 import run.shepherd.android.merge.MergeKind
 import run.shepherd.android.merge.MergeRowRules
+import run.shepherd.android.merge.ProgressStrip
 import run.shepherd.android.prompts.takesEnter
 import run.shepherd.android.server.FeedState
 
@@ -35,6 +37,8 @@ data class PrSituation(
     val commentsPaused: Boolean = false,
     /** Changed files that the server merges only after someone looked at them. */
     val signOff: AutoMergeWait? = null,
+    /** Claude Code Review or PR Steward holds up Shepherd's own merge. */
+    val hold: ClaudeHold? = null,
     val owed: PostMergeSteps? = null,
     /** The last restart of its CI that failed on the way. */
     val restartFailure: CiRestartFailure? = null,
@@ -75,6 +79,7 @@ data class PrSituation(
                         ?.flatMap { it.waiting.orEmpty() }
                         ?.firstOrNull { it.sessionId == id && it.code == MergeWaitCode.protected_paths }
                         ?.takeIf { git?.state == PrState.`open` },
+                hold = ClaudeHold.of(git, ProgressStrip.waitOf(id, herd.autoMerge.orEmpty().values)),
                 owed = ManualSteps.owed(herd.owedSteps?.get(id)),
                 restartFailure = herd.restartFailures[id],
                 complete =

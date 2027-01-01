@@ -12,11 +12,13 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import run.shepherd.android.R
+import run.shepherd.android.api.models.InstancePlatform
 import run.shepherd.android.api.models.RelaunchRequest
 import run.shepherd.android.api.models.RelaunchResult
 import run.shepherd.android.api.models.RenameResult
 import run.shepherd.android.api.models.SandboxProfile
 import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.SessionHost
 import run.shepherd.android.api.models.SessionLaunchMetadata
 import run.shepherd.android.api.models.SessionLaunchMetadataSubmittedChoices
 import run.shepherd.android.api.models.SessionStatus
@@ -259,6 +261,18 @@ class SessionActionsTest {
         advanceUntilIdle()
         assertEquals(failed(words(R.string.android_automerge_failed)), bench.actions.feedback)
         assertEquals(listOf("autopilot false", "automerge true"), bench.server.calls)
+    }
+
+    @Test
+    fun `PR Steward gets the fixes only where this server knows the rule`() = runTest {
+        val bench = Bench(this)
+        assertFalse(bench.actions.stewardDefers, "unknown")
+        bench.server.config = repoConfig(stewardDefer = true)
+        bench.actions.loadRepo()
+        advanceUntilIdle()
+        assertTrue(bench.actions.stewardDefers)
+        bench.now = situation(idle.copy(host = SessionHost("m", "Mac", InstancePlatform.macos)))
+        assertFalse(bench.actions.stewardDefers)
     }
 
     @Test

@@ -5,8 +5,8 @@
       "id": "merge",
       "feature": "Merge a pull request with checks and confirmation",
       "ios": ["Merge/IOSMergeCard.swift", "Merge/IOSMergeConfirmationSheet.swift"],
-      "status": "partial",
-      "reason": "What Claude Code Review and PR Steward hold up is not explained. Beyond the iPhone, the card signs off protected files and ticks manual steps (#4844)."
+      "status": "done",
+      "reason": "Beyond the iPhone, the card signs off protected files and ticks manual steps."
     },
     {
       "id": "artifacts",

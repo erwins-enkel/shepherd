@@ -29,6 +29,7 @@ import run.shepherd.android.api.models.SpawnProgressEvent
 import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.herd.HerdData
 import run.shepherd.android.herd.Reviewer
+import run.shepherd.android.machines.MachineWords
 
 private typealias Install = (Known) -> Known
 
@@ -66,6 +67,13 @@ private enum class Part(
     ),
     Drain(part({ listDrain() }) { all -> copy(drain = all.associateBy { it.repoPath }) }),
     CompletedEpics(part({ listCompletedEpics() }) { copy(completedEpics = it) }),
+    Dispatches({ api ->
+        val response = answer { api.listRemoteDispatches() }
+        // A server without them has none, and neither has a token that may not see them.
+        val waiting = if (response.code() == 404 || response.code() == 403) emptyList() else read { response }.dispatches
+        val installed: Install = { it.copy(herd = it.herd.copy(dispatches = waiting.filter(MachineWords::shown))) }
+        installed
+    }),
 }
 
 /** @throws ServerProblemException or [SignInExpiredException] from the read it returns */
@@ -112,6 +120,8 @@ internal constructor(
         data object Refresh : Input
 
         data object Epics : Input
+
+        data object Dispatches : Input
 
         data object Hidden : Input
     }
@@ -183,6 +193,11 @@ internal constructor(
         inputs.trySend(Input.Epics)
     }
 
+    /** Reads again which tasks wait for a machine. */
+    fun rereadDispatches() {
+        inputs.trySend(Input.Dispatches)
+    }
+
     /** Lists a session this phone just created, without waiting for the server to announce it. */
     suspend fun add(session: Session) {
         inputs.send(Input.Created(session))
@@ -210,6 +225,7 @@ internal constructor(
                 if (connected) Part.entries.forEach(::read) else stream.reconnectNow()
             }
             Input.Epics -> if (connected) listOf(Part.Drain, Part.CompletedEpics).forEach(::read)
+            Input.Dispatches -> if (connected) read(Part.Dispatches)
             Input.Hidden -> {
                 disconnected(null)
                 mutableState.value = mutableState.value.copy(problem = null, refreshing = false)
@@ -260,7 +276,9 @@ internal constructor(
     }
 
     private fun isRemote(frame: StreamEvent.Frame): Boolean =
-        frame.name == Known.REMOTE_SESSIONS || (frame.data as? JsonObject)?.get("host") is JsonObject
+        // A waiting task names the machine it waits for, but it is this server's.
+        frame.name == Known.REMOTE_SESSIONS ||
+            (frame.name != Known.REMOTE_DISPATCH && (frame.data as? JsonObject)?.get("host") is JsonObject)
 
     /** About a session of a connected machine. */
     private fun remote(frame: StreamEvent.Frame) {

@@ -25,6 +25,7 @@ import mockwebserver3.MockResponse
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.MemoryChats
 import run.shepherd.android.dictation.fakeVoice
+import run.shepherd.android.machines.dispatchJson
 import run.shepherd.android.push.FakePhone
 import run.shepherd.android.push.MemoryPush
 import run.shepherd.android.task.MemoryDrafts
@@ -465,5 +466,21 @@ class SessionFeedTest {
         socket.send("epic:completed", completedJson())
         await("listed and ready") { it.herd.completedEpics?.singleOrNull()?.landingReady == true }
         assertEquals(1, feed.news.value[SessionFeed.EPIC_COMPLETED])
+    }
+
+    @Test
+    fun `only what isn't settled is listed as waiting, and an old server has none`() {
+        server.on("GET /api/remote-dispatches", 200, """{"dispatches":[${dispatchJson()},${dispatchJson("d2", "started", null)}]}""")
+        val (socket, first) = live()
+        assertEquals(listOf("d1"), first.herd.dispatches.map { it.id })
+        socket.send("remote:dispatch", dispatchJson("d3"))
+        await("the new one") { state -> state.herd.dispatches.map { it.id } == listOf("d1", "d3") }
+        server.on("GET /api/remote-dispatches", 500)
+        feed.refresh()
+        await("read again") { !it.refreshing }
+        assertEquals(listOf("d1", "d3"), feed.state.value.herd.dispatches.map { it.id }, "a failure is not an empty list")
+        server.on("GET /api/remote-dispatches", 404)
+        feed.rereadDispatches()
+        assertFalse(await("none") { it.herd.dispatches.isEmpty() }.incomplete)
     }
 }

@@ -18,6 +18,7 @@ import org.junit.rules.TemporaryFolder
 import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.client.shepherdApi
 import run.shepherd.android.herd.sessionJson
+import run.shepherd.android.machines.MachineRefusal
 
 class TaskApiTest {
     @get:Rule val folder = TemporaryFolder()
@@ -138,5 +139,13 @@ class TaskApiTest {
         server.on("POST /api/repos/init-empty-commit", 409, refusal("no git identity"))
         val refused = assertFailsWith<RefusedException> { runBlocking { api().createFirstCommit("/repos/a", "main") } }
         assertEquals("no git identity", refused.reason)
+    }
+
+    @Test
+    fun `a refusal about the machines names what is missing`() {
+        val none = assertIs<StartProblem.Refused>(failure(422, """{"error":"no","code":"no_suitable_machine","missing":["xcode"],"together":false}"""))
+        assertEquals(listOf(MachineRefusal.Missing("xcode")), none.machine?.missing)
+        val clone = failure(502, """{"error":"clonerepo_failed_auth","code":"remote_clone_failed","host":{"instanceId":"m","name":"MacBook","platform":"macos"}}""")
+        assertEquals("MacBook", assertIs<StartProblem.Refused>(clone).machine?.machine)
     }
 }

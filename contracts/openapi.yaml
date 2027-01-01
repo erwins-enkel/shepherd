@@ -1500,6 +1500,12 @@ components:
         no fresh report confirms one. remote_target_unknown, remote_target_unavailable,
         remote_target_unreleased, remote_project_missing, remote_project_unknown: the named machine
         cannot take a task (see POST /api/sessions).
+      # Untyped for the iPhone and Mac apps, which read it from Swift's `additionalProperties`.
+      x-shepherd-kotlin-properties:
+        missing:
+          type: array
+          description: The missing capabilities, as IDs (no_suitable_machine) or as {capability, reason} (missing_capabilities).
+          items: { oneOf: [{ type: string }, { type: object }] }
       properties:
         code: { type: string }
         error: { type: string }

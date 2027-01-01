@@ -19072,9 +19072,10 @@ export const slowRequestTimeoutSec = (req: Request, url: URL): number | null => 
   // A restore waits for a base fetch, a checkout and the boot too. An owed-steps hand-off waits for
   // the agent's input box twice (SessionService.composerWaitMs), with a resume in between; cut, it
   // would read as undelivered and the operator would send the steps again. A reply that resumes a
-  // stopped session waits for the boot and the input box as well.
+  // stopped session waits for the boot and the input box as well. Redirecting a waiting task (#2775)
+  // is a create on the chosen machine, cloning the project there first if it has to.
   if (
-    /^\/api\/(?:sessions(?:\/[^/]+\/(?:restore|reply))?|manual-steps\/[^/]+\/handoff)\/?$/.test(
+    /^\/api\/(?:sessions(?:\/[^/]+\/(?:restore|reply))?|manual-steps\/[^/]+\/handoff|remote-dispatches\/[^/]+\/redirect)\/?$/.test(
       url.pathname,
     )
   )

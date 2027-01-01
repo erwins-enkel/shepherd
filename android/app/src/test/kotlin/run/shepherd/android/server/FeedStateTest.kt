@@ -21,6 +21,7 @@ import run.shepherd.android.herd.git
 import run.shepherd.android.herd.session
 import run.shepherd.android.herd.sessionJson
 import run.shepherd.android.herd.verdict
+import run.shepherd.android.machines.dispatchJson
 
 /** The event cases of `SessionStoreTests.swift`, and what the web app's store does with the rest. */
 class FeedStateTest {
@@ -268,5 +269,24 @@ class FeedStateTest {
             herd.after(StreamEvent.Frame("drain:status", ShepherdJson.encodeToJsonElement(drain("usage")))).drain
         assertNull(drained(HerdData()))
         assertEquals("usage", drained(HerdData(drain = emptyMap()))?.get("/repos/calendar")?.reason)
+    }
+
+    @Test
+    fun `a waiting task is listed until it is settled`() {
+        fun HerdData.hears(json: String) = after(StreamEvent.Frame("remote:dispatch", ShepherdJson.parseToJsonElement(json)))
+        val two = herd.hears(dispatchJson()).hears(dispatchJson("d2", "unknown", null))
+        assertEquals(listOf("d1", "d2"), two.dispatches.map { it.id })
+        val back = two.hears(dispatchJson(readiness = """{"state":"ready"}"""))
+        assertEquals(listOf("ready", null), back.dispatches.map { it.readiness?.state?.value })
+        assertSame(back, back.hears(dispatchJson("d9", "started", null)), "one that was never listed changes nothing")
+        val settled = back.hears(dispatchJson(state = "started", readiness = null))
+        assertEquals(listOf("d2") to "d1", settled.dispatches.map { it.id } to settled.settledDispatch?.id)
+    }
+
+    @Test
+    fun `a waiting task is no session of the machine it names`() {
+        val known = Known(herd).after(StreamEvent.Frame("remote:dispatch", ShepherdJson.parseToJsonElement(dispatchJson())))
+        assertEquals(emptyMap(), known.machines)
+        assertEquals(listOf("d1"), known.herd.dispatches.map { it.id })
     }
 }

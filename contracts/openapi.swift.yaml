@@ -1881,6 +1881,14 @@ components:
         - code
         - error
       description: "Why POST /api/sessions would refuse the task, as it would answer it. no_suitable_machine (422): no machine fits — `missing` lists the capabilities no connected machine that could run the project — with a checkout or able to clone it — has (all of them with `together` when none has them together). `elsewhere` (connected machines that would fit but have no checkout) is sent by older instances only: current ones clone the project there instead. missing_capabilities (422): the named machine lacks requirements — `host` and `missing` as {capability, reason}; reason not_verified when no fresh report confirms one. remote_target_unknown, remote_target_unavailable, remote_target_unreleased, remote_project_missing, remote_project_unknown: the named machine cannot take a task (see POST /api/sessions)."
+      x-shepherd-kotlin-properties:
+        missing:
+          type: array
+          description: The missing capabilities, as IDs (no_suitable_machine) or as {capability, reason} (missing_capabilities).
+          items:
+            oneOf:
+              - type: string
+              - type: object
       properties:
         code:
           type: string

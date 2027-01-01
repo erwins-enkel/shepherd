@@ -12,18 +12,22 @@ import kotlinx.coroutines.launch
 import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.BranchListing
 import run.shepherd.android.api.models.BranchStatus
+import run.shepherd.android.api.models.Capability
 import run.shepherd.android.api.models.HeldTask
 import run.shepherd.android.api.models.Issue
 import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.RepoConfig
 import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.SessionHost
 import run.shepherd.android.api.models.Settings
 import run.shepherd.android.api.models.SpawnPhase
 import run.shepherd.android.api.models.SpawnProgressEvent
 import run.shepherd.android.api.models.UsageLimits
+import run.shepherd.android.server.MachineServer
 import run.shepherd.android.server.RefusedException
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServerProblemException
+import run.shepherd.android.server.ShapeServer
 import run.shepherd.android.server.StartProblem
 import run.shepherd.android.server.StartResult
 import run.shepherd.android.server.TaskServer
@@ -35,7 +39,15 @@ data class Read<T>(val value: T? = null, val problem: ServerProblem? = null) {
 }
 
 /** The start that is under way. [phase] is null until the server reports one. */
-data class Starting(val spawnId: String, val since: Long, val phase: SpawnPhase? = null)
+data class Starting(
+    val spawnId: String,
+    val since: Long,
+    val phase: SpawnPhase? = null,
+    /** The machine it goes to, if that isn't the server itself. */
+    val machine: String? = null,
+    /** That one has to clone the project first. */
+    val clones: Boolean = false,
+)
 
 /** How the last start ended. */
 sealed interface Outcome {
@@ -46,8 +58,8 @@ sealed interface Outcome {
 
     data class Held(val task: HeldTask) : Outcome
 
-    /** The draft is still there. */
-    data class Failed(val problem: StartProblem) : Outcome
+    /** The draft is still there. [machine] is where the task was sent, if that wasn't the server itself. */
+    data class Failed(val problem: StartProblem, val machine: String? = null) : Outcome
 }
 
 /**
@@ -56,6 +68,8 @@ sealed interface Outcome {
  */
 class NewTask(
     private val server: TaskServer,
+    machines: MachineServer,
+    shapes: ShapeServer,
     saved: TaskDraft,
     private val save: (TaskDraft) -> Unit,
     /** Returns once the draft is on the disk. */
@@ -73,6 +87,12 @@ class NewTask(
 ) {
     var draft by mutableStateOf(saved)
         private set
+
+    val runOn = RunOn(machines, scope)
+
+    val shaping = Shaping(shapes, scope, now)
+
+    private val coach = PromptCoach(shapes::prescribes, scope)
 
     val attachments = Attachments(saved.attachments, files, server::upload, ::keepFiles, scope, io, now, newId)
 
@@ -109,7 +129,7 @@ class NewTask(
         private set
 
     /** An attempt that was never answered, for instance because the app ended meanwhile. */
-    var outcome by mutableStateOf<Outcome?>(saved.attempt?.let { Outcome.Failed(StartProblem.MayHaveStarted) })
+    var outcome by mutableStateOf<Outcome?>(saved.attempt?.let { Outcome.Failed(StartProblem.MayHaveStarted, it.machine) })
         private set
 
     /** The draft is from before the screen was opened. */
@@ -148,6 +168,23 @@ class NewTask(
     val mythosAvailable: Boolean
         get() = settings.value?.mythosAvailable == true
 
+    val mode: TaskMode
+        get() = draft.taskMode
+
+    /** What a round of shaping would be about now. Null while the engine isn't known. */
+    private val shapeSubject: ShapeSubject?
+        get() = run.provider?.let { ShapeSubject(draft.repo.orEmpty(), draft.prompt, it, run.model, mode) }
+
+    val canShape: Boolean
+        get() = starting == null && shapeBlocker == null && shapeSubject != null
+
+    val shapeBlocker: ShapeBlocker?
+        get() = ShapeBlocker.of(shaping.running || shaping.composing, mode, draft.repo, draft.prompt)
+
+    /** The prompt names a fix before the problem, which shaping could turn around. */
+    val coached: Boolean
+        get() = coach.visible
+
     /** Null while the repo's own setting is unknown. */
     val planGate: Boolean?
         get() = draft.planGate ?: config.value?.planGateEnabled
@@ -163,7 +200,8 @@ class NewTask(
         get() = Repositories.baseMissing(branches.value, baseStatus)
 
     val holdLikely: Boolean
-        get() = Readiness.holdLikely(settings.value, limits, run.provider)
+        // Another machine has limits of its own.
+        get() = runOn.elsewhere == null && Readiness.holdLikely(settings.value, limits, run.provider)
 
     /** Why the task can't start now; null when it can. */
     val blocker: Blocker?
@@ -185,6 +223,8 @@ class NewTask(
             Blocker.Loading -> settings.loading || config.loading || baseBranch == null
             Blocker.BaseMissing -> baseMissing
             Blocker.EmptyPrompt -> draft.prompt.isBlank() && draft.issue == null
+            Blocker.RequirementsUnclear -> runOn.unclear
+            Blocker.RequirementsPending -> runOn.pending
         }
 
     // The screen comes and goes.
@@ -194,12 +234,15 @@ class NewTask(
         restored = draft.hasContent && starting == null
         // Its session was already in the list when the operator came back.
         if (outcome is Outcome.Started) outcome = null
+        follow()
         load()
     }
 
     /** Also when the screen is only rebuilt, for instance on rotation. What it tells the operator stays. */
     fun leave() {
         showing = false
+        runOn.pause()
+        follow()
     }
 
     /** The operator closed the screen and has seen what it said. A failure stays with its draft. */
@@ -216,12 +259,16 @@ class NewTask(
     /** Reads everything the screen offers, again too after a failure. */
     fun load() {
         loading?.cancel()
+        if (showing) runOn.resume()
         // What is there stays until the answer comes; a problem doesn't.
         settings = Read(settings.value)
         repos = Read(repos.value)
         loading =
             scope.launch {
-                launch { settings = read(settings.value) { server.settings() } }
+                launch {
+                    settings = read(settings.value) { server.settings() }
+                    follow()
+                }
                 // Only decides whether to offer the choice to wait; without it the server still holds.
                 launch { limits = read { server.limits() }.value }
                 repos = read(repos.value) { server.repos() }
@@ -270,7 +317,10 @@ class NewTask(
         baseStatus = null
         repoLoading =
             scope.launch {
-                launch { config = read(config.value) { server.repoConfig(repo) } }
+                launch {
+                    config = read(config.value) { server.repoConfig(repo) }
+                    follow()
+                }
                 branches = read(branches.value) { server.branches(repo) }
                 // Only a repo without any branch can lack a commit to start from.
                 if (branches.value?.branches?.isEmpty() == true)
@@ -321,6 +371,35 @@ class NewTask(
     // The operator's edits.
 
     fun write(prompt: String) = change { copy(prompt = prompt) }
+
+    fun pickMode(mode: TaskMode) = change { copy(mode = mode) }
+
+    /** Null is Automatic. */
+    fun pickMachine(machine: SessionHost?) = change { copy(target = machine) }
+
+    /** From now on they are the operator's, and nothing is read from the task any more. */
+    fun require(requirements: List<Capability>) = change { copy(requirements = requirements) }
+
+    fun shape() {
+        if (!canShape) return
+        shapeSubject?.let(shaping::start)
+        follow()
+    }
+
+    /** Puts the brief in place of the prompt. Nothing the operator wrote is lost. */
+    fun useBrief() = shaping.useBrief { brief ->
+        change { copy(prompt = brief, versions = PromptVersions.accepting(brief, versions, prompt)) }
+    }
+
+    fun discardShaping() {
+        shaping.discard()
+        follow()
+    }
+
+    /** Puts another of the draft's versions in place of the prompt. Edits stay with the one they were made to. */
+    fun showVersion(index: Int) = change {
+        versions?.updated(prompt)?.let { copy(prompt = it[index], versions = versions.copy(texts = it, shown = index)) } ?: this
+    }
 
     fun pickRepo(path: String) {
         if (starting != null) return
@@ -391,6 +470,14 @@ class NewTask(
         restored = false
         draft = TaskDraft(repo = draft.repo)
         save(draft)
+        follow()
+    }
+
+    /** Lets go of what was about an earlier draft, and asks about this one. */
+    private fun follow() {
+        if (shaping.visible && shaping.subject != shapeSubject) shaping.discard()
+        runOn.update(draft)
+        coach.update(draft.prompt, showing && starting == null && shapeBlocker == null && !shaping.visible)
     }
 
     /** An edited draft is another task, so an earlier attempt or refusal no longer speaks for it. */
@@ -399,12 +486,14 @@ class NewTask(
         draft = draft.edit().copy(attempt = null)
         if ((outcome as? Outcome.Failed)?.problem is StartProblem.Refused) outcome = null
         save(draft)
+        follow()
     }
 
     /** Also while a start is under way: this isn't the operator's edit. */
     private fun keepFiles(files: List<Attachment>) {
         draft = draft.copy(attachments = files)
         save(draft)
+        follow()
     }
 
     // The start.
@@ -413,8 +502,10 @@ class NewTask(
     fun start(force: Boolean = false) {
         if (blocker != null) return
         val attempt = draft.attempt ?: newAttempt(force) ?: return
-        starting = Starting(attempt.spawnId, now())
+        val clones = attempt.machine != null && runOn.elsewhere?.let(runOn::needsClone) == true
+        starting = Starting(attempt.spawnId, now(), machine = attempt.machine, clones = clones)
         outcome = null
+        shaping.discard()
         draft = draft.copy(attempt = attempt)
         scope.launch {
             // On the disk first: if the app ends now, the task may run and must not start twice.
@@ -422,7 +513,10 @@ class NewTask(
             val result = server.create(attempt.request, attempt.spawnId, attempt.key)
             if (result is StartResult.Started && result.session.host == null) list(result.session)
             starting = null
-            settle(result)
+            settle(result, attempt.machine)
+            // What was known about the machines may be why it failed.
+            if (showing && result is StartResult.Failed) runOn.resume()
+            follow()
         }
     }
 
@@ -431,10 +525,11 @@ class NewTask(
         if (attachments.renewStale()) return null
         val repo = draft.repo ?: return null
         val base = baseBranch ?: return null
-        return Attempt(newId(), newId(), draft.request(repo, base, run, force))
+        val request = draft.request(repo, base, run, force, runOn.picked?.instanceId, runOn.requirements)
+        return Attempt(newId(), newId(), request, runOn.elsewhere?.name)
     }
 
-    private fun settle(result: StartResult) {
+    private fun settle(result: StartResult, machine: String?) {
         when (result) {
             is StartResult.Started -> {
                 val host = result.session.host
@@ -455,7 +550,7 @@ class NewTask(
                 if (result.problem is StartProblem.Refused || result.problem == StartProblem.Interrupted) change { this }
                 // The server may have lost the files.
                 if (result.problem is StartProblem.Refused && result.problem.invalid) attachments.renewAll()
-                outcome = Outcome.Failed(result.problem)
+                outcome = Outcome.Failed(result.problem, machine)
             }
         }
     }

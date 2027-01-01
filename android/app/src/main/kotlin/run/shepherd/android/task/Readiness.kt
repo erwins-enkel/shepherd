@@ -15,6 +15,10 @@ enum class Blocker {
     Loading,
     BaseMissing,
     EmptyPrompt,
+    /** The operator has to say what the task needs. */
+    RequirementsUnclear,
+    /** They decide where the task runs, and are still being read. */
+    RequirementsPending,
 }
 
 object Readiness {

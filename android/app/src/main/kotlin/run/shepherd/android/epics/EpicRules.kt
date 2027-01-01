@@ -47,12 +47,15 @@ object EpicRules {
     fun issue(child: EpicChild) = IssueRef(number = child.number, url = child.url, title = child.title, body = child.body)
 
     /**
-     * The listed session of a child: the one the epic names, or else the one that works on its issue. Never one
-     * for a child on another machine.
+     * The listed session of a child: the one the epic names, in whatever repository it runs, or else a live one of
+     * the epic's [repo] that works on its issue. Never one for a child on another machine. A session's own
+     * `epicParent` doesn't matter: the server leaves it out for some children, such as those started by hand.
      */
-    fun session(child: EpicChild, members: List<Session>): Session? =
+    fun session(child: EpicChild, repo: String, sessions: List<Session>): Session? =
         if (child.elsewhere != null) null
-        else members.firstOrNull { it.id == child.sessionId } ?: members.firstOrNull { it.issueNumber == child.number }
+        else
+            sessions.firstOrNull { it.id == child.sessionId }
+                ?: sessions.firstOrNull { it.repoPath == repo && it.issueNumber == child.number && it.status != SessionStatus.archived }
 
     /** What that session is called, only if the epic itself names it for a child in flight. */
     fun task(child: EpicChild, session: Session): String? =

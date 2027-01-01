@@ -84,6 +84,14 @@ class EpicHoldTest {
     }
 
     @Test
+    fun `a reason without an action here is told in words`() {
+        fun text(reason: String, detail: String? = null) = EpicHold.of(drain(reason, detail), 193)?.text
+        assertEquals(words(R.string.epic_hold_epic_unreadable), text("epic_unreadable"))
+        assertEquals(words(R.string.epic_hold_epic_base_unavailable, "epic/193-x"), text("epic_base_unavailable", "epic/193-x"))
+        assertEquals(words(R.string.epic_hold_target_repo_drain_off, "o/target"), text("target_repo_drain_off", "o/target"))
+    }
+
+    @Test
     fun `an unknown reason is explained while it stops the run, without an action`() {
         val unknown = assertNotNull(EpicHold.of(drain("memory_pressure"), 193))
         assertEquals(words(R.string.native_ios_epic_hold_unknown_text, "memory_pressure"), unknown.text)

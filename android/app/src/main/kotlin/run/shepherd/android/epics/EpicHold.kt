@@ -126,9 +126,15 @@ data class EpicHold(
                         listOfNotNull(detail.toLongOrNull()?.takeIf { it > 0 }?.let(Action::ReleaseClaim)),
                     )
                 else -> {
-                    // One this app doesn't know is explained as long as it stops the run.
+                    // Those without an action here, and one this app doesn't know, are explained as long as they stop the run.
                     if (!drain.paused) return null
-                    val text = words(R.string.native_ios_epic_hold_unknown_text, reason)
+                    val text =
+                        when (reason) {
+                            "epic_unreadable" -> words(R.string.epic_hold_epic_unreadable)
+                            "epic_base_unavailable" -> words(R.string.epic_hold_epic_base_unavailable, detail)
+                            "target_repo_drain_off" -> words(R.string.epic_hold_target_repo_drain_off, detail)
+                            else -> words(R.string.native_ios_epic_hold_unknown_text, reason)
+                        }
                     hold(R.string.native_ios_epic_hold_unknown_what, text, text, emptyList())
                 }
             }

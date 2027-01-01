@@ -66,7 +66,7 @@ fun EpicScreen(connection: ServerConnection, key: EpicKey, onBack: () -> Unit, o
     val digest = remember(entry?.epic) { entry?.epic?.let(::EpicDigest) }
     var child by rememberSaveable { mutableStateOf<Long?>(null) }
     var settings by rememberSaveable { mutableStateOf(false) }
-    val members = feed.herd.sessions.filter { it.repoPath == key.repo && it.epicParent == key.parent && it.issueNumber != key.parent }
+    val sessions = feed.herd.sessions
     val propose = taskProposal(connection) {
         child = null
         onCompose()
@@ -87,13 +87,13 @@ fun EpicScreen(connection: ServerConnection, key: EpicKey, onBack: () -> Unit, o
         RunCard(control, digest, entry, feed, { settings = true }, onOpenSession)
         val steps = digest.flow.stages.flatMap { it.children }
         val open = { step: EpicChild ->
-            val session = EpicRules.session(step, members).takeIf { step.isInFlight }
+            val session = EpicRules.session(step, key.repo, sessions).takeIf { step.isInFlight }
             if (session != null) onOpenSession(session.id) else child = step.number
         }
-        Steps(R.string.native_ios_epic_now, steps.filter { it.isInFlight }, key, members, open)
-        Steps(R.string.native_ios_epic_next, steps.filter { it.isReady }, key, members, open)
-        Steps(R.string.native_ios_epic_waiting, steps.filter(::waits), key, members, open)
-        Steps(R.string.native_ios_epic_done, steps.filter { it.isMerged }, key, members, open)
+        Steps(R.string.native_ios_epic_now, steps.filter { it.isInFlight }, key, sessions, open)
+        Steps(R.string.native_ios_epic_next, steps.filter { it.isReady }, key, sessions, open)
+        Steps(R.string.native_ios_epic_waiting, steps.filter(::waits), key, sessions, open)
+        Steps(R.string.native_ios_epic_done, steps.filter { it.isMerged }, key, sessions, open)
         val link = rememberLinkOpener()
         EpicRules.parentUrl(digest.epic)?.let { url ->
             WideButton(stringResource(R.string.native_ios_epic_parent_link, key.parent.toString()), color = Palette.Muted) { link(url) }
@@ -101,7 +101,7 @@ fun EpicScreen(connection: ServerConnection, key: EpicKey, onBack: () -> Unit, o
     }
     if (digest == null) return
     digest.epic.children.firstOrNull { it.number == child }?.let { step ->
-        ChildSheet(digest, step, EpicRules.session(step, members), feed.live, { child = null }, onOpenSession, propose)
+        ChildSheet(digest, step, EpicRules.session(step, key.repo, sessions), feed.live, { child = null }, onOpenSession, propose)
     }
     if (settings) EpicSettingsSheet(connection, control, digest.epic, feed.live) { settings = false }
     control.takeover?.let { TakeoverQuestion(key.parent, it, control) }
@@ -206,7 +206,7 @@ fun ModePicks(mode: EpicRunPatch.Mode, enabled: Boolean, onPick: (EpicRunPatch.M
     }
 
 @Composable
-private fun Steps(title: Int, steps: List<EpicChild>, key: EpicKey, members: List<Session>, onOpen: (EpicChild) -> Unit) {
+private fun Steps(title: Int, steps: List<EpicChild>, key: EpicKey, sessions: List<Session>, onOpen: (EpicChild) -> Unit) {
     if (steps.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Title(stringResource(title))
@@ -219,7 +219,7 @@ private fun Steps(title: Int, steps: List<EpicChild>, key: EpicKey, members: Lis
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Label(stringResource(EpicText.state(step)))
-                        EpicRules.session(step, members)?.let { EpicRules.task(step, it) }?.let { Label(it, Palette.Amber) }
+                        EpicRules.session(step, key.repo, sessions)?.let { EpicRules.task(step, it) }?.let { Label(it, Palette.Amber) }
                         step.elsewhere?.let { Label(it.host.name, Palette.Blue) }
                         if (waits(step) && step.blockedBy.isNotEmpty())
                             Label(stringResource(R.string.native_ios_epic_waits_on, EpicText.numbers(step.blockedBy)))

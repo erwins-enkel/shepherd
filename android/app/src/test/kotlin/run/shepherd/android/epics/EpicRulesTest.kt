@@ -61,20 +61,34 @@ class EpicRulesTest {
     fun `a child opens the session it names, then that of its issue, and never one elsewhere`() {
         val members =
             listOf(
-                session("replacement").copy(epicParent = 100, issueNumber = 101),
-                session("a").copy(epicParent = 100, issueNumber = 999),
+                session("replacement", repo = "/repos/app").copy(epicParent = 100, issueNumber = 101),
+                session("a", repo = "/repos/app").copy(epicParent = 100, issueNumber = 999),
             )
         val running = child(101, state = EpicChildState.running, session = "a")
-        val own = assertNotNull(EpicRules.session(running, members))
+        val own = assertNotNull(EpicRules.session(running, "/repos/app", members))
         assertEquals("a", own.id)
         assertEquals("TASK-a", EpicRules.task(running, own))
         val stale = running.copy(sessionId = "stale")
-        val other = assertNotNull(EpicRules.session(stale, members))
+        val other = assertNotNull(EpicRules.session(stale, "/repos/app", members))
         assertEquals("replacement", other.id)
         assertNull(EpicRules.task(stale, other), "an issue number alone confirms no task")
         assertNull(EpicRules.task(running.copy(state = EpicChildState.ready), own))
-        assertNull(EpicRules.session(running.copy(number = 888, sessionId = null), members))
-        assertNull(EpicRules.session(running.copy(elsewhere = EpicChildElsewhere(studio, "a", null)), members))
+        assertNull(EpicRules.session(running.copy(number = 888, sessionId = null), "/repos/app", members))
+        assertNull(EpicRules.session(running.copy(elsewhere = EpicChildElsewhere(studio, "a", null)), "/repos/app", members))
+    }
+
+    @Test
+    fun `a child's session is found without a note of its epic`() {
+        val routed = session("routed", repo = "/repos/target").copy(issueNumber = 101)
+        val running = child(101, state = EpicChildState.running, session = "routed")
+        assertEquals("routed", EpicRules.session(running, "/repos/app", listOf(routed))?.id, "also in another repository")
+        assertEquals("TASK-routed", EpicRules.task(running, routed))
+        val claimed = child(102, state = EpicChildState.inMinusReview)
+        val byHand = session("by-hand", repo = "/repos/app").copy(issueNumber = 102)
+        val ended = session("ended", SessionStatus.archived, "/repos/app").copy(issueNumber = 102)
+        val foreign = session("foreign", repo = "/repos/other").copy(issueNumber = 102)
+        assertEquals("by-hand", EpicRules.session(claimed, "/repos/app", listOf(ended, foreign, byHand))?.id)
+        assertNull(EpicRules.session(claimed, "/repos/app", listOf(ended, foreign)))
     }
 
     @Test

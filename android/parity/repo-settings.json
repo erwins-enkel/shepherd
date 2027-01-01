@@ -12,31 +12,31 @@
         "Sessions/IOSRepoSettingsSheet.swift",
         "Sessions/IOSRepoSettingsSearch.swift"
       ],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "repo-differences",
       "feature": "Resolve differing settings between machines",
       "ios": ["MultiServer/IOSRepoResolutionSheet.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "repo-roles",
       "feature": "Agent roles",
       "ios": ["MultiServer/IOSRepoRolesSection.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "repo-secrets",
       "feature": "Agent secrets",
       "ios": ["Sessions/IOSRepoSecretsControl.swift", "Sessions/IOSRepoSecretsSection.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "review-settings",
       "feature": "Review bot and Claude Code Review settings",
       "ios": ["Sessions/IOSReviewFeedbackSettings.swift", "Sessions/IOSClaudeReviewSettings.swift"],
-      "status": "missing"
+      "status": "done"
     }
   ]
 }

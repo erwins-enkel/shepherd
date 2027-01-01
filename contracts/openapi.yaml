@@ -11417,6 +11417,7 @@ components:
           $ref: "#/components/schemas/RepoRulesPatch"
         leitrechner:
           x-shepherd-explicit-null: true
+          x-shepherd-kotlin-free-form: true
           type:
             - string
             - "null"

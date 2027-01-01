@@ -128,13 +128,21 @@ private fun Toggle(@StringRes label: Int, switch: Switch, busy: Boolean, onPick:
 
 /** The quick actions of a card after a long press. */
 @Composable
-fun QuickMenu(row: HerdRow, open: Boolean, onDismiss: () -> Unit, onAction: (SessionAction) -> Unit) =
+fun QuickMenu(row: HerdRow, open: Boolean, onDismiss: () -> Unit, onRepo: (() -> Unit)?, onAction: (SessionAction) -> Unit) =
     DropdownMenu(open, onDismiss, containerColor = Palette.Panel) {
         for (action in row.actions)
             Item(action, row.card.readyToMerge, enabled = true) {
                 onDismiss()
                 onAction(action)
             }
+        if (onRepo != null)
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.reposettings_menu_open), color = Palette.Ink) },
+                onClick = {
+                    onDismiss()
+                    onRepo()
+                },
+            )
     }
 
 /** The quick actions of a card behind it. */

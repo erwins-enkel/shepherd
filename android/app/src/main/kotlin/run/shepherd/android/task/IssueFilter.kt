@@ -100,7 +100,7 @@ object IssueFilter {
 
     private fun sorted(names: List<String>) = names.distinct().sortedWith(Collator.getInstance()::compare)
 
-    /** How many rules can hide something in this repo. */
+    /** How many rules are set. An exception for the repo and whether it is a fork don't count (`IssueFilter.swift`). */
     fun count(filter: IssueFilterSettings?, viewer: String?, view: View): Int {
         val saved =
             filter?.run {
@@ -119,7 +119,7 @@ object IssueFilter {
     /** Why [stage] left nothing. */
     fun reason(stage: Stage, filter: IssueFilterSettings?): Int =
         when (stage) {
-            Stage.Repo -> R.string.issues_filter_all_repo_override
+            Stage.Repo -> R.string.android_newtask_filter_repo_exception
             Stage.Scope ->
                 if (filter?.scope == Scope.mine) R.string.issues_filter_all_not_mine else R.string.issues_filter_all_assigned_to_others
             Stage.Forks -> R.string.issues_filter_all_forks

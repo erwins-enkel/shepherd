@@ -354,6 +354,22 @@ class NewTaskTest {
     }
 
     @Test
+    fun `a model picked from the suggested CLI stays with it`() = runTest {
+        server.onDiagnostics = { diagnosticsOf() }
+        server.global = globalSettings(hold = true)
+        server.usage = usageLimits(90.0, null)
+        for (model in listOf("gpt-5.5", "default")) {
+            val task = task()
+            assertTrue(task.providerSuggested)
+            task.pickModel(model)
+            assertEquals(AgentProvider.codex to model, task.run.provider to task.run.model)
+            task.write("do it")
+            start(task)
+            assertEquals(AgentProvider.codex, server.creates.last().request.agentProvider)
+        }
+    }
+
+    @Test
     fun `a suggestion gives way to a model, to the repo's CLI and to what isn't known`() = runTest {
         server.onDiagnostics = { diagnosticsOf() }
         server.global = globalSettings(hold = true)
@@ -420,6 +436,9 @@ class NewTaskTest {
         assertFalse(task.allows(AgentProvider.codex))
         task.pickProvider(AgentProvider.codex)
         assertEquals(AgentProvider.claude, task.run.provider)
+        // One that both know doesn't free it.
+        task.insert(Commands.Insertion("/review /ship it", 8, AgentProvider.claude, null))
+        assertFalse(task.allows(AgentProvider.codex))
         task.write("do it")
         assertTrue(task.allows(AgentProvider.codex))
         task.pickProvider(AgentProvider.codex)

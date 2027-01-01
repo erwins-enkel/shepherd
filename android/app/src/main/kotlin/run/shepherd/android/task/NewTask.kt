@@ -590,10 +590,14 @@ class NewTask(
     /** Whether it knows the command in the prompt. */
     fun allows(provider: AgentProvider): Boolean = draft.commandProvider.let { it == null || it == provider }
 
-    /** Puts a command into the prompt and goes on with the CLI it is for. */
-    fun insert(command: Commands.Insertion) = change { with(command.provider).copy(prompt = command.prompt, command = command.pin) }
+    /** Puts a command into the prompt and goes on with the CLI it is for. One that is there already still holds its CLI. */
+    fun insert(command: Commands.Insertion) = change {
+        val pin = command.pin ?: this.command?.takeIf { it.provider == command.provider }
+        with(command.provider).copy(prompt = command.prompt, command = pin)
+    }
 
-    fun pickModel(model: String) = change { copy(model = model) }
+    /** It belongs to the CLI on the screen, which may only be a suggestion so far. */
+    fun pickModel(model: String) = change { copy(provider = provider ?: run.provider, model = model) }
 
     fun pickEffort(effort: String) = change { copy(effort = effort) }
 

@@ -10933,5 +10933,6 @@
   "android_held_changed": "This task was changed elsewhere meanwhile. Saving replaces that with what you entered here.",
   "android_newtask_filter_unread": "Your issue filter couldn't be loaded. All open issues are shown.",
   "android_newtask_command_cli": "Only {cli} knows {command}. Remove it from the prompt to choose another coding CLI.",
-  "android_newtask_held_open": "Show held tasks"
+  "android_newtask_held_open": "Show held tasks",
+  "android_newtask_filter_repo_exception": "This repo's exception in your default issue filter hides its issues. Change it in the Next view under Filter › Per-repo exceptions."
 }

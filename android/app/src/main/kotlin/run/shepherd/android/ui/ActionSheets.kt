@@ -41,7 +41,7 @@ import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.machines.MachineWords
 import run.shepherd.android.task.Repositories
 
-/** The sheet of the action that needs more than a tap. It stays while its action is on the way. */
+/** The sheet of the action that needs more than a tap. It stays while its action is on the way, except for a merge. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActionSheets(actions: SessionActions, session: Session, pullRequest: PrSituation? = null) {

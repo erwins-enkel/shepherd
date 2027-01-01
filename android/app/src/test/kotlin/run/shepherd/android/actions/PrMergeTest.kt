@@ -18,17 +18,20 @@ import run.shepherd.android.api.models.ChecksState
 import run.shepherd.android.api.models.ForgeKind
 import run.shepherd.android.api.models.GitState
 import run.shepherd.android.api.models.MergeConfirmation
-import run.shepherd.android.api.models.MergeMethod
 import run.shepherd.android.api.models.MergeResponsibility
 import run.shepherd.android.api.models.PrHandoff
 import run.shepherd.android.api.models.PrState
+import run.shepherd.android.api.models.ReviewDecision
 import run.shepherd.android.herd.Words
 import run.shepherd.android.herd.session
+import run.shepherd.android.herd.verdict
 import run.shepherd.android.herd.words
+import run.shepherd.android.machines.mac
 import run.shepherd.android.merge.MergeKind
 import run.shepherd.android.merge.MergeRowRules
 import run.shepherd.android.server.MergeStep
 import run.shepherd.android.server.Written
+import run.shepherd.android.task.repoConfig
 
 /** The merge cases of `MergeModelTests.swift` and `IOSSessionActionsTests.swift`, and what must never be merged. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -37,7 +40,7 @@ class PrMergeTest {
     private val gate = MergeResponsibility(PrHandoff.merger, "other")
     private val changed = words(R.string.android_merge_changed)
 
-    private fun pr(git: GitState = shown) = PrSituation(session().copy(readyToMerge = true), git)
+    private fun pr(git: GitState = shown) = PrSituation(session(), git)
 
     private fun TestScope.bench(git: GitState = shown, change: Bench.() -> Unit = {}) =
         Bench(this).apply {
@@ -71,12 +74,12 @@ class PrMergeTest {
     }
 
     @Test
-    fun `a hold merges what was shown`() = runTest {
+    fun `a hold merges what was shown, whether or not the session is marked ready`() = runTest {
         val bench = bench()
         assertTrue(bench.merge.canHold)
         hold(bench)
         assertEquals(listOf(MergeConfirmation("head", "main")), bench.server.merges)
-        assertEquals(listOf<Pair<MergeMethod?, Boolean>>(null to true), bench.server.choices)
+        assertEquals(listOf(true), bench.server.branchDeletions)
         assertEquals(words(R.string.prbadge_merged_toast, 42), bench.said)
         assertNull(bench.actions.departure)
     }
@@ -114,6 +117,10 @@ class PrMergeTest {
                 assertEquals(emptyList(), bench.server.calls, "$drift")
                 assertEquals(changed, bench.said)
                 assertEquals(1, bench.refreshes)
+                // What can still be merged is asked about anew.
+                val asks = drift.state == PrState.`open`
+                assertEquals(if (asks) ActionSheet.Merge else null, bench.actions.sheet)
+                assertEquals(if (asks) drift else null, bench.merge.candidate)
             }
         }
     }
@@ -134,6 +141,7 @@ class PrMergeTest {
             for (bench in listOf(late, during)) {
                 assertEquals(emptyList(), bench.server.calls)
                 assertEquals(MergeRowRules.blockedText(kind), bench.said)
+                assertNull(bench.actions.sheet)
             }
             assertFalse(bench(bad).merge.canHold)
             // The sheet doesn't get around it.
@@ -150,12 +158,11 @@ class PrMergeTest {
     }
 
     @Test
-    fun `a merge needs a current list, a ready session and a quiet critic`() = runTest {
+    fun `a merge needs a current list and a quiet critic`() = runTest {
         val at = pr()
         for (locked in
             listOf(
                 at.copy(writable = false),
-                at.copy(session = session()),
                 at.copy(reviewing = true),
                 at.copy(merging = true),
                 at.copy(git = null),
@@ -205,39 +212,100 @@ class PrMergeTest {
         bench.merge.confirm()
         advanceTimeBy(2)
         assertTrue(bench.merge.canConfirm)
-        bench.merge.method = MergeMethod.squash
         bench.merge.deleteBranch = false
         confirm(bench)
         assertEquals("new", bench.server.merges.single().headSha)
-        assertEquals(listOf<Pair<MergeMethod?, Boolean>>(MergeMethod.squash to false), bench.server.choices)
+        assertEquals(listOf(false), bench.server.branchDeletions)
         assertNull(bench.actions.sheet)
-        // The next one starts with the server's own choice.
         bench.merge.ask()
-        assertEquals(null to true, bench.merge.method to bench.merge.deleteBranch)
+        assertTrue(bench.merge.deleteBranch)
     }
 
     @Test
-    fun `a refusal stays, and only a fresh look allows another try`() = runTest {
+    fun `a spent confirmation is asked for again with what is true now`() = runTest {
         for ((code, text) in
             listOf("merge_confirm_stale" to changed, "merge_confirm_required" to words(R.string.mergeconfirm_required))) {
-            val bench = asked { server.merged = Written.Refused(code, "x") }
-            confirm(bench)
-            assertEquals(1, bench.server.merges.size, "never again by itself")
-            assertEquals(text, bench.said)
+            val theirs = shown.copy(headSha = "new", mergeGate = gate)
+            fun Bench.refuses() {
+                server.merged = Written.Refused(code, "x")
+                server.gitAfter = { server.git = theirs }
+            }
+            val held = bench { refuses() }
+            hold(held)
+            val confirmed = asked { refuses() }
+            confirm(confirmed)
+            for (bench in listOf(held, confirmed)) {
+                assertEquals(1, bench.server.merges.size, "never again by itself")
+                assertEquals(text, bench.said)
+                assertEquals(ActionSheet.Merge, bench.actions.sheet)
+                assertEquals(theirs, bench.merge.candidate)
+                bench.server.merged = Written.Done(MergeStep.Merged)
+                confirm(bench)
+                assertEquals(listOf(null, "other"), bench.server.merges.map { it.handoffWho })
+                assertEquals(listOf<String?>("head", "new"), bench.server.merges.map { it.headSha })
+                assertNull(bench.actions.sheet)
+            }
+        }
+    }
+
+    @Test
+    fun `the new question takes a tap only after a moment`() = runTest {
+        val bench = asked()
+        bench.server.merged = Written.Refused("merge_confirm_stale", "x")
+        bench.merge.confirm()
+        runCurrent()
+        assertEquals(ActionSheet.Merge, bench.actions.sheet)
+        bench.merge.confirm()
+        runCurrent()
+        assertEquals(1, bench.server.merges.size)
+        advanceTimeBy(351)
+        assertTrue(bench.merge.canConfirm)
+    }
+
+    @Test
+    fun `nobody is asked again who left, or about what can't be merged or read`() = runTest {
+        fun after(change: Bench.() -> Unit): Bench {
+            val bench = bench { server.merged = Written.Refused("merge_confirm_stale", "x") }
+            bench.server.gitAfter = { bench.change() }
+            hold(bench)
+            assertEquals(changed, bench.said)
+            assertNull(bench.actions.sheet)
             assertNull(bench.merge.candidate)
-            confirm(bench)
-            assertEquals(1, bench.server.merges.size)
-            // News from the list changes nothing about it.
-            bench.pr = pr(shown.copy(headSha = "new"))
-            bench.server.git = shown.copy(headSha = "new")
-            advanceUntilIdle()
-            assertEquals(text, bench.said)
-            bench.server.merged = Written.Done(MergeStep.Merged)
-            bench.merge.read()
-            assertNull(bench.said)
-            advanceUntilIdle()
-            confirm(bench)
-            assertEquals(listOf<String?>("head", "new"), bench.server.merges.map { it.headSha })
+            return bench
+        }
+        after { actions.leave() }
+        after { server.git = shown.copy(checks = ChecksState.failure) }
+        after { server.git = shown.copy(state = PrState.merged) }
+        after { server.gitFails = true }
+    }
+
+    @Test
+    fun `a merge goes on without its sheet`() = runTest {
+        val bench = asked { server.hold = CompletableDeferred() }
+        confirm(bench)
+        assertNull(bench.actions.sheet)
+        assertTrue(bench.merge.sending)
+        bench.actions.leave()
+        bench.server.hold?.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(words(R.string.prbadge_merged_toast, 42), bench.said)
+    }
+
+    @Test
+    fun `a failed critic locks the merge unless the repository has it off`() = runTest {
+        val failed = pr().copy(verdict = verdict(ReviewDecision.error).copy(headSha = "head"))
+        for ((on, free) in listOf(true to false, null to false, false to true)) {
+            val bench = bench { pr = failed }
+            bench.server.config = on?.let { repoConfig().copy(criticEnabled = it) }
+            bench.now = situation(failed.session)
+            bench.actions.loadRepo()
+            runCurrent()
+            assertEquals(on, bench.actions.ruled(failed).criticOn)
+            assertEquals(free, bench.merge.canHold, "$on")
+            hold(bench)
+            assertEquals(if (free) 1 else 0, bench.server.merges.size)
+            val far = failed.copy(session = failed.session.copy(host = mac))
+            assertNull(bench.actions.ruled(far).criticOn, "not this server's repository")
         }
     }
 

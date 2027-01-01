@@ -14,7 +14,6 @@ import okhttp3.OkHttpClient
 import run.shepherd.android.R
 import run.shepherd.android.api.models.ComposeReplaceRequest
 import run.shepherd.android.api.models.MergeConfirmation
-import run.shepherd.android.api.models.MergeMethod
 import run.shepherd.android.api.models.PrReviewTrigger
 import run.shepherd.android.api.models.PrState
 import run.shepherd.android.api.models.RelaunchRequest
@@ -171,8 +170,8 @@ class ActionApiTest {
         assertEquals("""{"deleteBranch":true,"confirm":{"headSha":"h"}}""", body())
         server.on("POST $s1/git/merge", 409, """{"error":"x","code":"merge_confirm_stale"}""")
         assertEquals(Written.Refused("merge_confirm_stale", "x"), call { merge("s1", MergeConfirmation()) })
-        call { merge("s1", MergeConfirmation(), MergeMethod.squash, deleteBranch = false) }
-        assertEquals("""{"method":"squash","deleteBranch":false,"confirm":{}}""", body())
+        call { merge("s1", MergeConfirmation(), deleteBranch = false) }
+        assertEquals("""{"deleteBranch":false,"confirm":{}}""", body())
     }
 
     @Test

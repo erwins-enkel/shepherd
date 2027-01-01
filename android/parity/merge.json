@@ -6,7 +6,7 @@
       "feature": "Merge a pull request with checks and confirmation",
       "ios": ["Merge/IOSMergeCard.swift", "Merge/IOSMergeConfirmationSheet.swift"],
       "status": "done",
-      "reason": "Beyond the iPhone, the card signs off protected files and ticks manual steps."
+      "reason": "Merging follows the web app: the session needn't be marked ready first, which the iPhone still asks for. The card also signs off protected files and ticks manual steps."
     },
     {
       "id": "artifacts",

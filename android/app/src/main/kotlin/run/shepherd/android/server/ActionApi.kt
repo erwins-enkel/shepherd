@@ -18,7 +18,6 @@ import run.shepherd.android.api.models.Error
 import run.shepherd.android.api.models.GitState
 import run.shepherd.android.api.models.ManualStepToggle
 import run.shepherd.android.api.models.MergeConfirmation
-import run.shepherd.android.api.models.MergeMethod
 import run.shepherd.android.api.models.MergePrBody
 import run.shepherd.android.api.models.OpenPrBody
 import run.shepherd.android.api.models.PrReviewTrigger
@@ -96,11 +95,10 @@ interface ActionServer {
 
     suspend fun autoMerge(id: String, on: Boolean): Written<Unit>
 
-    /** Merges exactly the pull request that was [confirmed]. Without a [method] the server picks one. */
+    /** Merges exactly the pull request that was [confirmed], with the method the server is set to. */
     suspend fun merge(
         id: String,
         confirmed: MergeConfirmation,
-        method: MergeMethod? = null,
         deleteBranch: Boolean = true,
     ): Written<MergeStep>
 
@@ -222,12 +220,11 @@ internal constructor(
     override suspend fun merge(
         id: String,
         confirmed: MergeConfirmation,
-        method: MergeMethod?,
         deleteBranch: Boolean,
     ): Written<MergeStep> =
         written(
             onSignInExpired,
-            { slow.mergePullRequest(id, MergePrBody(method, deleteBranch, confirmed)).map { MergeStep.Merged } },
+            { slow.mergePullRequest(id, MergePrBody(deleteBranch = deleteBranch, confirm = confirmed)).map { MergeStep.Merged } },
             passedOn { e ->
                 Written.Done(
                     if (e.code == "merge_enqueued" || e.code == "merge_pending") MergeStep.InProgress

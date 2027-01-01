@@ -396,22 +396,31 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
 ## Pull requests
 
 Above the tabs, a card shows where the session's pull request stands, why it can't be merged, and one
-thing to do: mark the session ready, merge, let the agent fix CI or rebase, or decommission. It hides
+thing to do: merge, let the agent fix CI or rebase, or decommission. It hides
 while the keyboard is open. Without a pull request, what the session published takes its place.
+
+**Merging follows the web app** (`PrActionRow.svelte`): only the pull request's state decides. Unlike on the
+iPhone, the session needn't be marked ready first. That stays in the card's menu, for Shepherd's own merging and
+the list's groups.
 
 **The app is the lock for checks.** When a person merges, the server looks at neither CI nor the
 critic. For the card and its sheet `MergeRowRules` decides, and a state it doesn't know counts as locked.
+A critic that failed on this head locks it too, unless the repository is known to have the critic off. For a
+connected machine that is never known.
 The merge offered when a session is ended follows `MergeConfirmations` and lets pending checks through.
 
 **What is merged is what was shown.** `PrMerge` takes the pull request as it was when the finger went
 down, or as the sheet read it, and reads it once more right before the request. If the revision, the
 target or the responsible person differs, it sends nothing and says so. The server and the forge
-compare the revision again. Nothing is retried by itself. An unclear answer is settled by reading the
+compare the revision again. Nothing is retried by itself. When something differs or the server wants a takeover
+confirmed, the sheet opens with what is true now and asks anew, as long as the operator is still there. Once
+confirmed, a merge goes on without the sheet. An unclear answer is settled by reading the
 pull request, never by merging again.
 
 **Holding** is timed by `holding` from frame times. Compose animations end at once where the operator
 turned animations off, so they must not decide when something irreversible happens. A tap, and TalkBack's
-double tap, opens the sheet. Someone else's merge always goes through the sheet.
+double tap, opens the sheet. Someone else's merge always goes through the sheet. It names the method the server
+is set to, but offers no other: for a session the server doesn't say what the repository allows.
 
 Review comments, the sign-off for protected files and manual steps come with the session list. Until they
 were read once, the card says that details are missing.
@@ -443,6 +452,9 @@ read keeps what was there and says so.
 - **Several issues start with one request per server** (`BatchStart`). Each server says what became of each
   issue. One that isn't started stays selected, and an answer that got lost is never sent again by itself. Only
   CLIs that are ready on every server involved can be picked; a model left alone is the repository's.
+- **A pull request is merged from Next only where the server recommends the merge**, as in the web app. Everything
+  else is locked and says why, one without a review included. Another merge method is offered only if the repository
+  allows one.
 - **A pull request is read again** when it opens and right before it is merged (`PrPreview`). If its revision,
   target or recommended action changed, nothing is merged. A server that can't read single ones answers 503;
   then the list's state counts, with its age.

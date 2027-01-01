@@ -90,8 +90,9 @@ class SessionActions(
 
     val end = Decommission(id, server, lane) { depart(Departure.Ended) }
     val continueWith = ContinueWith(id, server, lane, newId, machines, replacedBy, held, ::depart)
-    val merge = PrMerge(id, server, lane, pullRequest) { depart(Departure.Ended) }
-    val followUp = PrFollowUp(id, server, steer, lane, pullRequest)
+    private val judged: () -> PrSituation? = { pullRequest()?.let(::ruled) }
+    val merge = PrMerge(id, server, lane, judged) { depart(Departure.Ended) }
+    val followUp = PrFollowUp(id, server, steer, lane, judged)
     val panel = PullRequestPanel(id, server, lane, pullRequest, readGit)
     val pulse = SessionPulse(id, server, lane, pullRequest, { autopilot?.let { it.on ?: it.untold } == true }, now)
 
@@ -318,6 +319,10 @@ class SessionActions(
      */
     val stewardDefers: Boolean
         get() = current()?.session?.let { it.host == null } == true && repo?.claudeShipStewardDefer == true
+
+    /** [at] with what the repository's rules add to it. Those of a connected machine stay unknown. */
+    fun ruled(at: PrSituation): PrSituation =
+        at.copy(criticOn = repo?.criticEnabled?.takeIf { at.session.host == null })
 
     /** Reads the repository's defaults and rules. Those of another machine aren't to be had. */
     fun loadRepo() {

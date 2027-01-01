@@ -15,6 +15,7 @@ import run.shepherd.android.actions.SessionAction
 import run.shepherd.android.actions.Switch
 import run.shepherd.android.actions.openPr
 import run.shepherd.android.api.models.BlockReason
+import run.shepherd.android.api.models.ReviewDecision
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionConnection
 import run.shepherd.android.api.models.SessionStatus
@@ -22,7 +23,9 @@ import run.shepherd.android.herd.HerdData
 import run.shepherd.android.herd.NOW
 import run.shepherd.android.herd.Reviewer
 import run.shepherd.android.herd.session
+import run.shepherd.android.herd.verdict
 import run.shepherd.android.machines.mac
+import run.shepherd.android.merge.MergeKind
 import run.shepherd.android.plan.PlanSituation
 import run.shepherd.android.plan.QueueRules
 import run.shepherd.android.plan.gate
@@ -71,6 +74,16 @@ class MachineSituationsTest {
         assertTrue(plan(feed()).writable)
         assertEquals("reviewed", plan(feed()).gate?.planHash)
         assertNotNull(plan(feed()).queue)
+    }
+
+    @Test
+    fun `its pull request is merged without being marked ready, but not after a critic that failed`() {
+        assertFalse(far.readyToMerge)
+        assertEquals(MergeKind.Ready, pr(feed()).let { it.kind(it.git!!) })
+        val failed = verdict(ReviewDecision.error).copy(headSha = openPr().headSha!!)
+        val feed = feed().let { it.copy(machines = it.machines.mapValues { (_, m) -> m.copy(herd = m.herd.copy(verdicts = mapOf("s1" to failed))) }) }
+        assertNull(pr(feed).criticOn, "this server doesn't have its rules")
+        assertEquals(MergeKind.ReviewFailed, pr(feed).let { it.kind(it.git!!) })
     }
 
     @Test

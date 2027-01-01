@@ -108,6 +108,13 @@ class PrPreviewTest {
     }
 
     @Test
+    fun `one nobody reviewed can't be merged`() = test(pr(4, UpNextPrBand.review, UpNextPrAction.review)) { queues ->
+        assertFalse(queues.pullRequest.canMerge)
+        ask(queues)
+        assertNull(queues.pullRequest.question)
+    }
+
+    @Test
     fun `a pull request that can't be read isn't merged, unless the server never can`() {
         test(now = { offline() }) { queues ->
             assertEquals(PrPreview.Check.Failed, queues.pullRequest.check)

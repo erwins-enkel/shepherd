@@ -31,6 +31,9 @@ enum class MergeKind {
     Merged,
 }
 
+/** A merge into an epic's branch. [stopped]: the epic's run is known to stand still. */
+data class EpicMerge(val branch: String, val stopped: Boolean)
+
 /** Something that was measured. The text says it, the glyph only repeats it. */
 data class MergeFact(val id: Id, val tone: Tone, val text: Words) {
     enum class Id { Ci, Critic, Base, Conflicts }
@@ -127,16 +130,31 @@ object MergeRowRules {
             MergeKind.Merged -> words(R.string.prrow_state_merged)
         }
 
+    /** Says where the work lands: in the checkout itself, in the epic's branch, or in the pull request's target. */
+    fun mergeLabel(git: GitState, epicChild: Boolean): Int =
+        when {
+            git.kind == ForgeKind.local -> R.string.gitrail_merge_locally
+            epicChild -> R.string.gitrail_merge_into_epic
+            else -> R.string.prbadge_merge
+        }
+
+    /** An older child of an epic has only its branch to show for it. */
+    fun epicChild(session: Session): Boolean = session.epicParent != null || epicBranch.matches(session.baseBranch)
+
+    val epicBranch = Regex("""epic/\d+(-[a-z0-9-]+)?""")
+
     /** What wasn't measured is left out. [time] writes a time of day. */
     fun facts(
         git: GitState,
         verdict: ReviewVerdict?,
         reviewing: Boolean,
         base: String,
+        /** Null while that is unknown, as on a connected machine. */
+        criticOn: Boolean? = null,
         time: (Long) -> String,
     ): List<MergeFact> =
         if (git.state == PrState.merged) emptyList()
-        else listOfNotNull(ciFact(git), criticFact(git, verdict, reviewing, time), baseFact(git, base), conflictFact(git))
+        else listOfNotNull(ciFact(git), criticFact(git, verdict, reviewing, criticOn == true, time), baseFact(git, base), conflictFact(git))
 
     private fun ciFact(git: GitState): MergeFact {
         val (tone, text) =
@@ -151,11 +169,20 @@ object MergeRowRules {
         return MergeFact(MergeFact.Id.Ci, tone, words(text))
     }
 
-    private fun criticFact(git: GitState, verdict: ReviewVerdict?, reviewing: Boolean, time: (Long) -> String): MergeFact? {
+    private fun criticFact(
+        git: GitState,
+        verdict: ReviewVerdict?,
+        reviewing: Boolean,
+        criticOn: Boolean,
+        time: (Long) -> String,
+    ): MergeFact? {
         val (tone, text) =
             when {
                 reviewing -> MergeFact.Tone.Pending to words(R.string.prrow_fact_critic_reviewing)
-                verdict == null -> return null
+                verdict == null -> {
+                    if (!criticOn) return null
+                    MergeFact.Tone.Pending to words(R.string.prrow_fact_critic_pending)
+                }
                 verdict.decision == ReviewDecision.commented ->
                     MergeFact.Tone.Ok to words(R.string.prrow_fact_critic_reviewed)
                 verdict.decision == ReviewDecision.changes_requested ->

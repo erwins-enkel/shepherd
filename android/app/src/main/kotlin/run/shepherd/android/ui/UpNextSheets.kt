@@ -43,6 +43,7 @@ import run.shepherd.android.api.models.IssueFilterSettings
 import run.shepherd.android.api.models.IssueFilterSettings.Forks
 import run.shepherd.android.api.models.IssueFilterSettings.Scope
 import run.shepherd.android.api.models.IssueRef
+import run.shepherd.android.api.models.MergeMethod
 import run.shepherd.android.api.models.PrKind
 import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.UpNextItem
@@ -331,29 +332,61 @@ private fun MergeQuestion(queues: ServerQueues, pr: UpNextPr, question: PrPrevie
     Fact(R.string.mergeconfirm_field_pr, "#$number ${pr.title}")
     Fact(R.string.mergeconfirm_field_target, question.baseRefName ?: unknown)
     Fact(R.string.native_ios_actions_revision, question.headSha?.take(7) ?: unknown)
-    Line(stringResource(R.string.mergeconfirm_field_method), Palette.Muted, small = true)
-    Column(Modifier.selectableGroup()) {
-        val default = stringResource(R.string.native_ios_actions_server_default)
-        val name = pr.mergeMethod?.let { "$default · ${it.value}" } ?: default
-        Method(name, preview.method == null, !busy) { preview.method = null }
-        for (method in UpNextPrRules.methods(pr)) Method(method.value, preview.method == method, !busy) { preview.method = method }
-    }
+    MergeMethods(preview, pr, !busy)
     Guard(stringResource(R.string.native_merge_delete_branch), preview.deleteBranch, false, !busy) { preview.deleteBranch = it }
     LaneOutcome(queues.next)
+    val other = preview.method?.takeIf { UpNextPrRules.replacedMethod(pr, it) != null }
     WideButton(
-        stringResource(
-            when {
-                busy -> R.string.mergeconfirm_progress
-                question.takeover -> R.string.mergeconfirm_confirm_takeover
-                else -> R.string.mergeconfirm_confirm
-            },
-            number,
-        ),
+        when {
+            busy -> stringResource(R.string.mergeconfirm_progress, number)
+            question.takeover -> stringResource(R.string.mergeconfirm_confirm_takeover)
+            other != null -> stringResource(R.string.mergeconfirm_confirm_method, other.value)
+            else -> stringResource(R.string.mergeconfirm_confirm)
+        },
         preview.canConfirm,
         if (question.takeover) Palette.Amber else Palette.Green,
         preview::confirm,
     )
     WideButton(stringResource(R.string.common_cancel), !busy, Palette.Muted, preview::withdraw)
+}
+
+private val methodHints =
+    listOf(
+        MergeMethod.squash to R.string.mergemethod_hint_squash,
+        MergeMethod.rebase to R.string.mergemethod_hint_rebase,
+        MergeMethod.merge to R.string.mergemethod_hint_merge,
+    )
+
+/** A method the repository turned off stays in the list, so that it says why it is missing. */
+@Composable
+private fun MergeMethods(preview: PrPreview, pr: UpNextPr, enabled: Boolean) {
+    val allowed = UpNextPrRules.methods(pr)
+    val default = pr.mergeMethod
+    if (allowed.isEmpty()) {
+        if (default != null) Fact(R.string.mergeconfirm_field_method, default.value)
+        return
+    }
+    Line(stringResource(R.string.mergeconfirm_field_method), Palette.Muted, small = true)
+    Column(Modifier.selectableGroup()) {
+        if (default == null)
+            Method(stringResource(R.string.native_ios_actions_server_default), preview.method == null, enabled) {
+                preview.method = null
+            }
+        for ((method, hint) in methodHints) {
+            val on = method in allowed
+            Method(
+                if (method == default) "${method.value} · ${stringResource(R.string.mergemethod_default)}" else method.value,
+                (preview.method ?: default) == method,
+                enabled && on,
+                stringResource(if (on) hint else R.string.mergemethod_hint_off),
+            ) {
+                preview.method = method.takeIf { it != default }
+            }
+        }
+    }
+    UpNextPrRules.replacedMethod(pr, preview.method)?.let {
+        Line(stringResource(R.string.mergeconfirm_method_instead, it.value), Palette.Amber, small = true)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

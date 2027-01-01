@@ -10828,7 +10828,6 @@
   "android_voice_download": "Für Offline-Nutzung laden",
   "android_voice_no_send": "Es wird nichts automatisch gesendet",
   "android_merge_changed": "Der Pull Request hat sich seit der Anzeige geändert. Von hier wurde nichts gemergt. Prüfe ihn, bevor du mergst.",
-  "android_merge_not_ready": "Die Session ist nicht als bereit markiert. Markiere sie als bereit, sobald der Agent fertig ist, und merge dann.",
   "android_merge_unknown_gate": "Diese App-Version erkennt nicht, wer für den Merge zuständig ist. Merge im Browser.",
   "android_merge_in_progress": "Der Merge läuft. Der Status ändert sich hier, sobald er fertig ist.",
   "android_merge_hold_hint": "Zum Mergen gedrückt halten. Tippen zeigt zuerst die Details.",

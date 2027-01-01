@@ -14891,7 +14891,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Operator session required for the Codex speed default.
+          description: The token's scope or repository grant does not reach this route.
           content:
             application/json:
               schema:
@@ -17109,7 +17109,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Requires an operator session.
+          description: The token's scope or repository grant does not reach this route.
           content:
             application/json:
               schema:
@@ -17145,7 +17145,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Requires an operator session.
+          description: The token's scope or repository grant does not reach this route.
           content:
             application/json:
               schema:
@@ -21070,7 +21070,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Requires an operator session.
+          description: The token's scope or repository grant does not reach this route.
           content:
             application/json:
               schema:

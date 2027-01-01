@@ -87,22 +87,23 @@ test("Codex speed session contract validates local options and writes", async ()
     expect(res.status).toBe(status);
     return validateResponse(method, template, res);
   };
+  const { token: reader } = await mintToken(s, cookie, "Codex speed reader", "read");
   for (const method of ["GET", "PUT"] as const) {
     await request(method, 401, {});
-    await request(method, 403, bearer(token));
-    await request(method, 404, { cookie });
+    await request(method, 403, bearer(reader));
+    await request(method, 404, bearer(token));
   }
   s.deps.store.update(id, { agentProvider: "codex" });
   const original = s.deps.service.codexStandardAvailable;
   s.deps.service.codexStandardAvailable = () => true;
   try {
-    expect(await request("GET", 200, { cookie })).toMatchObject({
+    expect(await request("GET", 200, bearer(token))).toMatchObject({
       fastUnavailable: "unknown",
       standardAvailable: true,
     });
-    await request("PUT", 400, { cookie }, { speed: "invalid" });
-    await request("PUT", 409, { cookie }, { speed: "fast" });
-    expect(await request("PUT", 200, { cookie }, { speed: "standard" })).toMatchObject({
+    await request("PUT", 400, bearer(token), { speed: "invalid" });
+    await request("PUT", 409, bearer(token), { speed: "fast" });
+    expect(await request("PUT", 200, bearer(token), { speed: "standard" })).toMatchObject({
       codexSpeed: "standard",
     });
   } finally {

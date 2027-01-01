@@ -393,7 +393,8 @@ Both scope and repository grant must permit each request. Lists, status snapshot
 live events contain only permitted sessions. Unknown or foreign session/task/held IDs
 return `404`; explicit foreign repository targets and disallowed actions return `403`.
 Repository-limited **Full** tokens cannot administer global settings, tokens, plugins,
-new repositories or global bulk operations. Unclassified endpoints are denied.
+new repositories or global bulk operations, and cannot change the Codex speed of a session;
+a **Full** token for all repositories can. Unclassified endpoints are denied.
 Staged attachments from a limited token can be reused only by that token; session
 uploads also require access to the destination repository.
 

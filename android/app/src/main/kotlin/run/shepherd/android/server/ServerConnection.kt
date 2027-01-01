@@ -171,6 +171,7 @@ class ServerConnection(
                 TaskApi(api, slow, uploads) { signInExpired() },
             machines = machineApi,
             shapes = ShapeApi(api, once, slow) { signInExpired() },
+            speeds = speeds,
             saved = draftStore.load(profile.id),
             save = { draftStore.save(profile.id, it) },
             saveDurably = { withContext(Dispatchers.IO) { draftStore.save(profile.id, it, durable = true) } },

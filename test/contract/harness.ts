@@ -4,6 +4,7 @@ import Ajv2020, { type ValidateFunction } from "ajv/dist/2020";
 import { serve } from "../../src/server";
 import { config } from "../../src/config";
 import { hashPassword, SESSION_COOKIE } from "../../src/operator-auth";
+import type { TokenScope } from "../../src/token-scopes";
 import { makeContractDeps, type ContractDeps } from "./deps";
 
 export interface Contract {
@@ -280,11 +281,12 @@ export async function mintToken(
   s: ContractServer,
   cookie: string,
   name = "contract test",
+  scope: TokenScope = "full",
 ): Promise<{ token: string; id: string }> {
   const res = await fetch(`${s.baseUrl}/api/access-tokens`, {
     method: "POST",
     headers: { "content-type": "application/json", cookie },
-    body: JSON.stringify({ name, expiresInDays: null, scope: "full" }),
+    body: JSON.stringify({ name, expiresInDays: null, scope }),
   });
   const body = (await validateResponse("POST", "/api/access-tokens", res)) as {
     token: string;

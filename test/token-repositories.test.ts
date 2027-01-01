@@ -45,6 +45,9 @@ test("repository policy: method and full leaf must match, including normalized s
     kind: "session",
     id: "abc",
   });
+  // #4843: the Codex speed can raise costs, so a repository-limited token may not change it.
+  for (const method of ["GET", "PUT"])
+    expect(policy(method, "/api/sessions/abc/codex-speed")).toBeNull();
   // #4590: lasting steers are scoped to their session's repository.
   expect(policy("GET", "/api/sessions/abc/lasting-constraints")).toEqual({
     kind: "session",

@@ -191,7 +191,6 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   server is removed.
 - **Models and efforts** in `RunConfig` mirror the server's lists. `bun run check:model-mirror` compares
   them.
-
 - **In the background** a submission goes on without any extra work: Android froze the app only about 75 seconds
   after it was left (measured on an emulator). The iPhone app asks for its 30 seconds of grace instead.
 

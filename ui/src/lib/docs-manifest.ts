@@ -6,6 +6,12 @@ export type DocsPage = { title: string; path: string; keywords: string };
 
 export const DOCS_PAGES: readonly DocsPage[] = [
   {
+    title: "Shepherd for Android",
+    path: "/android/",
+    keywords:
+      "install the native android app, pair it with your server, and see what it does on a phone, tablet or foldable and what still needs the browser. get the app connect it to your server what you can do notifications tablets and foldables accessibility what still needs the browser",
+  },
+  {
     title: "Authoring an epic",
     path: "/authoring-epics/",
     keywords:

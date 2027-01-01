@@ -10751,7 +10751,8 @@
   "feat_entire_connect_body": "Under Settings → Workspace → Entire you enter the host and the service account secret. Shepherd tests the login first, shows which repos it reaches, and warns you 14 days before the secret expires.",
   "planpanel_plan_changed": "The plan changed since you opened it. Nothing was started. Read the current version before you start it.",
   "planpanel_current_unreviewed": "This is the current plan. It was changed after the approval and hasn't been reviewed.",
-  "planpanel_current_failed": "The plan was changed after the approval, but its current version couldn't be loaded. Nothing starts until you have read it. Press Go to try again.",
+  "planpanel_current_failed": "The plan was changed after the approval, but its current version couldn't be loaded. What you see is the approved text.",
   "feat_go_plan_check_title": "Go starts only the plan you read",
-  "feat_go_plan_check_body": "If the agent changes a plan after you opened it, Go no longer starts it. Shepherd shows you the current version first. A plan edited after its approval now appears with its current text."
+  "feat_go_plan_check_body": "If the agent changes a plan after you opened it, Go no longer starts it. Shepherd shows you the current version first. A plan edited after its approval now appears with its current text.",
+  "planpanel_read_current": "Read the current plan"
 }

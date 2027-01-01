@@ -88,6 +88,19 @@
   // What the document shows and Go releases are one value, so Go can never start unread text.
   const shown = $derived(shownPlan(session, gate, planRead));
   const planText = $derived(shown.text);
+  // The version the operator has in front of them: the first one shown, then each one they opened
+  // through the notice. Another text can arrive while the panel is open; Go waits until it is read.
+  let readVersion = $state.raw<{ sessionId: string; hash: string } | null>(null);
+  $effect(() => {
+    if (shown.hash !== null && readVersion?.sessionId !== session.id)
+      readVersion = { sessionId: session.id, hash: shown.hash };
+  });
+  function readCurrent() {
+    if (shown.hash === null) return;
+    readVersion = { sessionId: session.id, hash: shown.hash };
+    if (goRefusal === "plan_changed") goRefusal = null;
+    bodyEl?.scrollTo({ top: 0 });
+  }
   // Both texts are agent-authored and untrusted: they render only through MarkdownBody, i.e. the
   // shared sanitizer (#lib/sanitize-html), never as raw HTML.
   const outline = $derived(planOutline(planText));
@@ -118,7 +131,7 @@
     if (bodyEl) planAnchorTarget(bodyEl, anchor, outline)?.scrollIntoView({ block: "start" });
   }
   const emptyPlanLabel = $derived(
-    gate || session.planPhase !== "planning"
+    !readsLive || (gate && shown.live !== "loading")
       ? m.planpanel_empty()
       : shown.live === "failed"
         ? m.planpanel_draft_load_failed()
@@ -130,6 +143,12 @@
   );
   const chip = $derived(planGateChip(session, gate, reviewing));
   const releasable = $derived(canRelease(session, gate));
+  const unreadVersion = $derived(
+    releasable &&
+      shown.hash !== null &&
+      readVersion?.sessionId === session.id &&
+      readVersion.hash !== shown.hash,
+  );
   const planning = $derived(session.planPhase === "planning");
   // Manual re-review: always available while planning; during execution ONLY for a plan edited
   // after approval (#2224), whose re-review can re-gate the session.
@@ -311,7 +330,7 @@
   const goNote = $derived(
     shown.live === "failed" && (edited || goRefusal === "plan_changed")
       ? m.planpanel_current_failed()
-      : goRefusal === "plan_changed"
+      : unreadVersion || goRefusal === "plan_changed"
         ? m.planpanel_plan_changed()
         : goRefusal === "error"
           ? m.hold_cta_go_failed()
@@ -320,7 +339,7 @@
 
   async function go(skipEffortSwitch = false) {
     const planHash = shown.hash;
-    if (inFlight || quotaBusy || !releasable || planHash === null) return;
+    if (inFlight || quotaBusy || !releasable || unreadVersion || planHash === null) return;
     busy = true;
     goRefusal = null;
     try {
@@ -447,7 +466,9 @@
   const describedBy = $derived(statusNote ? statusNoteId : undefined);
   const reviewAriaDisabled = $derived(reviewInert ? "true" : undefined);
   const reviewDisabled = $derived(inFlight || !!quotaBusy);
-  const goDisabled = $derived(inFlight || !!quotaBusy || !releasable);
+  const goDisabled = $derived(
+    inFlight || !!quotaBusy || !releasable || unreadVersion || shown.hash === null,
+  );
 
   function planStatusNote(currentChip: typeof chip, stalledActionsVisible: boolean): string | null {
     switch (currentChip.kind) {
@@ -723,10 +744,19 @@
   {/if}
 
   {#if effortSwitch}
-    <EffortSwitchNotice state={effortSwitch} {busy} ongo={(skip) => void go(skip)} />
+    <EffortSwitchNotice
+      state={effortSwitch}
+      busy={busy || goDisabled}
+      ongo={(skip) => void go(skip)}
+    />
   {/if}
   {#if goNote}
     <p class="note err" role="alert">{goNote}</p>
+  {/if}
+  {#if unreadVersion}
+    <button type="button" class="quota-btn" onclick={readCurrent}>
+      {m.planpanel_read_current()}
+    </button>
   {/if}
 
   {#if quotaOutcome === "unreachable"}

@@ -32,18 +32,27 @@ describe("shownPlan", () => {
   });
 
   it.each([
-    ["loading", null],
     ["missing", read("missing")],
     ["failed", read("failed")],
-    ["loading", read(edited, { gateHash: "earlier" })],
-    ["loading", read(edited, { gateHash: null })],
-    ["loading", read(edited, { sessionId: "other" })],
   ] as const)("falls back to the reviewed text and hash (%s)", (live, last) => {
     expect(shownPlan(planning, approved, last)).toMatchObject({
       state: "reviewed",
       text: "# Approved",
       hash: "approved",
       live,
+    });
+  });
+
+  it.each([
+    ["none yet", null],
+    ["an earlier verdict", read(edited, { gateHash: "earlier" })],
+    ["no verdict", read(edited, { gateHash: null })],
+    ["another session", read(edited, { sessionId: "other" })],
+  ] as const)("shows nothing until its own read is in (last read: %s)", (_, last) => {
+    expect(shownPlan(planning, approved, last)).toMatchObject({
+      state: "none",
+      hash: null,
+      live: "loading",
     });
   });
 

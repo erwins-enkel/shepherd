@@ -43911,13 +43911,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Plan wurde nach der Freigabe geändert, aber die aktuelle Fassung konnte nicht geladen werden. Es startet nichts, bevor du sie gelesen hast. Drücke „Los“, um es noch einmal zu versuchen."
+            "value": "Der Plan wurde nach der Freigabe geändert, aber die aktuelle Fassung konnte nicht geladen werden. Du siehst den freigegebenen Text."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The plan was changed after the approval, but its current version couldn't be loaded. Nothing starts until you have read it. Press Go to try again."
+            "value": "The plan was changed after the approval, but its current version couldn't be loaded. What you see is the approved text."
           }
         }
       }

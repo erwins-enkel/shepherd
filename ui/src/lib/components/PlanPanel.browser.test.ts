@@ -389,12 +389,51 @@ describe("PlanPanel: Go starts only the plan on screen (#4814)", () => {
     await expect.element(page.getByText(m.planpanel_plan_changed())).toBeVisible();
     await expect.element(heading("Second edit")).toBeVisible();
     expect(onclose).not.toHaveBeenCalled();
+    await expect.element(go()).toBeDisabled();
+    await page.getByRole("button", { name: m.planpanel_read_current() }).click();
     await go().click();
     expect(vi.mocked(releasePlanGate).mock.calls.map(([, opts]) => opts.planHash)).toEqual([
       "# First edit",
       "# Second edit",
     ]);
     expect(onclose).toHaveBeenCalled();
+  });
+
+  it("holds Go when an edit arrives in the open panel until the new text is opened", async () => {
+    vi.mocked(getSessionPlan)
+      .mockResolvedValueOnce({ plan: "# Execution plan", planHash: "hash", revision: 1 })
+      .mockResolvedValue(live("# Settled edit"));
+    const id = "go-open";
+    show(id, { livePlanHash: "hash", effortSwitchError: "busy" });
+    await expect.element(heading("Execution plan")).toBeVisible();
+    await expect.element(go()).toBeEnabled();
+    // The agent's turn settles: the server publishes the hash of the edited file.
+    planGates.map = {
+      [id]: gate(id, { livePlanHash: "# Settled edit", effortSwitchError: "busy" }),
+    };
+    await expect.element(heading("Settled edit")).toBeVisible();
+    await expect.element(page.getByText(m.planpanel_plan_changed())).toBeVisible();
+    await expect.element(go()).toBeDisabled();
+    await expect
+      .element(page.getByRole("button", { name: m.effort_switch_retry_go() }))
+      .toBeDisabled();
+    expect(releasePlanGate).not.toHaveBeenCalled();
+    await page.getByRole("button", { name: m.planpanel_read_current() }).click();
+    await expect.element(page.getByText(m.planpanel_plan_changed())).not.toBeInTheDocument();
+    await go().click();
+    expect(releasePlanGate).toHaveBeenCalledExactlyOnceWith(id, { planHash: "# Settled edit" });
+  });
+
+  it("shows no plan and holds Go until the live plan is read", async () => {
+    const response = Promise.withResolvers<PlanSnapshot | null>();
+    vi.mocked(getSessionPlan).mockReturnValue(response.promise);
+    show("go-loading");
+    await expect.element(page.getByText(m.planpanel_draft_loading())).toBeVisible();
+    await expect.element(heading("Execution plan")).not.toBeInTheDocument();
+    await expect.element(go()).toBeDisabled();
+    response.resolve(live("# Edited before opening"));
+    await expect.element(heading("Edited before opening")).toBeVisible();
+    await expect.element(go()).toBeEnabled();
   });
 
   it("says when the current version can't be loaded, and still sends the shown hash", async () => {

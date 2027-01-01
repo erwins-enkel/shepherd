@@ -2552,7 +2552,7 @@
 "plangate_title" = "Pre-execution plan gate";
 "plangate_view" = "PLAN";
 "planpanel_back_aria" = "Back to session";
-"planpanel_current_failed" = "The plan was changed after the approval, but its current version couldn't be loaded. Nothing starts until you have read it. Press Go to try again.";
+"planpanel_current_failed" = "The plan was changed after the approval, but its current version couldn't be loaded. What you see is the approved text.";
 "planpanel_current_unreviewed" = "This is the current plan. It was changed after the approval and hasn't been reviewed.";
 "planpanel_draft_load_failed" = "Could not load the plan. Reopen this panel to try again.";
 "planpanel_draft_loading" = "Loading plan…";

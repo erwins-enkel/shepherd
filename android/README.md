@@ -376,6 +376,10 @@ double tap, opens the sheet. Someone else's merge always goes through the sheet.
 Review comments, the sign-off for protected files and manual steps come with the session list. Until they
 were read once, the card says that details are missing.
 
+**Who holds up Shepherd's own merge.** When it waits for Claude Code Review or PR Steward, the card says so
+(`ClaudeHold`), and the strip above the conversation doesn't repeat it. A tap on the Claude Ship line explains
+what Claude does on the pull request (`ClaudeShip`).
+
 ## Next, Done and Owed
 
 `ServerQueues` holds what a server has beside its running sessions. A view reads only while it is on the

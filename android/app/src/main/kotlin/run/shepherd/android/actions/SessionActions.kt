@@ -295,7 +295,14 @@ class SessionActions(
     val autoMerge: Switch?
         get() = current()?.let { ActionRules.autoMerge(it, repo) }
 
-    /** Reads the defaults the switches fall back to. */
+    /**
+     * The repository leaves rebases and CI fixes to PR Steward. Off while that is unknown, as on a connected
+     * machine, whose repositories this server doesn't have.
+     */
+    val stewardDefers: Boolean
+        get() = current()?.session?.let { it.host == null } == true && repo?.claudeShipStewardDefer == true
+
+    /** Reads the repository's defaults and rules. */
     fun loadRepo() {
         val path = current()?.session?.repoPath ?: return
         scope.launch { repo = orNull { server.repoConfig(path) } ?: repo }

@@ -137,4 +137,38 @@ class TaskDraftTest {
         assertTrue(TaskDraft(issue = issue).hasContent)
         assertTrue(TaskDraft(attachments = listOf(Attachment("1"))).hasContent)
     }
+
+    private fun TaskDraft.sent() = request("/repos/a", "main", RunSelection(AgentProvider.claude, null, null), force = false)
+
+    @Test
+    fun `each mode says what the task is for, and only code is guarded`() {
+        for (mode in TaskMode.entries) for (picked in listOf(null, true, false)) {
+            val sent = TaskDraft("do it", mode = mode, planGate = picked, autopilot = picked).sent()
+            assertEquals(
+                listOf(mode == TaskMode.Research, mode == TaskMode.Epic, mode == TaskMode.Plain),
+                listOf(sent.research, sent.epicAuthoring, sent.plain).map { it == true },
+            )
+            val guard = if (mode == TaskMode.Code) picked else false
+            assertEquals(guard to guard, sent.planGateEnabled to sent.autopilotEnabled)
+        }
+    }
+
+    @Test
+    fun `a design command is plain until the operator picks, and the guards stay picked`() {
+        val design = TaskDraft(" /design layout", planGate = true)
+        assertEquals(TaskMode.Plain, design.taskMode)
+        assertEquals(true to false, design.sent().run { plain to planGateEnabled })
+        assertEquals(TaskMode.Code, design.copy(mode = TaskMode.Code).taskMode)
+        assertEquals(TaskMode.Code, TaskDraft("/designer").taskMode)
+        assertEquals(true to null, design.copy(prompt = "implement the layout").sent().run { planGateEnabled to autopilotEnabled })
+    }
+
+    @Test
+    fun `a draft of the version before still loads`() {
+        val old = """{"prompt":"half a thought","repo":"/repos/a","planGate":true,"attempt":{"key":"k","spawnId":"s",
+            "request":{"repoPath":"/repos/a","baseBranch":"main","prompt":"half a thought"}}}"""
+        val draft = ShepherdJson.decodeFromString<TaskDraft>(old)
+        assertEquals("half a thought" to "k", draft.prompt to draft.attempt?.key)
+        assertEquals(listOf(null, null, null, null), draft.run { listOf(mode, target, requirements, kept) })
+    }
 }

@@ -4,8 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import run.shepherd.android.R
-import run.shepherd.android.api.models.HeldReason
-import run.shepherd.android.api.models.HeldTask
+import run.shepherd.android.machines.MachineWords
 import run.shepherd.android.server.AddressError
 import run.shepherd.android.server.AnswerOutcome
 import run.shepherd.android.server.MachineProblem
@@ -112,14 +111,18 @@ fun problemText(problem: SteerSaveProblem): String {
     return stringResource(R.string.native_ios_steers_save_failed, reason)
 }
 
-/** Says that nothing started, or that it isn't known, and why. */
+/** Says that nothing started, or that it isn't known, and why. [machine] is where it was to start. */
 @Composable
-fun problemText(problem: StartProblem): String =
+fun problemText(problem: StartProblem, machine: String? = null): String =
     when (problem) {
-        is StartProblem.Refused -> stringResource(R.string.newtask_create_failed, problem.reason)
+        is StartProblem.Refused ->
+            if (problem.machine != null) text(MachineWords.failure(problem.machine, machine))
+            else stringResource(R.string.newtask_create_failed, problem.reason)
         is StartProblem.NotReached ->
             "${messageText(message(problem.problem))} ${stringResource(R.string.android_newtask_not_started)}"
-        StartProblem.MayHaveStarted -> stringResource(R.string.android_newtask_may_have_started)
+        StartProblem.MayHaveStarted ->
+            if (machine != null) stringResource(R.string.newtask_runon_unknown, machine)
+            else stringResource(R.string.android_newtask_may_have_started)
         StartProblem.Interrupted -> stringResource(R.string.android_newtask_interrupted)
         StartProblem.SignInExpired -> stringResource(R.string.android_signin_expired)
     }
@@ -132,25 +135,6 @@ fun problemText(problem: UploadProblem, file: String): String {
         UploadProblem.Unreadable -> stringResource(R.string.android_newtask_file_unreadable)
         is UploadProblem.Refused -> "$failed: ${problem.reason}"
         is UploadProblem.Server -> "$failed. ${messageText(message(problem.problem))}"
-    }
-}
-
-/** Why the server didn't start a task right away. */
-@Composable
-fun heldText(task: HeldTask): String {
-    val machine = task.host?.name
-    return when {
-        machine != null && task.waiting == true -> stringResource(R.string.toast_task_waiting_for, machine)
-        machine != null -> stringResource(R.string.toast_task_held_on, machine)
-        else ->
-            stringResource(
-                when (task.reason) {
-                    HeldReason.usage -> R.string.native_newsession_held
-                    HeldReason.memory -> R.string.toast_task_held_memory
-                    HeldReason.capacity -> R.string.native_held_reason_capacity
-                    else -> R.string.android_newtask_held
-                }
-            )
     }
 }
 

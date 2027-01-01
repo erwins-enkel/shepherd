@@ -8,7 +8,9 @@ import retrofit2.Response
 import run.shepherd.android.api.apis.DefaultApi
 import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.HeldTask
+import run.shepherd.android.api.models.RedirectRequest
 import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.TaskTarget
 
 /** What `createSession` did with the task. */
 sealed interface CreateSessionResult {
@@ -32,12 +34,20 @@ suspend fun DefaultApi.createSessionResult(
     idempotencyKey: String? = null,
 ): CreateSessionResult = createSession(request, spawnId, idempotencyKey).toCreateSessionResult()
 
+/** Runs a waiting task on [machine]. It answers what a create does; an error status is left in the response. */
+suspend fun DefaultApi.redirectResult(dispatch: String, machine: String): Response<CreateSessionResult> {
+    val response = redirectRemoteDispatch(dispatch, RedirectRequest(TaskTarget(machine)))
+    val error = response.errorBody()
+    return if (error != null) Response.error(error, response.raw())
+    else Response.success(response.toCreateSessionResult(), response.raw())
+}
+
 private fun Response<JsonElement>.toCreateSessionResult(): CreateSessionResult {
     if (!isSuccessful) throw HttpException(this)
-    val body = body() ?: throw SerializationException("createSession answered ${code()} without a body")
+    val body = body() ?: throw SerializationException("the start was with ${code()} without a body")
     return when (code()) {
         200 -> CreateSessionResult.Held(ShepherdJson.decodeFromJsonElement(body))
         201 -> CreateSessionResult.Created(ShepherdJson.decodeFromJsonElement(body))
-        else -> throw SerializationException("createSession answered an undocumented ${code()}")
+        else -> throw SerializationException("the start was with an undocumented ${code()}")
     }
 }

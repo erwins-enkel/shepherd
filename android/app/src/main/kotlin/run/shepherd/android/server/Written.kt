@@ -3,13 +3,14 @@ package run.shepherd.android.server
 import java.io.IOException
 import kotlinx.serialization.SerializationException
 import retrofit2.Response
+import run.shepherd.android.machines.MachineRefusal
 
 /** What became of a write that is sent only once. */
 sealed interface Written<out T> {
     data class Done<T>(val value: T) : Written<T>
 
-    /** Shepherd said no. [code] is null when it gave none, [reason] is what it said. */
-    data class Refused(val code: String?, val reason: String = "") : Written<Nothing>
+    /** Shepherd said no. [code] is null when it gave none, [reason] is what it said, [machine] what a machine lacks. */
+    data class Refused(val code: String?, val reason: String = "", val machine: MachineRefusal? = null) : Written<Nothing>
 
     /** The request never left. */
     data object Offline : Written<Nothing>
@@ -49,5 +50,5 @@ internal suspend fun <T> written(
     val refusal = response.refusal() ?: return Written.Lost
     if (response.code() >= 500) return onServerError(refusal) ?: Written.Lost
     if (response.code() == 401) onSignInExpired()
-    return Written.Refused(refusal.code, refusal.error)
+    return Written.Refused(refusal.code, refusal.error, refusal.placement)
 }

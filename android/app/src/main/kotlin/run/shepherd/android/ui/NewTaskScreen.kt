@@ -48,18 +48,24 @@ import run.shepherd.android.R
 import run.shepherd.android.api.models.SpawnPhase
 import run.shepherd.android.dictation.Dictation
 import run.shepherd.android.dictation.Dictations
+import run.shepherd.android.machines.Explanation
+import run.shepherd.android.machines.MachineWords
 import run.shepherd.android.server.ServerConnection
+import run.shepherd.android.server.StartProblem
 import run.shepherd.android.task.Attachments
 import run.shepherd.android.task.Blocker
 import run.shepherd.android.task.NewTask
 import run.shepherd.android.task.Outcome
 import run.shepherd.android.task.Starting
+import run.shepherd.android.task.TaskMode
 
 enum class NewTaskSheet {
     Repo,
     Branch,
     Issue,
     Engine,
+    RunOn,
+    Requirement,
 }
 
 /** Writes and starts a task on [connection], one of [servers]. Each has a draft of its own. [onStarted] opens its session. */
@@ -84,6 +90,7 @@ fun NewTaskScreen(connection: ServerConnection, servers: List<ServerConnection>,
         }
     }
     var sheet by rememberSaveable { mutableStateOf<NewTaskSheet?>(null) }
+    var explanation by remember { mutableStateOf<Explanation?>(null) }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -100,7 +107,7 @@ fun NewTaskScreen(connection: ServerConnection, servers: List<ServerConnection>,
             }
             when (outcome) {
                 is Outcome.Started -> Loading()
-                is Outcome.Held -> Ended(heldText(outcome.task), close)
+                is Outcome.Held -> Ended(text(MachineWords.held(outcome.task)), close)
                 is Outcome.Elsewhere -> Ended(stringResource(R.string.android_newtask_elsewhere, outcome.machine), close)
                 is Outcome.Failed,
                 null -> {
@@ -110,15 +117,16 @@ fun NewTaskScreen(connection: ServerConnection, servers: List<ServerConnection>,
                     ) {
                         if (servers.size > 1)
                             ServerPicker(connection, servers, enabled = task.starting == null && !voice.active, onServer)
-                        Form(task, voice) { sheet = it }
+                        Form(task, voice, onExplain = { explanation = it }) { sheet = it }
                     }
                     HorizontalDivider()
-                    Footer(connection.dictations, voice, task)
+                    Footer(connection.dictations, voice, task) { explanation = it }
                 }
             }
         }
     }
     sheet?.let { NewTaskSheet(it, task) { sheet = null } }
+    explanation?.let { ExplanationSheet(it) { explanation = null } }
 }
 
 @Composable
@@ -142,7 +150,7 @@ private fun Ended(text: String, onClose: () -> Unit) =
     }
 
 @Composable
-private fun Form(task: NewTask, voice: Dictation, onSheet: (NewTaskSheet) -> Unit) {
+private fun Form(task: NewTask, voice: Dictation, onExplain: (Explanation) -> Unit, onSheet: (NewTaskSheet) -> Unit) {
     val draft = task.draft
     val editable = task.starting == null
     if (task.restored)
@@ -150,6 +158,12 @@ private fun Form(task: NewTask, voice: Dictation, onSheet: (NewTaskSheet) -> Uni
             Text(stringResource(R.string.newtask_draft_restored), color = Palette.Muted)
             TextButton(task::discard, enabled = editable && !voice.active) { Text(stringResource(R.string.newtask_draft_discard)) }
         }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (mode in TaskMode.entries) {
+            val name = stringResource(modeLabel(mode))
+            Pick(name, mode == task.mode, name, editable) { task.pickMode(mode) }
+        }
+    }
     OutlinedTextField(
         voice.field.value,
         voice.field::edit,
@@ -161,6 +175,7 @@ private fun Form(task: NewTask, voice: Dictation, onSheet: (NewTaskSheet) -> Uni
         minLines = 5,
         maxLines = 12,
     )
+    ShapeSection(task, editable && !voice.active, onEngine = { onSheet(NewTaskSheet.Engine) }, onExplain)
     Files(task, editable)
     val repos = task.repos.value.orEmpty()
     Setting(
@@ -187,12 +202,28 @@ private fun Form(task: NewTask, voice: Dictation, onSheet: (NewTaskSheet) -> Uni
     }
     if (draft.issue != null)
         TextButton(task::unlink, enabled = editable) { Text(stringResource(R.string.newtask_issue_remove_aria)) }
+    RunOnSection(task, editable, onSheet, onExplain)
     Setting(stringResource(R.string.newtask_model_label), engineText(task), editable) { onSheet(NewTaskSheet.Engine) }
     if (task.settings.problem != null || task.config.problem != null)
         Unread(stringResource(R.string.android_newtask_defaults_failed), task::load)
-    Guard(stringResource(R.string.newtask_plan_gate_label), task.planGate, draft.planGate == null, editable, task::pickPlanGate)
-    Guard(stringResource(R.string.newtask_autopilot_label), task.autopilot, draft.autopilot == null, editable, task::pickAutopilot)
+    when (task.mode) {
+        TaskMode.Code -> {
+            Guard(stringResource(R.string.newtask_plan_gate_label), task.planGate, draft.planGate == null, editable, task::pickPlanGate)
+            Guard(stringResource(R.string.newtask_autopilot_label), task.autopilot, draft.autopilot == null, editable, task::pickAutopilot)
+        }
+        TaskMode.Research -> Text(stringResource(R.string.newtask_guards_none_research), color = Palette.Muted)
+        TaskMode.Epic -> Text(stringResource(R.string.newtask_guards_none_epic), color = Palette.Muted)
+        TaskMode.Plain -> Text(stringResource(R.string.newtask_guards_none_plain), color = Palette.Muted)
+    }
 }
+
+private fun modeLabel(mode: TaskMode): Int =
+    when (mode) {
+        TaskMode.Code -> R.string.newtask_mode_code
+        TaskMode.Research -> R.string.newtask_mode_research
+        TaskMode.Epic -> R.string.newtask_mode_epic
+        TaskMode.Plain -> R.string.newtask_mode_plain
+    }
 
 @Composable
 private fun engineText(task: NewTask): String {
@@ -296,15 +327,18 @@ private fun Files(task: NewTask, editable: Boolean) {
 
 /** What stands in the way, or how the start is going, next to the button. */
 @Composable
-private fun Footer(dictations: Dictations, voice: Dictation, task: NewTask) =
+private fun Footer(dictations: Dictations, voice: Dictation, task: NewTask, onExplain: (Explanation) -> Unit) =
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val starting = task.starting
         val blocker = task.blocker
         val ready = blocker == null && !voice.active
-        if (starting != null) Progress(starting)
+        if (starting != null) Progress(starting, task.draft.repo.orEmpty())
         else {
             DictationBar(dictations, voice, enabled = true)
-            (task.outcome as? Outcome.Failed)?.let { StatusLine(problemText(it.problem), Palette.Red) }
+            val failed = task.outcome as? Outcome.Failed
+            if (failed != null) StatusLine(problemText(failed.problem, failed.machine), Palette.Red)
+            // The refused start has just said what the machine lacks.
+            if ((failed?.problem as? StartProblem.Refused)?.machine == null) Placed(task, onExplain)
             if (blocker != null) StatusLine(blockerText(blocker, task), Palette.Muted)
             // An unanswered attempt is only repeated as it was.
             if (task.holdLikely && task.draft.attempt == null) {
@@ -315,7 +349,7 @@ private fun Footer(dictations: Dictations, voice: Dictation, task: NewTask) =
     }
 
 @Composable
-private fun Progress(starting: Starting) {
+private fun Progress(starting: Starting, repo: String) {
     val seconds by
         produceState(0L, starting.since) {
             while (true) {
@@ -325,7 +359,11 @@ private fun Progress(starting: Starting) {
         }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
-            StatusLine(stringResource(phaseLabel(starting.phase)), Palette.Amber)
+            // Another machine doesn't report how far it is.
+            StatusLine(
+                starting.machine?.let { text(MachineWords.sending(it, starting.clones, repo)) } ?: stringResource(phaseLabel(starting.phase)),
+                Palette.Amber,
+            )
         }
         // Not read out every second.
         Text(stringResource(R.string.newtask_spawn_seconds, seconds.toString()), Modifier.clearAndSetSemantics {}, color = Palette.Muted)
@@ -370,4 +408,6 @@ private fun blockerText(blocker: Blocker, task: NewTask): String =
         Blocker.Loading -> stringResource(R.string.android_newtask_loading)
         Blocker.BaseMissing -> stringResource(R.string.newtask_readiness_base_missing)
         Blocker.EmptyPrompt -> stringResource(R.string.newtask_readiness_empty_prompt)
+        Blocker.RequirementsUnclear -> stringResource(R.string.newtask_readiness_requirements_unclear)
+        Blocker.RequirementsPending -> stringResource(R.string.newtask_readiness_requirements_pending)
     }

@@ -48,6 +48,8 @@ fun NewTaskSheet(sheet: NewTaskSheet, task: NewTask, onDismiss: () -> Unit) =
             NewTaskSheet.Branch -> BranchSheet(task, onDismiss)
             NewTaskSheet.Issue -> IssueSheet(task, onDismiss)
             NewTaskSheet.Engine -> EngineSheet(task)
+            NewTaskSheet.RunOn -> RunOnSheet(task, onDismiss)
+            NewTaskSheet.Requirement -> RequirementSheet(task, onDismiss)
         }
     }
 

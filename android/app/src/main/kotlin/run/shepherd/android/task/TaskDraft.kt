@@ -7,10 +7,13 @@ import java.util.UUID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import run.shepherd.android.api.models.AgentProvider
+import run.shepherd.android.api.models.Capability
 import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.Effort
 import run.shepherd.android.api.models.Issue
 import run.shepherd.android.api.models.IssueRef
+import run.shepherd.android.api.models.SessionHost
+import run.shepherd.android.api.models.TaskTarget
 import run.shepherd.android.client.ShepherdJson
 
 /** An attached issue. [prompt] is what the task says when the operator writes nothing. */
@@ -21,7 +24,17 @@ data class LinkedIssue(val ref: IssueRef, val prompt: String) {
 }
 
 /** A start without a clear answer. Sending exactly this again can't start a second task. */
-@Serializable data class Attempt(val key: String, val spawnId: String, val request: CreateSessionRequest)
+@Serializable
+data class Attempt(
+    val key: String,
+    val spawnId: String,
+    val request: CreateSessionRequest,
+    /** The machine it went to, if that wasn't the server itself. */
+    val machine: String? = null,
+)
+
+/** The other text, next to the prompt: the original, or the [brief] that replaced it. */
+@Serializable data class KeptPrompt(val text: String, val brief: Boolean)
 
 /** A task that wasn't started yet. What the operator didn't pick is null and follows the repo. */
 @Serializable
@@ -39,13 +52,33 @@ data class TaskDraft(
     val autopilot: Boolean? = null,
     val attachments: List<Attachment> = emptyList(),
     val attempt: Attempt? = null,
+    /** Null follows the prompt. */
+    val mode: TaskMode? = null,
+    /** Null is Automatic: the server chooses. */
+    val target: SessionHost? = null,
+    /** Null leaves it to the server to read them from the task. */
+    val requirements: List<Capability>? = null,
+    val kept: KeptPrompt? = null,
 ) {
     /** Whether there is something to lose. */
     val hasContent: Boolean
-        get() = prompt.isNotBlank() || issue != null || attachments.isNotEmpty() || attempt != null
+        get() = prompt.isNotBlank() || issue != null || attachments.isNotEmpty() || attempt != null || kept != null
 
-    /** Plan gate and autopilot are sent only when picked: the server knows the repo's own setting. */
-    fun request(repo: String, baseBranch: String, run: RunSelection, force: Boolean): CreateSessionRequest =
+    val taskMode: TaskMode
+        get() = mode ?: TaskMode.of(prompt)
+
+    /**
+     * Plan gate and autopilot are sent only when picked: the server knows the repo's own setting. Without planned
+     * code there is nothing for them to guard. [machine] is null for Automatic.
+     */
+    fun request(
+        repo: String,
+        baseBranch: String,
+        run: RunSelection,
+        force: Boolean,
+        machine: String? = null,
+        requirements: List<Capability> = emptyList(),
+    ): CreateSessionRequest =
         CreateSessionRequest(
             repoPath = repo,
             baseBranch = baseBranch,
@@ -55,8 +88,13 @@ data class TaskDraft(
             effort = Effort.entries.firstOrNull { it.value == run.effort },
             images = attachments.mapNotNull { it.path }.ifEmpty { null },
             attachmentNames = attachments.filter { it.path != null }.map { it.name }.ifEmpty { null },
-            planGateEnabled = planGate,
-            autopilotEnabled = autopilot,
+            planGateEnabled = if (taskMode.guarded) planGate else false,
+            autopilotEnabled = if (taskMode.guarded) autopilot else false,
+            research = true.takeIf { taskMode == TaskMode.Research },
+            epicAuthoring = true.takeIf { taskMode == TaskMode.Epic },
+            plain = true.takeIf { taskMode == TaskMode.Plain },
+            target = machine?.let(::TaskTarget),
+            requirements = requirements.ifEmpty { null },
             force = true.takeIf { force },
             issueRef = issue?.ref,
         )

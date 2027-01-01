@@ -30,6 +30,7 @@ import run.shepherd.android.R
 import run.shepherd.android.actions.ActionRules
 import run.shepherd.android.actions.ActionSituation
 import run.shepherd.android.actions.SessionAction
+import run.shepherd.android.api.models.RemoteDispatch
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.epics.EpicChain
 import run.shepherd.android.epics.EpicGroup
@@ -201,6 +202,8 @@ data class HerdUiState(
     val refreshing: Boolean = false,
     /** The merged ones among the sessions shown, without those of an epic. */
     val merged: List<SessionKey> = emptyList(),
+    /** Tasks that wait for a machine, by server. Only among all sessions: they have no repository to filter by. */
+    val waiting: Map<UUID, List<RemoteDispatch>> = emptyMap(),
 ) {
     /** There is more than one, so what belongs to one of them has to say so. */
     val several: Boolean
@@ -287,6 +290,9 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
     }
     shown += shownMirrored
     val stages = shown.filter { it.key !in members }.groupBy { it.stage }
+    val waiting =
+        if (controls.lens != HerdLens.All || repo != null) emptyMap()
+        else sources.associate { it.server to it.feed.herd.dispatches }.filterValues { it.isNotEmpty() }
     val content =
         when {
             sources.none { it.feed.loaded } ->
@@ -294,7 +300,8 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
                     if (problems.isEmpty() || null in problems) HerdContent.Loading else HerdContent.Failed(problems.first()!!)
                 }
             // Another server may have some, so this isn't an empty list. Its own line says what is missing.
-            shown.isEmpty() && epicSections.isEmpty() && !sources.all { it.feed.loaded } -> HerdContent.Sections(emptyList())
+            shown.isEmpty() && epicSections.isEmpty() && (waiting.isNotEmpty() || !sources.all { it.feed.loaded }) ->
+                HerdContent.Sections(emptyList())
             shown.isEmpty() && epicSections.isEmpty() ->
                 HerdContent.Empty(
                     when {
@@ -327,6 +334,7 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
         refreshing = sources.any { it.feed.refreshing },
         // A server ends only its own.
         merged = stages[HerdStage.Merged].orEmpty().filter { it.machine == null }.map { it.key },
+        waiting = waiting,
     )
 }
 

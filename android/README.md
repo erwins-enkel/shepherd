@@ -5,8 +5,8 @@ A native app for running Shepherd from an Android phone, modelled on the iPhone 
 connection. Today it signs in to several servers by QR code or password, stays signed in, and shows
 their sessions and those of the machines connected to them in one live list, grouped and marked as on the
 iPhone. A session opens with its chat, activity and info,
-and takes replies and answers. A new task starts with a prompt, options and attachments. Push
-notifications tell when a session needs the operator. What else exists is in the
+and takes replies and answers. A new task starts with a prompt, options and attachments, here or on a connected
+machine. Push notifications tell when a session needs the operator. What else exists is in the
 [parity table](#parity-with-the-iphone-app).
 
 ## Requirements
@@ -19,13 +19,13 @@ Bun is not needed to build the app.
 
 ## Layout
 
-| Path             | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app/`           | The Compose app: `server/` holds sign-in, storage and connections, `herd/` the rules for groups, badges and progress, `chat/` the conversation, its Markdown and drafts, `steers/` the saved steers, `prompts/` questions and terminal prompts, `actions/` what the operator does to a session, `merge/` the rules for pull requests and artifacts, `task/` the new task with its draft and attachments, `queues/` what could start next, what is finished and what is still owed, `push/` the notifications, `ui/` the screens |
-| `client/`        | The generated API client, its JSON settings and helpers the contract can't express                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `build-logic/`   | The Gradle task that turns `ui/messages` into string resources                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `parity/`        | What the iPhone app does and how far Android is, one file per area                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `release-notes/` | What testers read in Google Play, one file per change                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Path             | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/`           | The Compose app: `server/` holds sign-in, storage and connections, `herd/` the rules for groups, badges and progress, `chat/` the conversation, its Markdown and drafts, `steers/` the saved steers, `prompts/` questions and terminal prompts, `actions/` what the operator does to a session, `merge/` the rules for pull requests and artifacts, `task/` the new task with its draft and attachments, `machines/` the words for where a task runs and the tasks that wait, `queues/` what could start next, what is finished and what is still owed, `push/` the notifications, `ui/` the screens |
+| `client/`        | The generated API client, its JSON settings and helpers the contract can't express                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `build-logic/`   | The Gradle task that turns `ui/messages` into string resources                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `parity/`        | What the iPhone app does and how far Android is, one file per area                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `release-notes/` | What testers read in Google Play, one file per change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 ## Build and test
 
@@ -166,6 +166,19 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   server is removed.
 - **Models and efforts** in `RunConfig` mirror the server's lists. `bun run check:model-mirror` compares
   them.
+
+## Where a task runs, and sharpening it
+
+- **The server decides where a task runs.** `RunOn` asks it for a preview and, if it wants that, has the prompt
+  read for what the task needs. Each answer counts only for exactly the input it was asked for. Start waits for
+  both. The app shows the choice, its reason and what a machine lacks (`MachineWords`), and never picks one.
+- **A failed check is shown**, never read as "no other machines". Only a 404 or 403 means the server offers no
+  choice. A capability this app doesn't know makes the reading fail instead of being dropped.
+- **Waiting tasks** are in `HerdData.dispatches` and above the sections of the All view. `WaitingTasks` cancels or
+  redirects them. `remote:dispatch` names a machine but belongs to the server that sent it.
+- **Shaping** changes the prompt only when the brief is accepted. The other text stays in `TaskDraft.kept`, and a
+  button swaps the two. A change to what the round was about ends it.
+- **Ported from Swift**, test cases included: `RunOnModel`, `RemoteDispatches`, the shape rules and `PromptCoach`.
 
 ## Questions and terminal prompts
 

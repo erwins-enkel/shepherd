@@ -28,6 +28,7 @@ import run.shepherd.android.api.models.Settings
 import run.shepherd.android.api.models.UsageLimits
 import run.shepherd.android.client.CreateSessionResult
 import run.shepherd.android.client.createSessionResult
+import run.shepherd.android.machines.MachineRefusal
 
 /** What became of a start. */
 sealed interface StartResult {
@@ -41,8 +42,11 @@ sealed interface StartResult {
 }
 
 sealed interface StartProblem {
-    /** Shepherd said no, in its own words. Nothing was started. [invalid]: it didn't accept the request itself. */
-    data class Refused(val reason: String, val invalid: Boolean = false) : StartProblem
+    /**
+     * Shepherd said no, in its own words. Nothing was started. [invalid]: it didn't accept the request itself.
+     * [machine]: no machine takes the task, or the chosen one doesn't.
+     */
+    data class Refused(val reason: String, val invalid: Boolean = false, val machine: MachineRefusal? = null) : StartProblem
 
     /** The request didn't get to a Shepherd. */
     data class NotReached(val problem: ServerProblem) : StartProblem
@@ -171,7 +175,7 @@ internal constructor(
                 onSignInExpired()
                 StartProblem.SignInExpired
             }
-            else -> StartProblem.Refused(refusal.error, invalid = e.code() == 400)
+            else -> StartProblem.Refused(refusal.error, invalid = e.code() == 400, machine = refusal.placement)
         }
     }
 

@@ -131,6 +131,8 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   does it with a keyboard, also over an open session or epic. TalkBack has both as actions of the list's heading.
 - **`CommandBar`** is ported from Swift (`IOSCommandBarPresentation`), test cases included. Unlike the iPhone
   app it searches every session that isn't archived, whatever view and repository are picked.
+- **Shelve** is there for the open session if its menu has it (`CommandSession.shelved`). It ranks a little lower:
+  the German title starts with the task number, and the keyboard's action key would shelve instead of open.
 - **Pins** (`CommandPins`) belong to the app, not to a server: at most nine. A pinned session goes only when its
   server is live and no longer lists it.
 - **The app icon's menu** is `res/xml/shortcuts.xml`, with a copy in `src/debug` for the other package name.

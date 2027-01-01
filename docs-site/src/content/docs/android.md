@@ -45,7 +45,8 @@ phone need it.
 - **Sessions:** a live list with groups and filters for repository, status and origin. Tap a number
   at the top to see only those sessions. A command bar finds sessions, repositories and actions.
   Pull the list down to open it.
-- **Shelve:** press and hold a session, or open its menu, to put it aside. It waits in a folded
+- **Shelve:** press and hold a session, or open its menu, to put it aside. The command bar does it for the
+  open session. It waits in a folded
   **Shelved** group at the bottom until you unshelve it, also when you shelved it in the browser.
 - **Chat:** read the conversation, reply with text, photos, files or your voice, and send saved
   steers.

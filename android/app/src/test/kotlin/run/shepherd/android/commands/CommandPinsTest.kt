@@ -63,7 +63,7 @@ class CommandPinsTest {
         assertTrue(CommandPinSources().keeps(pin))
         val loaded = CommandPinSources(mapOf(a to setOf("local", "remote"), b to setOf("missing")))
         assertFalse(loaded.keeps(pin))
-        for (kept in listOf("s:$a/local", "s:$a/remote", "s:$b/missing", "s:${UUID(0, 3)}/unknown", "r:missing", "l:All", "c:newTask", "c:nextNeedsYou", "c:servers"))
+        for (kept in listOf("s:$a/local", "s:$a/remote", "s:$b/missing", "s:${UUID(0, 3)}/unknown", "r:missing", "l:All", "c:newTask", "c:nextNeedsYou", "c:servers", "c:shelve", "c:unshelve"))
             assertTrue(loaded.keeps(kept), kept)
         for (dropped in listOf("l:Removed", "c:removed", "d:docs", "s:no-server/x", "s:$a", "")) assertFalse(loaded.keeps(dropped), dropped)
         assertFalse(CommandPinSources(mapOf(a to emptySet())).keeps(pin))

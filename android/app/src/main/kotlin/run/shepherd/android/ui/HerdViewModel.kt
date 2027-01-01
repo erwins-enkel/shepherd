@@ -436,7 +436,7 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
         settles =
             if (controls.lens != HerdLens.All || picking) emptyList()
             else notes.unlisted().filter { repo == null || HerdPartition.repoName(it.repo) == repo.name },
-        searchable = present.map(::searchable),
+        searchable = present.map { searchable(it, now) },
         pinSources =
             CommandPinSources(
                 sources
@@ -450,8 +450,9 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
 }
 
 /** It needs the operator when blocked, or stopped on the way with nothing going on (`IOSCommandBarContext.swift`), unless shelved. */
-private fun searchable(at: Listed): CommandSession {
+private fun searchable(at: Listed, now: Long): CommandSession {
     val shown = at.herd.shown(at.session)
+    val offered = ActionSituation.of(at.source.feed, at.session.id, now)?.let(ActionRules::offered).orEmpty()
     return CommandSession(
         at.key,
         at.session.name,
@@ -463,6 +464,7 @@ private fun searchable(at: Listed): CommandSession {
             at.stage != HerdStage.Shelved &&
                 (shown == SessionStatus.blocked || (at.session.autopilotPaused && shown != SessionStatus.running)),
         at.session.updatedAt,
+        shelved = if (SessionAction.Shelve in offered) at.session.shelved == true else null,
     )
 }
 

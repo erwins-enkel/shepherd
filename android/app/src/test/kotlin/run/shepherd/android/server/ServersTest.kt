@@ -10,6 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -519,5 +520,25 @@ class ServersTest {
         runBlocking { servers.disconnect(servers.connection().profile.id) }
         for (known in listOf(servers, start()))
             assertEquals(Identity("me", relaysPush = true), known.state.value.parked.single().identity.state.value)
+    }
+
+    @Test
+    fun `a name of the operator's own stays over a restart, a new sign-in and a disconnect`() = runBlocking {
+        val servers = both()
+        val id = servers.of(server).id
+        val open = servers.state.value.connection(id)
+        assertNull(servers.rename(id, "  Studio "))
+        assertEquals("Studio", servers.of(server).name)
+        // The screens keep what they have open.
+        assertSame(open, servers.state.value.connection(id))
+        assertEquals("Studio", open?.profile?.name)
+        assertNull(servers.disconnect(id))
+        assertNull(servers.pair(link()))
+        assertEquals("Studio", servers.of(server).name)
+        val again = start()
+        again.await { it.restored }
+        assertEquals("Studio", again.state.value.connection(id)?.profile?.name)
+        assertNull(again.rename(id, " "))
+        assertEquals(ServerProfile.hostName(server.url), again.of(server).name)
     }
 }

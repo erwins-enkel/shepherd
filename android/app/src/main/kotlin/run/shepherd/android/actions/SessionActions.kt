@@ -331,7 +331,7 @@ class SessionActions(
 class ServerActions(
     private val server: ActionServer,
     private val feed: SessionFeed,
-    serverName: String,
+    serverName: () -> String,
     /** On the main thread. */
     private val scope: CoroutineScope,
     private val now: () -> Long,

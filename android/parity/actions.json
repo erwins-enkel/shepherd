@@ -46,7 +46,7 @@
         "Steers/IOSSteerViews.swift"
       ],
       "status": "partial",
-      "reason": "Sending, editing, sorting and deleting work. Icon-only chips and dictating a steer are missing. The terminal keys of the panel are left out with the terminal."
+      "reason": "Icon-only chips are missing. The terminal keys of the panel are left out with the terminal."
     }
   ]
 }

@@ -10761,6 +10761,7 @@
   "android_chat_not_reached": "Not sent. The agent isn't running or wasn't ready for input. Your draft is kept. Check the agent's prompt before you try again.",
   "android_chat_not_submitted": "Your message is in the agent's prompt but wasn't submitted. Submit it there in the browser. If you send it again here, the agent gets it twice.",
   "android_chat_unconfirmed": "The server didn't confirm your message. It may have arrived: check the conversation before you send it again.",
+  "android_chat_call_missing": "That call isn't in the loaded chat history. Older calls are in the terminal, which opens in the browser.",
   "android_chat_unavailable": "This session has no readable transcript.",
   "android_newtask_may_have_started": "The server didn't confirm the start. The task may be running: check the session list. If you start it again unchanged, it won't run twice.",
   "android_newtask_interrupted": "The start was cut off, but the task may be running: check the session list first. Starting it again can create a second task.",

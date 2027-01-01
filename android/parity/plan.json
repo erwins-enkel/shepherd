@@ -39,8 +39,7 @@
         "Plan/IOSBuildQueuePhoneState.swift",
         "Plan/IOSBuildQueueStepEditor.swift"
       ],
-      "status": "partial",
-      "reason": "The step editor has no voice input."
+      "status": "done"
     }
   ]
 }

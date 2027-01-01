@@ -12,8 +12,7 @@
       "id": "artifacts",
       "feature": "Artifact card",
       "ios": ["Merge/IOSArtifactCard.swift"],
-      "status": "partial",
-      "reason": "The jump to an artifact's place in the chat is missing."
+      "status": "done"
     },
     {
       "id": "review-feedback",

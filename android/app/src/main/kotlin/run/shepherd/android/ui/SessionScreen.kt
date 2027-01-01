@@ -46,6 +46,7 @@ import run.shepherd.android.actions.SessionActions
 import run.shepherd.android.api.models.PlanGate
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionStatus
+import run.shepherd.android.chat.SessionChat
 import run.shepherd.android.herd.GoalChip
 import run.shepherd.android.herd.HerdData
 import run.shepherd.android.herd.HerdPartition
@@ -127,14 +128,16 @@ fun SessionScreen(
                 ActionOutcome(actions, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             when {
                 session != null -> {
+                    val host = session.host?.instanceId
+                    val chat = remember(connection, id, host) { connection.chats.of(id, host) }
                     machine?.let { MachineLine(it) }
                     QueueBar(connection, id)
                     // While something is being typed, the conversation needs the space.
-                    if (pullRequest != null && !WindowInsets.isImeVisible) PullRequestBar(actions, pullRequest)
+                    if (pullRequest != null && !WindowInsets.isImeVisible) PullRequestBar(actions, pullRequest, chat::show)
                     if (pullRequest != null && !WindowInsets.isImeVisible) PulseStrip(actions, pullRequest, herd)
                     if (!WindowInsets.isImeVisible)
                         CodexSpeedStrip(connection, session, herd.activity[id]?.codexSpeedObserved, feed.live)
-                    Tabs(connection, actions, session, herd, onOpen)
+                    Tabs(connection, chat, actions, session, herd, onOpen)
                 }
                 feed.loaded ->
                     Column(Modifier.padding(16.dp)) {
@@ -196,11 +199,19 @@ private fun Goal(goal: GoalChip) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Tabs(connection: ServerConnection, actions: SessionActions, session: Session, herd: HerdData, onOpen: (String) -> Unit) {
+private fun Tabs(
+    connection: ServerConnection,
+    chat: SessionChat,
+    actions: SessionActions,
+    session: Session,
+    herd: HerdData,
+    onOpen: (String) -> Unit,
+) {
     val gate = herd.planGates[session.id]
     val tabs = SessionTab.of(session, gate)
     // Chosen once: a plan that starts waiting later doesn't take the screen away.
     var chosen by rememberSaveable { mutableStateOf(SessionTab.first(session, gate)) }
+    LaunchedEffect(chat.jump?.request) { if (chat.jump != null) chosen = SessionTab.Chat }
     val picked = chosen.takeIf { it in tabs } ?: tabs.first()
     SecondaryScrollableTabRow(
         tabs.indexOf(picked),
@@ -221,10 +232,10 @@ private fun Tabs(connection: ServerConnection, actions: SessionActions, session:
     when (picked) {
         SessionTab.Chat -> {
             if (!WindowInsets.isImeVisible && session.status != SessionStatus.archived) ProgressLine(actions, session, herd)
-            ChatView(connection, session, onOpen)
+            ChatView(connection, chat, session, onOpen)
         }
         SessionTab.Plan -> PlanView(connection, session.id, onOpen)
-        SessionTab.Activity -> ActivityView(connection, session.id, session.host?.instanceId)
+        SessionTab.Activity -> ActivityView(connection, session.id, session.host?.instanceId, chat::show)
         SessionTab.Info -> InfoView(connection, session, herd)
     }
 }

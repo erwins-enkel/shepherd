@@ -10761,6 +10761,7 @@
   "android_chat_not_reached": "Nicht gesendet. Der Agent läuft nicht oder war nicht bereit für eine Eingabe. Dein Entwurf bleibt erhalten. Sieh dir den Prompt des Agenten an, bevor du es erneut versuchst.",
   "android_chat_not_submitted": "Deine Nachricht steht im Prompt des Agenten, wurde aber nicht abgeschickt. Schick sie dort im Browser ab. Wenn du sie hier noch einmal sendest, bekommt der Agent sie doppelt.",
   "android_chat_unconfirmed": "Der Server hat deine Nachricht nicht bestätigt. Sie kann angekommen sein: Sieh in der Unterhaltung nach, bevor du sie noch einmal sendest.",
+  "android_chat_call_missing": "Der Aufruf liegt nicht im geladenen Chat-Verlauf. Ältere Aufrufe stehen im Terminal, das sich im Browser öffnet.",
   "android_chat_unavailable": "Für diese Session gibt es kein lesbares Transkript.",
   "android_newtask_may_have_started": "Der Server hat den Start nicht bestätigt. Die Aufgabe läuft vielleicht schon: Sieh in der Session-Liste nach. Wenn du sie unverändert erneut startest, läuft sie nicht doppelt.",
   "android_newtask_interrupted": "Der Start wurde unterbrochen, aber die Aufgabe läuft vielleicht schon: Sieh zuerst in der Session-Liste nach. Ein erneuter Start kann eine zweite Aufgabe anlegen.",

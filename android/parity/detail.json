@@ -12,8 +12,7 @@
       "id": "chat",
       "feature": "Read the conversation and reply",
       "ios": ["Sessions/IOSChatModel.swift", "Sessions/IOSChatView.swift"],
-      "status": "partial",
-      "reason": "The jump from an activity entry into the chat is missing."
+      "status": "done"
     },
     {
       "id": "reply-attachments",

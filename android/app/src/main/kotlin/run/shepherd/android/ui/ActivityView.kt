@@ -1,12 +1,14 @@
 package run.shepherd.android.ui
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -22,6 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -44,9 +48,9 @@ import run.shepherd.android.server.ServerConnection
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServerProblemException
 
-/** The agent's recent tool calls. [host]: the machine of a mirrored session. Read on entry, whenever the server reports activity, and on a pull. */
+/** The agent's recent tool calls. [onShow] goes to one in the chat. [host]: the machine of a mirrored session. Read on entry, whenever the server reports activity, and on a pull. */
 @Composable
-fun ActivityView(connection: ServerConnection, id: String, host: String?) {
+fun ActivityView(connection: ServerConnection, id: String, host: String?, onShow: (call: String) -> Unit) {
     var entries by remember { mutableStateOf<List<ActivityEntry>?>(null) }
     var problem by remember { mutableStateOf<ServerProblem?>(null) }
     var refreshing by remember { mutableStateOf(false) }
@@ -75,6 +79,7 @@ fun ActivityView(connection: ServerConnection, id: String, host: String?) {
     val herd = feed.herdOf(id)
     val subagents = remember(herd.subagents, id) { herd.subagents?.let { SubagentRow.of(it[id].orEmpty()) } }
     val time = DateFormat.getTimeFormat(LocalContext.current)
+    val show = stringResource(R.string.artifactrow_show_in_chat)
     PullToRefreshBox(refreshing, refresh, Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -93,7 +98,12 @@ fun ActivityView(connection: ServerConnection, id: String, host: String?) {
                 else ->
                     items(shown) { entry ->
                         SelectionContainer {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val call = entry.toolUseId
+                            Column(
+                                if (call == null) Modifier
+                                else Modifier.clickable(onClickLabel = show, role = Role.Button) { onShow(call) }.heightIn(min = 48.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
                                 Row(Modifier.fillMaxWidth()) {
                                     ToolName(entry, Modifier.weight(1f))
                                     Text(
@@ -101,6 +111,8 @@ fun ActivityView(connection: ServerConnection, id: String, host: String?) {
                                         color = Palette.Muted,
                                         style = MaterialTheme.typography.labelMedium,
                                     )
+                                    if (call != null)
+                                        Text(" ›", Modifier.clearAndSetSemantics {}, color = Palette.Amber, style = MaterialTheme.typography.labelMedium)
                                 }
                                 Text(entry.summary, color = Palette.Ink, style = MaterialTheme.typography.bodyMedium)
                             }

@@ -452,12 +452,17 @@ class HerdViewModel(
     }
 
     private fun source(connection: ServerConnection): Flow<HerdSource> =
-        combine(connection.feed.state, connection.epics.directory.entries, connection.identity.state) { feed, epics, identity ->
+        combine(connection.feed.state, connection.epics.directory.entries, connection.identity.state, name(connection)) { feed, epics, identity, name ->
             val id = connection.profile.id
             // The next outage is news again.
             if (feed.live && id in controls.value.dismissed) controls.update { it.copy(dismissed = it.dismissed - id) }
-            HerdSource(id, connection.profile.name, identity?.instance, feed, epics)
+            HerdSource(id, name, identity?.instance, feed, epics)
         }
+
+    private fun name(connection: ServerConnection): Flow<String> =
+        servers.state
+            .map { known -> (known.profiles.firstOrNull { it.id == connection.profile.id } ?: connection.profile).name }
+            .distinctUntilChanged()
 
     /** Ages, activity and merge marks change without a word from the server. */
     private fun ticks(): Flow<Unit> = flow {

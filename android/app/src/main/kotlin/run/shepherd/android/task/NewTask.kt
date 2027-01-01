@@ -41,7 +41,7 @@ data class Starting(val spawnId: String, val since: Long, val phase: SpawnPhase?
 sealed interface Outcome {
     data class Started(val session: String) : Outcome
 
-    /** It runs on [machine], and this app can't show it. */
+    /** It runs on [machine]. This server lists it only once that one reported it. */
     data class Elsewhere(val machine: String) : Outcome
 
     data class Held(val task: HeldTask) : Outcome

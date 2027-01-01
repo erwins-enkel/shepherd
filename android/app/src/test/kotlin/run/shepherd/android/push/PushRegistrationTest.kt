@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -30,6 +31,7 @@ import run.shepherd.android.api.models.PushSubscriptionRequest
 import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.client.shepherdApi
 import run.shepherd.android.server.FakeShepherd
+import run.shepherd.android.server.Identity
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.refusal
 
@@ -349,5 +351,76 @@ class PushRegistrationTest {
     private companion object {
         val ALL = PushCategories(agent = true, reviews = true, ci = true)
         const val OK = """{"ok":true}"""
+    }
+
+    private val desk = PushDesk(phone, store)
+    private val identity = MutableStateFlow<Identity?>(null)
+    private val relaying by lazy {
+        PushRegistration(profile, shepherdApi(server.url, OkHttpClient()), phone, store, scope, 5.seconds, desk, identity) { expired = true }
+            .also { registration -> phone.onRegister = { _, _ -> registration.arrived(address("e1")) } }
+    }
+    private val other = UUID.randomUUID()
+
+    private fun relaying() {
+        relaying.follow(visible, reachable)
+        visible.value = true
+        relaying.await { it is PushState.Active }
+    }
+
+    private fun nextSubscribe() = server.awaitRequest("POST /api/push/subscribe").substringAfter("\"locale\":\"en\"")
+
+    @Test
+    fun `a server that passes on is told who sends itself, and again when that changes`() {
+        desk.sends(other, "other")
+        identity.value = Identity("me", relaysPush = true)
+        relaying()
+        assertEquals(""","coveredInstances":["other"],"relayRemote":true}""", nextSubscribe())
+        desk.sends(other, null)
+        assertEquals(""","coveredInstances":[],"relayRemote":true}""", nextSubscribe())
+        relaying.setRelays(false)
+        assertEquals(""","coveredInstances":[],"relayRemote":false}""", nextSubscribe())
+        assertFalse(store.relays(profile))
+        relaying.await { it is PushState.Active }
+    }
+
+    @Test
+    fun `an older server gets no fields it doesn't know`() {
+        desk.sends(other, "other")
+        for (known in listOf(null, Identity("me", relaysPush = null), Identity("me", relaysPush = false))) identity.value = known
+        relaying()
+        assertEquals("}", nextSubscribe())
+    }
+
+    @Test
+    fun `only a server that registered this phone counts as sending`() {
+        identity.value = Identity("me", relaysPush = false)
+        server.on("POST /api/push/subscribe", 502)
+        relaying.follow(visible, reachable)
+        visible.value = true
+        relaying.await { it is PushState.Failed }
+        assertEquals(emptyMap(), store.direct())
+        server.acceptPush()
+        relaying.refresh()
+        relaying.await { it is PushState.Active }
+        assertEquals(mapOf(profile to "me"), store.direct())
+        // It still has the phone, whatever a later attempt says.
+        server.on("GET /api/push/prefs", 502)
+        relaying.refresh()
+        relaying.await { it is PushState.Failed }
+        assertEquals(mapOf(profile to "me"), store.direct())
+        server.on("GET /api/push/vapid", 200, """{"publicKey":null}""")
+        relaying.refresh()
+        relaying.await { it == PushState.ServerWithoutPush }
+        assertEquals(emptyMap(), store.direct())
+    }
+
+    @Test
+    fun `who the server is may turn out after it registered, and is forgotten with it`() {
+        relaying()
+        assertEquals(emptyMap(), store.direct())
+        identity.value = Identity("me", relaysPush = false)
+        runBlocking { withTimeout(5_000) { desk.direct.first { it == mapOf(profile to "me") } } }
+        relaying.end()
+        assertEquals(emptyMap(), desk.direct.value)
     }
 }

@@ -18,6 +18,7 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.ChatStore
 import run.shepherd.android.dictation.VoicePhone
+import run.shepherd.android.push.PushDesk
 import run.shepherd.android.push.PushPhone
 import run.shepherd.android.push.PushStore
 import run.shepherd.android.task.DraftStore
@@ -97,6 +98,8 @@ class Servers(
 ) {
     private val mutableState = MutableStateFlow(ServersState())
     private val changes = ConcurrentHashMap<HttpUrl, Mutex>()
+
+    private val desk = PushDesk(phone, pushes)
 
     /** Held while the saved list changes, never during a request. */
     private val saving = Mutex()
@@ -244,8 +247,8 @@ class Servers(
         }
         // A revoked token that couldn't be deleted is of no use to anyone.
         val gone = rewrite { all -> all.filter { it.id != profile.id } }
-        connection?.let(::end)
         mutableState.update { it.with(profile, problem?.let(ServersNotice::NotRevoked)) }
+        connection?.let(::end)
         chats.forget(profile.id)
         drafts.forget(profile.id)
         return if (gone) null else SignInProblem.NotStored
@@ -254,7 +257,7 @@ class Servers(
     fun dismiss(notice: ServerNotice) = mutableState.update { it.copy(notices = it.notices - notice) }
 
     private fun open(profile: ServerProfile, credential: StoredCredential): ServerConnection {
-        val connection = ServerConnection(profile, credential, http, chats, drafts, phone, pushes, voice, { identified(profile.id, it) })
+        val connection = ServerConnection(profile, credential, http, chats, drafts, phone, pushes, voice, desk, { identified(profile.id, it) })
         if (profile.connected) {
             connection.check()
             connection.follow(phase)
@@ -267,8 +270,9 @@ class Servers(
                     if (state.first { it.restored }.signedIn(profile.id) === connection) {
                         // A dead token that can't be deleted is refused again at the next start.
                         forget(profile.id)
-                        end(connection)
+                        // Said before it leaves the list, so that it never just vanishes.
                         mutableState.update { it.with(profile, ServersNotice.SignInExpired) }
+                        end(connection)
                     }
                 }
             }

@@ -63,7 +63,7 @@ fun SessionCardView(
     val card = row.card
     val tag = row.stageTag?.let { stringResource(it) }
     val open = rememberLinkOpener()
-    val description = listOfNotNull(description(card, tag), row.chain?.let { text(EpicText.chain(it)) }).joinToString(". ")
+    val description = listOfNotNull(description(row, tag), row.chain?.let { text(EpicText.chain(it)) }).joinToString(". ")
     val actions =
         card.badges.mapNotNull { badge ->
             badge.link?.let { link ->
@@ -138,7 +138,7 @@ fun SessionCardView(
             horizontalArrangement = Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(metadata(card), color = Palette.Muted, style = MaterialTheme.typography.bodySmall)
+            Text(metadata(row), color = Palette.Muted, style = MaterialTheme.typography.bodySmall)
             Progress(card.progress)
         }
         row.chain?.let { ChainStrip(it) }
@@ -149,10 +149,20 @@ fun SessionCardView(
 @Composable
 private fun lines(count: Int): Int = if (LocalDensity.current.fontScale >= 1.5f) Int.MAX_VALUE else count
 
-@Composable private fun metadata(card: SessionCard) = card.metadata.map { text(it) }.joinToString(" · ")
+@Composable
+private fun metadata(row: HerdRow): String {
+    val since = row.origin.disconnectedSince
+    val origin =
+        listOfNotNull(
+            row.origin.server?.let { stringResource(R.string.native_ios_server_hint, it) },
+            since?.let { stringResource(R.string.remote_disconnected_line, asOf(LocalContext.current, it)) },
+        )
+    return (row.card.metadata.map { text(it) } + origin).joinToString(" · ")
+}
 
 @Composable
-private fun description(card: SessionCard, tag: String?): String {
+private fun description(row: HerdRow, tag: String?): String {
+    val card = row.card
     val badges = card.badges.map { badge -> (listOf(badge.text) + badge.markers.map { it.text }).map { text(it) } }
     val progress = card.progress.description.map { text(it) }
     return listOfNotNull(
@@ -165,7 +175,7 @@ private fun description(card: SessionCard, tag: String?): String {
             // A finished pull request is the status already.
             progress.joinToString(", ").takeIf { card.progress.info.terminal == null },
             if (card.heartbeat.isEmpty()) null else stringResource(HerdHeartbeat.label(card.heartbeat)),
-            metadata(card),
+            metadata(row),
         )
         .filter { it.isNotEmpty() }
         .joinToString(". ")

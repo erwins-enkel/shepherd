@@ -16,7 +16,7 @@ class PushNoteTest {
     fun `reads what the server sends and ignores the rest`() {
         val sent =
             """{"title":"Fix login — needs you","body":"Waiting on your input.","sessionId":"s1","kind":"blocked","tag":"s1","instanceId":"i","badge":2}"""
-        assertEquals(PushNote("Fix login — needs you", "Waiting on your input.", "s1", "s1"), note(sent))
+        assertEquals(PushNote("Fix login — needs you", "Waiting on your input.", "s1", "s1", "i"), note(sent))
     }
 
     @Test
@@ -33,12 +33,20 @@ class PushNoteTest {
     }
 
     @Test
+    fun `one session's notes belong together, whoever sent them`() {
+        val note = PushNote("a", sessionId = "s1", tag = "s1", instanceId = "i")
+        assertEquals(NoteTags.note(server, note), NoteTags.note(UUID.randomUUID(), note))
+        assertNotEquals(NoteTags.note(server, note), NoteTags.note(server, note.copy(instanceId = "j")))
+        assertEquals("$server", note.copy(instanceId = "").owner(server))
+    }
+
+    @Test
     fun `only the same tag of the same server replaces`() {
         val waiting = PushNote("a", sessionId = "s1", tag = "s1")
         assertEquals(NoteTags.note(server, waiting), NoteTags.note(server, waiting.copy(title = "b")))
         assertNotEquals(NoteTags.note(server, waiting), NoteTags.note(server, waiting.copy(tag = "ci:s1")))
         assertNotEquals(NoteTags.note(server, waiting), NoteTags.note(UUID.randomUUID(), waiting))
-        assertNotEquals(NoteTags.note(server, waiting), NoteTags.group(server, "s1"))
+        assertNotEquals(NoteTags.note(server, waiting), NoteTags.group("$server", "s1"))
     }
 
     @Test

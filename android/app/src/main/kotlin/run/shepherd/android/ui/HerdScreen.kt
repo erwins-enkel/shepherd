@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -31,7 +32,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,97 +51,126 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.util.UUID
+import kotlinx.coroutines.delay
 import run.shepherd.android.R
 import run.shepherd.android.actions.ClearMerged
 import run.shepherd.android.actions.SessionAction
 import run.shepherd.android.actions.SessionActions
-import run.shepherd.android.epics.EpicKey
 import run.shepherd.android.herd.HerdLens
 import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.HerdStage
 import run.shepherd.android.herd.HerdStatus
+import run.shepherd.android.herd.SessionKey
 import run.shepherd.android.server.ServerConnection
 
-private enum class NextSheet { Sort, Filter }
+/** Gives the rows of one server keys of their own: two servers may have the same session, task or repository. */
+private class ServerRows(private val list: LazyListScope, private val server: UUID) : LazyListScope by list {
+    override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) =
+        list.item(key?.let { "$server $it" }, contentType, content)
 
-/** The home screen: what there is to do and what was done on the server this phone is signed in to. */
+    override fun items(
+        count: Int,
+        key: ((index: Int) -> Any)?,
+        contentType: (index: Int) -> Any?,
+        itemContent: @Composable LazyItemScope.(index: Int) -> Unit,
+    ) = list.items(count, key?.let { { index -> "$server ${it(index)}" } }, contentType, itemContent)
+}
+
+/** What [connection] shows while [lens] is on the screen is kept up to date. */
 @Composable
-fun HerdScreen(
-    connection: ServerConnection,
-    model: HerdViewModel,
-    onOpen: (String) -> Unit,
-    onRecap: (String) -> Unit,
-    onEpic: (EpicKey) -> Unit,
-    onNew: () -> Unit,
-    onSettings: () -> Unit,
-) {
-    val state by model.state.collectAsStateWithLifecycle()
-    var pickingRepo by rememberSaveable { mutableStateOf(false) }
+private fun Follow(connection: ServerConnection, lens: HerdLens, history: Boolean) {
     val queues = remember(connection) { connection.queues }
-    val lens = state.controls.lens
     LifecycleStartEffect(queues, lens) {
         queues.show(lens)
         onStopOrDispose { queues.hide(lens) }
     }
     val finished = remember(connection) { connection.epics.completed }
-    // Done has the finished sessions and the finished epics.
-    var doneEpics by rememberSaveable { mutableStateOf(false) }
-    val history = lens == HerdLens.Done && doneEpics
     LifecycleStartEffect(finished, history) {
         if (history) finished.showHistory()
         onStopOrDispose { if (history) finished.hideHistory() }
     }
-    val feed by connection.feed.state.collectAsStateWithLifecycle()
-    var band by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val merged = remember(connection) { connection.actions }.merged
+    OnLeave(merged, merged::cancel)
+}
+
+/** The home screen: what there is to do and what was done on every connected server. [onNew] may name one. */
+@Composable
+fun HerdScreen(
+    connections: List<ServerConnection>,
+    model: HerdViewModel,
+    notices: @Composable () -> Unit,
+    onOpen: (SessionKey) -> Unit,
+    onRecap: (SessionKey) -> Unit,
+    onEpic: (ServerEpic) -> Unit,
+    onNew: (UUID?) -> Unit,
+    onSettings: () -> Unit,
+) {
+    val state by model.state.collectAsStateWithLifecycle()
+    var pickingRepo by rememberSaveable { mutableStateOf(false) }
+    val lens = state.controls.lens
+    // Done has the finished sessions and the finished epics.
+    var doneEpics by rememberSaveable { mutableStateOf(false) }
+    val history = lens == HerdLens.Done && doneEpics
+    for (connection in connections) key(connection) { Follow(connection, lens, history) }
+    val feeds = connections.associateWith { key(it) { it.feed.state.collectAsStateWithLifecycle().value } }
+    // By server; without an entry the band decides itself.
+    var bands by rememberSaveable { mutableStateOf(mapOf<UUID, Boolean>()) }
     val now = System.currentTimeMillis()
-    // Each view has its own repositories, also those without a session.
-    val repos =
+    val several = connections.size > 1
+
+    /** Each view has its own repositories, also those without a session. */
+    fun repoPaths(connection: ServerConnection): List<String> =
         when {
-            lens.ofSessions -> state.repos
-            history -> HerdPartition.chipsOf(finished.history.value.map { it.repoPath })
-            else -> HerdPartition.chipsOf(queues.repoPaths(lens))
+            lens.ofSessions -> feeds.getValue(connection).herd.let { herd -> herd.sessions.map { it.repoPath } + herd.completedEpics.orEmpty().map { it.repoPath } }
+            history -> connection.epics.completed.history.value.map { it.repoPath }
+            else -> connection.queues.repoPaths(lens)
         }
+    val repos = if (lens.ofSessions) state.repos else HerdPartition.chipsOf(connections.flatMap(::repoPaths))
     val repo = repos.firstOrNull { it.name == state.controls.repo }
-    var sheet by rememberSaveable(lens) { mutableStateOf<NextSheet?>(null) }
-    var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
-    val propose = taskProposal(connection) {
-        queues.issue.close()
-        queues.pullRequest.close()
-        onNew()
+
+    /** Where the picked repository is on that server: empty when none is picked, null when it has none of that name. */
+    fun picked(connection: ServerConnection): Set<String>? {
+        if (repo == null) return emptySet()
+        return repoPaths(connection).filter { HerdPartition.repoName(it) == repo.name }.toSet().ifEmpty { null }
     }
-    val refresh: () -> Unit =
-        when {
-            lens.ofSessions -> connection.feed::refresh
-            history -> ({ finished.history.read() })
-            else -> queues::refresh
-        }
+    var sorting by rememberSaveable(lens) { mutableStateOf(false) }
+    var filtering by rememberSaveable(lens) { mutableStateOf<UUID?>(null) }
+    var expanded by rememberSaveable { mutableStateOf(setOf<Pair<UUID, String>>()) }
+    val refresh: () -> Unit = {
+        for (connection in connections)
+            when {
+                lens.ofSessions -> connection.feed.refresh()
+                history -> connection.epics.completed.history.read()
+                else -> connection.queues.refresh()
+            }
+    }
     val refreshing =
         when {
             lens.ofSessions -> state.refreshing
-            history -> finished.history.loading
-            else -> queues.refreshing
+            history -> connections.any { it.epics.completed.history.loading }
+            else -> connections.any { it.queues.refreshing }
         }
-    val merged = remember(connection) { connection.actions }.merged
-    OnLeave(merged, merged::cancel)
     // The one card whose buttons are uncovered, and the one whose sheet is open.
-    var swiped by rememberSaveable { mutableStateOf<String?>(null) }
-    var ending by rememberSaveable { mutableStateOf<String?>(null) }
+    var swiped by rememberSaveable { mutableStateOf<SessionKey?>(null) }
+    var ending by rememberSaveable { mutableStateOf<SessionKey?>(null) }
     val list = rememberLazyListState()
     LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) swiped = null }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    connection.profile.name,
+                    connections.singleOrNull()?.profile?.name ?: stringResource(R.string.login_title),
                     Modifier.weight(1f).semantics { heading() },
                     color = Palette.Bright,
                     style = MaterialTheme.typography.titleLarge,
                 )
-                TextButton(onNew) { Text(stringResource(R.string.newtask_title)) }
+                TextButton({ onNew(null) }) { Text(stringResource(R.string.newtask_title)) }
                 TextButton(onSettings) { Text(stringResource(R.string.settings_title)) }
             }
-            // The error screen says the same with more detail.
-            if (!lens.ofSessions || state.content !is HerdContent.Failed) ConnectionLine(connection.profile.name, state.freshness)
+            Column(Modifier.padding(horizontal = 16.dp)) { notices() }
+            // With one server the error screen says the same with more detail.
+            if (several || !lens.ofSessions || state.content !is HerdContent.Failed) ServerLines(state, model::dismiss)
             PullToRefreshBox(refreshing, refresh, Modifier.fillMaxSize()) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
@@ -152,66 +184,89 @@ fun HerdScreen(
                             repo?.name,
                             onLens = model::pick,
                             onRepo = { pickingRepo = true },
-                            onLayout = { model.groupByRepo(connection, it) },
+                            onLayout = model::groupByRepo,
                         )
                     }
-                    if (lens != HerdLens.Done && lens != HerdLens.Open)
-                        landingBand(LandingRows(finished, feed, repo?.paths.orEmpty(), now, band, { band = it }, onOpen))
-                    when (lens) {
-                        HerdLens.Next ->
-                            nextView(
-                                queues,
-                                NextPicks(
-                                    repo?.name,
-                                    repo?.paths.orEmpty(),
-                                    state.controls.layout.nextSort,
-                                    expanded,
-                                    onExpand = { expanded = if (it in expanded) expanded - it else expanded + it },
-                                    onSort = { sheet = NextSheet.Sort },
-                                    onFilter = { sheet = NextSheet.Filter },
-                                    onOpenSession = onOpen,
-                                ),
-                            )
-                        HerdLens.Done -> {
-                            item("done kind") { DoneKinds(doneEpics) { doneEpics = it } }
-                            if (history) epicHistory(finished, repo?.name, repo?.paths.orEmpty(), feed.live, now)
-                            else doneView(queues, repo?.name, repo?.paths.orEmpty(), now, onRecap)
+                    if (lens == HerdLens.Done) item("done kind") { DoneKinds(doneEpics) { doneEpics = it } }
+                    for (connection in connections) {
+                        val server = connection.profile.id
+                        val paths = picked(connection) ?: continue
+                        val feed = feeds.getValue(connection)
+                        val queues = connection.queues
+                        val open = { id: String -> onOpen(SessionKey(server, id)) }
+                        with(ServerRows(this, server)) {
+                            if (several && !lens.ofSessions) item("name") { Title(connection.profile.name) }
+                            if (lens != HerdLens.Done && lens != HerdLens.Open)
+                                landingBand(
+                                    LandingRows(connection.epics.completed, feed, paths, now, bands[server], { bands = bands + (server to it) }, open),
+                                    connection.profile.name.takeIf { several },
+                                )
+                            when (lens) {
+                                HerdLens.Next ->
+                                    nextView(
+                                        queues,
+                                        NextPicks(
+                                            repo?.name,
+                                            paths,
+                                            state.controls.layout.nextSort,
+                                            expanded.filter { it.first == server }.map { it.second }.toSet(),
+                                            onExpand = { group ->
+                                                val at = server to group
+                                                expanded = if (at in expanded) expanded - at else expanded + at
+                                            },
+                                            onSort = { sorting = true },
+                                            onFilter = { filtering = server },
+                                            onOpenSession = open,
+                                        ),
+                                    )
+                                HerdLens.Done ->
+                                    if (history) epicHistory(connection.epics.completed, repo?.name, paths, feed.live, now)
+                                    else doneView(queues, repo?.name, paths, now) { onRecap(SessionKey(server, it)) }
+                                HerdLens.Open -> openView(queues, repo?.name, paths, now)
+                                HerdLens.All,
+                                HerdLens.Ready ->
+                                    connection.actions.merged.let { merged ->
+                                        merged.feedback?.let { item("clear merged outcome") { FeedbackLine(it) { merged.feedback = null } } }
+                                    }
+                            }
                         }
-                        HerdLens.Open -> openView(queues, repo?.name, repo?.paths.orEmpty(), now)
-                        HerdLens.All,
-                        HerdLens.Ready -> Unit
                     }
                     if (!lens.ofSessions) return@LazyColumn
-                    if (state.incomplete)
-                        item("incomplete") { Notice(stringResource(R.string.android_details_missing)) }
-                    merged.feedback?.let { item("clear merged outcome") { FeedbackLine(it) { merged.feedback = null } } }
                     val clear: @Composable () -> Unit = {
-                        ClearMergedButton(state, merged.busy) { merged.ask(state.merged) }
+                        // A server ends only its own sessions.
+                        for ((server, sessions) in state.merged.groupBy { it.server }) {
+                            val connection = connections.firstOrNull { it.profile.id == server } ?: continue
+                            val merged = connection.actions.merged
+                            ClearMergedButton(state, server, merged.busy) { merged.ask(sessions.map { it.session }) }
+                        }
                     }
                     if (state.controls.layout.byRepo && state.merged.isNotEmpty()) item("clear merged") { clear() }
-                    val epics = EpicRows(connection, model::unfold, onEpic, onOpen)
-                    content(state, refresh, clear, epics, onToggle = { section ->
+                    content(state, refresh, clear, {
+                        connections.firstOrNull { at -> at.profile.id == it }?.let { EpicRows(it, model::unfold, onEpic, onOpen) }
+                    }, onToggle = { section ->
                         when (section) {
                             is HerdSection.Stage -> model.toggle(section.stage)
-                            is HerdSection.Epic -> model.toggle(section.group.key)
-                            is HerdSection.Repo -> model.toggleRepo(connection, section.name)
+                            is HerdSection.Epic -> model.toggle(ServerEpic(section.server, section.group.key))
+                            is HerdSection.Repo -> model.toggleRepo(section.name)
                         }
                     }) { row ->
-                        val id = row.card.id
-                        val actions = remember(connection, id) { connection.actions.of(id) }
+                        val at = row.key
+                        // It was disconnected a moment ago, and the list doesn't know yet.
+                        val connection = connections.firstOrNull { it.profile.id == at.server } ?: return@content
+                        val actions = remember(connection, at) { connection.actions.of(at.session) }
                         SessionRow(
                             row,
                             actions,
-                            dimmed = state.freshness != Freshness.Live,
-                            swiped = swiped == id,
-                            onSwiped = { open -> if (open) swiped = id else if (swiped == id) swiped = null },
+                            dimmed = !row.origin.live,
+                            swiped = swiped == at,
+                            onSwiped = { open -> if (open) swiped = at else if (swiped == at) swiped = null },
                             onRefresh = refresh,
                             onAction = { action ->
                                 swiped = null
-                                if (action == SessionAction.End) ending = id
+                                if (action == SessionAction.End) ending = at
                                 actions.choose(action)
                             },
-                            onOpen = { onOpen(id) },
+                            onOpen = { onOpen(at) },
                         )
                     }
                 }
@@ -228,28 +283,85 @@ fun HerdScreen(
             },
             onDismiss = { pickingRepo = false },
         )
-    when (sheet) {
-        NextSheet.Sort ->
-            UpNextSortSheet(
-                state.controls.layout.nextSort,
-                onPick = {
-                    model.sortNext(connection, it)
-                    sheet = null
-                },
-                onDismiss = { sheet = null },
-            )
-        NextSheet.Filter -> queues.filter?.let { UpNextFilterSheet(queues, it) { sheet = null } }
-        null -> Unit
-    }
-    if (lens == HerdLens.Next) UpNextSheets(queues, propose)
-    merged.question?.let { ClearMergedDialog(it, !merged.busy && state.freshness == Freshness.Live, merged::confirm, merged::cancel) }
+    if (sorting)
+        UpNextSortSheet(
+            state.controls.layout.nextSort,
+            onPick = {
+                model.sortNext(it)
+                sorting = false
+            },
+            onDismiss = { sorting = false },
+        )
+    for (connection in connections)
+        key(connection) {
+            val server = connection.profile.id
+            val queues = connection.queues
+            val merged = connection.actions.merged
+            if (filtering == server) queues.filter?.let { UpNextFilterSheet(queues, it) { filtering = null } }
+            val propose = taskProposal(connection) {
+                queues.issue.close()
+                queues.pullRequest.close()
+                onNew(server)
+            }
+            if (lens == HerdLens.Next) UpNextSheets(queues, propose)
+            merged.question?.let {
+                ClearMergedDialog(it, !merged.busy && state.freshness(server) == Freshness.Live, merged::confirm, merged::cancel)
+            }
+        }
     // Here and not in the row, which leaves the screen when the list moves.
-    ending?.let { id ->
-        val actions = remember(connection, id) { connection.actions.of(id) }
+    ending?.let { at ->
+        val connection = connections.firstOrNull { it.profile.id == at.server } ?: return@let
+        val actions = remember(connection, at) { connection.actions.of(at.session) }
         OnLeave(actions, actions::leave)
-        feed.herd.sessions.firstOrNull { it.id == id }?.let { ActionSheets(actions, it) }
+        feeds.getValue(connection).herd.sessions.firstOrNull { it.id == at.session }?.let { ActionSheets(actions, it) }
     }
 }
+
+/** Says which servers aren't live. With several, each outage can be closed; the next one is said again. */
+@Composable
+private fun ServerLines(state: HerdUiState, onDismiss: (UUID) -> Unit) {
+    for (line in state.servers)
+        key(line.server) {
+            if (line.incomplete)
+                Notice(listOfNotNull(line.name.takeIf { state.several }, stringResource(R.string.android_details_missing)).joinToString(": "))
+            if (!state.several) ConnectionLine(line.name, line.freshness)
+            else if (line.freshness != Freshness.Live && !line.dismissed) ServerOutage(line) { onDismiss(line.server) }
+        }
+}
+
+@Composable
+private fun ServerOutage(line: ServerLine, onDismiss: () -> Unit) {
+    // One that hangs doesn't say so.
+    val late by
+        produceState(false, line.freshness == Freshness.Connecting) {
+            value = false
+            delay(UNAVAILABLE_AFTER_MS)
+            value = true
+        }
+    if (line.freshness == Freshness.Connecting && !late) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+            StatusLine("${line.name}: ${stringResource(R.string.native_ios_connecting)}", Palette.Muted)
+        }
+        return
+    }
+    val since = (line.freshness as? Freshness.Offline)?.since?.let { asOf(LocalContext.current, it) }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            StatusLine(
+                listOfNotNull(
+                        stringResource(R.string.native_ios_server_unavailable, line.name),
+                        since?.let { stringResource(R.string.native_ios_reconnect_not_live_at, it) },
+                    )
+                    .joinToString(" · "),
+                Palette.Red,
+            )
+        }
+        TextButton(onDismiss) { Text(stringResource(R.string.owed_dismiss)) }
+    }
+}
+
+/** As `IOSServerHub.swift`. */
+private const val UNAVAILABLE_AFTER_MS = 8_000L
 
 @Composable
 private fun DoneKinds(epics: Boolean, onPick: (epics: Boolean) -> Unit) =
@@ -262,15 +374,16 @@ private fun DoneKinds(epics: Boolean, onPick: (epics: Boolean) -> Unit) =
     }
 
 @Composable
-private fun ClearMergedButton(state: HerdUiState, busy: Boolean, onClick: () -> Unit) {
+private fun ClearMergedButton(state: HerdUiState, server: UUID, busy: Boolean, onClick: () -> Unit) {
     val what = stringResource(R.string.herd_clear_merged_title)
     val name = stringResource(R.string.herd_clear_merged_action)
     // Without the heading above it, and without a filter, it has to say what it is about.
+    val at = state.servers.firstOrNull { it.server == server }
     val scoped = state.controls.layout.byRepo && state.controls.repo == null
-    TextButton(onClick, enabled = !busy && state.freshness == Freshness.Live) {
+    TextButton(onClick, enabled = !busy && at?.freshness == Freshness.Live) {
         Text(
-            if (scoped) "${stringResource(R.string.herd_repo_actions_scope)} · $name" else name,
-            Modifier.semantics { contentDescription = what },
+            listOfNotNull(at?.name.takeIf { state.several }, stringResource(R.string.herd_repo_actions_scope).takeIf { scoped }, name).joinToString(" · "),
+            Modifier.semantics { contentDescription = listOfNotNull(what, at?.name.takeIf { state.several }).joinToString(" · ") },
         )
     }
 }
@@ -412,7 +525,7 @@ private fun LazyListScope.content(
     state: HerdUiState,
     onRefresh: () -> Unit,
     clearMerged: @Composable () -> Unit,
-    epics: EpicRows,
+    epicsOf: (UUID) -> EpicRows?,
     onToggle: (HerdSection) -> Unit,
     card: @Composable (HerdRow) -> Unit,
 ) {
@@ -428,7 +541,7 @@ private fun LazyListScope.content(
         is HerdContent.Sections ->
             for (section in content.sections) {
                 if (section is HerdSection.Epic) {
-                    epicSection(section, epics, { onToggle(section) }, card)
+                    epicsOf(section.server)?.let { epics -> epicSection(section, epics, { onToggle(section) }, card) }
                     continue
                 }
                 val key =
@@ -442,7 +555,7 @@ private fun LazyListScope.content(
                     if ((section as? HerdSection.Stage)?.stage == HerdStage.Merged) clearMerged()
                 }
                 if (!section.collapsed)
-                    items(section.rows, key = { "session ${it.card.id}" }, contentType = { "card" }) { card(it) }
+                    items(section.rows, key = { it.key }, contentType = { "card" }) { card(it) }
             }
     }
 }

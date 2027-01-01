@@ -174,11 +174,16 @@ fun outcomeText(outcome: AnswerOutcome): Int =
 @Composable
 fun messageText(message: Message): String = stringResource(message.text, *message.arguments.toTypedArray())
 
+/** What happened to a server. [named] when it isn't clear which one is meant. */
 @Composable
-fun noticeText(notice: ServerNotice): String =
-    when (val what = notice.what) {
-        ServersNotice.SignInExpired -> stringResource(R.string.android_signin_expired)
-        ServersNotice.SignInUnreadable -> stringResource(R.string.android_signin_unreadable)
-        is ServersNotice.NotRevoked ->
-            stringResource(R.string.android_signout_failed, messageText(message(what.reason)))
-    }
+fun noticeText(notice: ServerNotice, named: Boolean): String {
+    val name = notice.server?.name
+    val said =
+        when (val what = notice.what) {
+            ServersNotice.SignInExpired -> stringResource(R.string.android_signin_expired)
+            ServersNotice.SignInUnreadable -> stringResource(R.string.android_signin_unreadable)
+            is ServersNotice.NotRevoked ->
+                return stringResource(R.string.android_server_not_revoked, name.orEmpty(), messageText(message(what.reason)))
+        }
+    return if (named && name != null) "$name: $said" else said
+}

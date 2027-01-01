@@ -130,7 +130,7 @@ class ConnectViewModelTest {
 
     @Test
     fun `a success leaves nothing in the form, an expired sign-in brings the address back`() {
-        assertEquals(ConnectUiState(), signIn())
+        assertEquals(ConnectUiState(connected = true), signIn())
         server.on("GET /api/me", 401, refusal("unauthorized"))
         servers.state.value.connections.single().check()
         assertEquals(server.url.toString().removeSuffix("/"), await { it.address.isNotEmpty() }.address)

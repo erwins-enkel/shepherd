@@ -14,6 +14,7 @@ class FakePhone : PushPhone {
     @Volatile var onRegister: ((UUID, String) -> Unit)? = null
     val calls = CopyOnWriteArrayList<String>()
     val shown = CopyOnWriteArrayList<PushNote>()
+    val cleared = CopyOnWriteArrayList<String>()
 
     override fun register(server: UUID, key: String): Boolean {
         calls += "register $key"
@@ -30,7 +31,8 @@ class FakePhone : PushPhone {
         shown += note
     }
 
-    override fun clear(server: UUID, session: String) {
+    override fun clear(owner: String, session: String) {
+        cleared += "$owner $session"
         shown.removeIf { it.session == session }
     }
 
@@ -54,4 +56,22 @@ class MemoryPush : PushStore {
     override fun save(server: UUID, categories: PushCategories?) {
         if (categories == null) choices.remove(server) else choices[server] = categories
     }
+
+    private val instances = ConcurrentHashMap<UUID, String>()
+
+    override fun direct(): Map<UUID, String> = instances.toMap()
+
+    override fun saveDirect(server: UUID, instance: String?) {
+        if (instance == null) instances.remove(server) else instances[server] = instance
+    }
+
+    private val relaying = ConcurrentHashMap<UUID, Boolean>()
+
+    override fun relays(server: UUID) = relaying[server] ?: true
+
+    override fun saveRelays(server: UUID, on: Boolean?) {
+        if (on == null) relaying.remove(server) else relaying[server] = on
+    }
+
+    override var delivered: List<Delivered> = emptyList()
 }

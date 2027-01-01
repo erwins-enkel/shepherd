@@ -28,6 +28,7 @@ import run.shepherd.android.dictation.VoicePhone
 import run.shepherd.android.epics.ServerEpics
 import run.shepherd.android.plan.ServerPlans
 import run.shepherd.android.prompts.ServerPrompts
+import run.shepherd.android.push.PushDesk
 import run.shepherd.android.push.PushPhone
 import run.shepherd.android.push.PushRegistration
 import run.shepherd.android.push.PushStore
@@ -62,6 +63,7 @@ class ServerConnection(
     phone: PushPhone,
     pushStore: PushStore,
     voice: VoicePhone,
+    desk: PushDesk = PushDesk(phone, pushStore),
     onIdentified: suspend (instance: String) -> Unit = {},
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
@@ -108,7 +110,7 @@ class ServerConnection(
 
     val identity = ServerIdentity(api, profile.instance, onIdentified)
 
-    val push = PushRegistration(profile.id, api, phone, pushStore, scope) { signInExpired() }
+    val push = PushRegistration(profile.id, api, phone, pushStore, scope, desk = desk, identity = identity.state) { signInExpired() }
 
     private val mainScope by lazy { CoroutineScope(scope.coroutineContext + Dispatchers.Main.immediate) }
 

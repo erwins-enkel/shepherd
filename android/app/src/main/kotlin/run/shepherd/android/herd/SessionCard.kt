@@ -33,7 +33,8 @@ data class SessionCard(
             }
 
     companion object {
-        fun of(session: Session, data: HerdData, showCli: Boolean, now: Long): SessionCard {
+        /** [machine]: where a mirrored session runs. Two machines may use the same task name. */
+        fun of(session: Session, data: HerdData, showCli: Boolean, now: Long, machine: String? = null): SessionCard {
             val git = data.git[session.id]
             val verdict = data.verdicts[session.id]
             val reviewing = session.id in data.criticRunning
@@ -63,7 +64,7 @@ data class SessionCard(
                 progress = HerdStepper(HerdClassifier.deriveStage(session, git, verdict, reviewing)),
                 metadata =
                     listOfNotNull(
-                        Words.Plain(session.desig),
+                        Words.Plain(listOfNotNull(machine, session.desig).joinToString(" · ")),
                         model?.ifEmpty { null }?.let { Words.Plain(modelLabel(it)) },
                         effort?.ifEmpty { null }?.let(::effortLabel),
                     ),

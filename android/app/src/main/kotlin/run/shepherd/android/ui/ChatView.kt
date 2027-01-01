@@ -72,22 +72,24 @@ import run.shepherd.android.task.Attachments
 /** The conversation with the agent. It is read again and again only while this is on the screen. */
 @Composable
 fun ChatView(connection: ServerConnection, session: Session, onOpen: (String) -> Unit) {
-    val chat = remember(connection, session.id) { connection.chats.of(session.id) }
+    val host = session.host?.instanceId
+    val chat = remember(connection, session.id, host) { connection.chats.of(session.id, host) }
     val state by chat.state.collectAsStateWithLifecycle()
     val log by rememberLog(connection, session, chat)
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(chat, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            chat.poll(connection.feed.state.mapNotNull { feed -> feed.herd.sessions.find { it.id == session.id }?.status })
+            chat.poll(connection.feed.state.mapNotNull { feed -> feed.session(session.id)?.status })
         }
     }
     val openLink = rememberLinkOpener()
     val openInBrowser = { openLink(connection.webAddress(session.id)) }
     val feed by connection.feed.state.collectAsStateWithLifecycle()
-    val block = feed.herd.blocks[session.id]
+    val block = feed.herdOf(session.id).blocks[session.id]
+    val reachable = feed.machineOf(session.id)?.disconnected != true
     val asks = block.requests()
     val card = remember(block) { PromptCard.of(block) }
-    val prompts = remember(connection, session.id) { connection.prompts.of(session.id) }
+    val prompts = remember(connection, session.id, host) { connection.prompts.of(session.id, host) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The conversation keeps a part of the screen, however long a plan is.
         val promptHeight = maxHeight * 0.6f
@@ -99,11 +101,11 @@ fun ChatView(connection: ServerConnection, session: Session, onOpen: (String) ->
             Box(Modifier.weight(1f).fillMaxWidth()) { Conversation(state, log, onOpen, openInBrowser) }
             HorizontalDivider()
             Column(Modifier.heightIn(max = promptHeight)) {
-                AskView(prompts, asks, openInBrowser)
-                PromptCardView(prompts.prompts, card, openInBrowser)
+                AskView(prompts, asks, openInBrowser, reachable)
+                PromptCardView(prompts.prompts, card, openInBrowser, reachable)
             }
             // A reply ends with Enter, which would answer an open dialog.
-            Composer(connection, session, chat, state, openInBrowser, enabled = asks.isEmpty() && card?.takesKeys != true)
+            Composer(connection, session, chat, state, openInBrowser, enabled = reachable && asks.isEmpty() && card?.takesKeys != true)
         }
     }
 }
@@ -113,7 +115,7 @@ fun ChatView(connection: ServerConnection, session: Session, onOpen: (String) ->
 private fun rememberLog(connection: ServerConnection, session: Session, chat: SessionChat) =
     produceState<ChatLog?>(null, connection, session.id) {
         val content = chat.state.distinctUntilChanged { old, new -> old.messages == new.messages && old.sent == new.sent }
-        val known = connection.feed.state.map { TaskReferences.index(it.herd.sessions, session) - session.desig }
+        val known = connection.feed.state.map { TaskReferences.index(it.herdOf(session.id).sessions, session) - session.desig }
         combine(content, known.distinctUntilChanged(), ChatLog::of).flowOn(Dispatchers.Default).conflate().collect {
             value = it
         }

@@ -47,12 +47,12 @@ class LandingRows(
     val onOpenSession: (String) -> Unit,
 )
 
-/** The epics to land, and below them those whose success the operator hasn't confirmed (`IOSCompletedEpicViews.swift`). */
-fun LazyListScope.landingBand(rows: LandingRows) {
+/** The epics to land, and below them those whose success the operator hasn't confirmed (`IOSCompletedEpicViews.swift`). [server] is its name when there are several. */
+fun LazyListScope.landingBand(rows: LandingRows, server: String?) {
     val all = rows.feed.herd.completedEpics
     if (all == null) {
         // Nothing read is not nothing to land.
-        if (rows.feed.live) item("landing failed") { Notice(stringResource(R.string.native_epics_load_failed)) }
+        if (rows.feed.live) item("landing failed") { Notice(named(server, stringResource(R.string.native_epics_load_failed))) }
         return
     }
     val (succeeded, open) = all.filter { rows.paths.isEmpty() || it.repoPath in rows.paths }.partition(EpicOutcome::succeeded)
@@ -62,7 +62,7 @@ fun LazyListScope.landingBand(rows: LandingRows) {
         val unfolded = rows.unfolded ?: (waiting > 0)
         item("landing") {
             BandTitle(
-                stringResource(R.string.integrated_epics_band_title, open.size.toString()),
+                named(server, stringResource(R.string.integrated_epics_band_title, open.size.toString())),
                 stringResource(R.string.integrated_epics_band_summary),
                 unfolded,
                 if (waiting > 0) text(LandingCard.waitingText(waiting)) else null,
@@ -76,7 +76,7 @@ fun LazyListScope.landingBand(rows: LandingRows) {
     if (succeeded.isEmpty()) return
     item("succeeded") {
         Column {
-            Title(stringResource(R.string.succeeded_epics_band_title, succeeded.size.toString()))
+            Title(named(server, stringResource(R.string.succeeded_epics_band_title, succeeded.size.toString())))
             Line(stringResource(R.string.succeeded_epics_band_summary), Palette.Muted, small = true)
         }
     }
@@ -84,6 +84,8 @@ fun LazyListScope.landingBand(rows: LandingRows) {
         OutcomeRow(it, rows.epics, rows.feed.live, rows.now)
     }
 }
+
+private fun named(server: String?, title: String) = listOfNotNull(server, title).joinToString(" · ")
 
 @Composable
 private fun BandTitle(title: String, summary: String, unfolded: Boolean, waiting: String?, onToggle: () -> Unit) {

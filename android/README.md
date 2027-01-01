@@ -2,8 +2,9 @@
 
 A native app for running Shepherd from an Android phone, modelled on the iPhone app
 (`native/Apps/ShepherdIOS`). It is chat only: it has no terminal and never opens a `/pty`
-connection. Today it signs in to a server by QR code or password, stays signed in, and shows its
-sessions live, grouped and marked as on the iPhone. A session opens with its chat, activity and info,
+connection. Today it signs in to several servers by QR code or password, stays signed in, and shows
+their sessions and those of the machines connected to them in one live list, grouped and marked as on the
+iPhone. A session opens with its chat, activity and info,
 and takes replies and answers. A new task starts with a prompt, options and attachments. Push
 notifications tell when a session needs the operator. What else exists is in the
 [parity table](#parity-with-the-iphone-app).
@@ -85,14 +86,20 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
 ## Sign-in and what is stored
 
 - **One way in, three doors:** the in-app scanner, a `shepherd://pair` link from the system camera, and
-  address with password all end in one access token. A link is refused while the app is signed in.
+  address with password all end in one access token. Every sign-in adds a server. A link to one that is connected is refused.
 - **Storage:** tokens are encrypted with a key that can't leave the Android Keystore. They and the
   server list live in `noBackupFilesDir`, and the rules in `res/xml` keep all app data out of backups
   and phone-to-phone transfers.
 - **Logs:** never log a token, password, pairing code, response body or JSON error. JSON errors quote
   the text they failed on.
 - **State belongs to a server:** `ServerConnection` owns everything known about one server and ends
-  with it. `Servers` holds the list, although signing in accepts one server for now.
+  with it. `Servers` holds the list.
+- **Disconnect or remove:** a disconnected server leaves the list but keeps its token, drafts and
+  notifications. Removing one revokes the token and deletes everything about it on the phone. If the server
+  doesn't confirm, a notice names it, since its token may still work.
+- **No server waits for another:** changes are locked per address, and every connection has its own OkHttp
+  `Dispatcher`. A second one carries what goes through to a connected machine, which may hang while its
+  server answers.
 
 ## The live session list
 
@@ -106,6 +113,22 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   marked as out of date.
 - **`herd/` is ported from Swift** (`native/Sources/ShepherdAppCore`), test cases included. Change a rule
   on both sides.
+
+## Several servers and connected machines
+
+- **`SessionKey`** is a server plus a session id. Two servers may use the same id, so rows, navigation and
+  saved state never hold a bare one.
+- **`FeedState.herd` has the server's own sessions only.** Those of connected machines are in
+  `FeedState.machines` (`MachineHerd`), so the rules for actions, epics and merging never see them. A screen asks
+  `herdOf(id)`.
+- **Each session shows once** (`MergedHerd`): from its own server if that one lists it, else from the first
+  server that mirrors it and reaches the machine. A server that is connected but never loaded its list hides
+  nothing. Who a server is comes from `/api/instance` (`ServerIdentity`) and is saved.
+- **A missing server is named.** The list is called empty only when every connected server has loaded.
+- **Requests for a mirrored session** go through `ServerConnection.sessionsOn(host)`, which sends
+  `X-Shepherd-Expected-Host`: the server refuses if the session is on another machine. Only
+  `machine_unreachable` with the reason `disconnected` surely sent nothing; any other failed one may have arrived.
+- **Chat, questions, activity and info** work for mirrored sessions. Everything else is listed as disabled.
 
 ## The chat
 
@@ -122,8 +145,8 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   their path in backticks (`ReplyText`), as on the web: Claude Code turns a bare image path into a chip and
   can lose the Enter. A file that isn't uploaded holds the reply back. Files of sessions that are gone are
   deleted when the first chat opens.
-- **Drafts and waiting messages** are stored per server and session (`SavedChats`). Only signing out
-  or replacing the server deletes them.
+- **Drafts and waiting messages** are stored per server and session (`SavedChats`). Only removing
+  the server deletes them.
 - **`ChatTimeline` is ported from Swift**, test cases included. Change a rule on both sides.
 
 ## New task
@@ -184,12 +207,18 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   Google only passes on encrypted messages. The libraries are UnifiedPush's `connector` and
   `embedded-fcm-distributor`. A phone without Google services gets no push, and the settings say so.
 - **`PushRegistration`** belongs to the server connection. It registers while the app is visible, and
-  saves every endpoint before it hands it over, so that signing out finds all of them. The server keeps
+  saves every endpoint before it hands it over, so that removing the server finds all of them. The server keeps
   the categories per endpoint, so a new one gets the choice of the one it replaces.
-- **Signing out** removes the endpoints from the server before the token is revoked, then ends the
+- **Removing a server** removes the endpoints from the server before the token is revoked, then ends the
   registration at Google. Without an answer from the server, the phone still drops everything later.
 - **Notifications** replace each other by the server's `tag`, are grouped by session and go away when
-  the session opens. The session on the screen makes none.
+  the session opens, whichever server sent them. The session on the screen makes none.
+- **Once per event** (`PushDesk`): each server is told which others send to this phone themselves
+  (`coveredInstances`), and leaves those out of what it passes on. Only one that really registered the phone
+  counts. Two servers that mirror the same machine both send, so the phone drops the same words from a second
+  server within two minutes.
+- **A tap** opens the session on the server that sent it, or on the session's own server if that one lists it.
+  A disconnected sender is connected again.
 - **The permission** is asked for once, after the first connection that works.
 - **Force-stopping the app** in Android's settings stops push until it is opened again. That is
   Android's rule for every app.

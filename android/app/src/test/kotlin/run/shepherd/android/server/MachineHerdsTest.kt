@@ -38,7 +38,7 @@ class MachineHerdsTest {
             FakePhone(),
             MemoryPush(),
             fakeVoice(),
-            { identified += it },
+            onIdentified = { identified += it },
         )
     private val feed = connection.feed
     private val details = listOf("git", "activity", "working-blocked", "blocks", "claude-alive", "recaps")

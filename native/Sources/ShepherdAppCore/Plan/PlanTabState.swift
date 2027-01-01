@@ -108,12 +108,19 @@ public final class PlanTabActions {
 
     public init(session: Session, model: PlanModel, writer: PlanTabWriter,
          isCurrent: @escaping @MainActor () -> Bool = { true },
-         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+         sleep: (@MainActor (Duration) async throws -> Void)? = nil) {
         self.session = session
         self.model = model
         self.writer = writer
         self.isCurrent = isCurrent
-        self.sleep = sleep
+        // Not a default argument: an async closure there is compiled into every client too, and the
+        // linker can pair one copy with another's frame size. That aborts with "freed pointer was not
+        // the last allocation" (swiftlang/swift#92017).
+        if let sleep {
+            self.sleep = sleep
+        } else {
+            self.sleep = { try await Task.sleep(for: $0) }
+        }
     }
 
     private var read: PlanVersion.Read?

@@ -28,13 +28,14 @@
       "id": "pulse",
       "feature": "Suggested next actions",
       "ios": ["Actions/IOSPulseActions.swift", "Actions/IOSPulseActionStrip.swift"],
-      "status": "missing"
+      "status": "partial",
+      "reason": "Not for sessions of connected machines: the iPhone app shows them what it found, without the actions"
     },
     {
       "id": "progress",
       "feature": "Progress strip",
       "ios": ["Actions/IOSProgressStrip.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "steers",

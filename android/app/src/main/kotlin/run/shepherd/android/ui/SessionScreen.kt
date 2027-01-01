@@ -1,6 +1,7 @@
 package run.shepherd.android.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -28,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -40,8 +42,11 @@ import run.shepherd.android.R
 import run.shepherd.android.actions.ActionSituation
 import run.shepherd.android.actions.Departure
 import run.shepherd.android.actions.PrSituation
+import run.shepherd.android.actions.SessionActions
 import run.shepherd.android.api.models.PlanGate
 import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.SessionStatus
+import run.shepherd.android.herd.GoalChip
 import run.shepherd.android.herd.HerdData
 import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.PlanGateChip
@@ -114,6 +119,7 @@ fun SessionScreen(
                 val situation = ActionSituation.of(feed, id, System.currentTimeMillis())
                 if (situation != null) ActionMenu(actions, situation, menuOpen) { menuOpen = it }
             }
+            session?.providerHandoff?.let { HandoffStrip(it) }
             // The error below says the same with more detail.
             if (feed.loaded || problem == null) ConnectionLine(connection.profile.name, freshness(feed))
             // An open menu or sheet shows it itself.
@@ -125,9 +131,10 @@ fun SessionScreen(
                     QueueBar(connection, id)
                     // While something is being typed, the conversation needs the space.
                     if (pullRequest != null && !WindowInsets.isImeVisible) PullRequestBar(actions, pullRequest)
+                    if (pullRequest != null && !WindowInsets.isImeVisible) PulseStrip(actions, pullRequest, herd)
                     if (!WindowInsets.isImeVisible)
                         CodexSpeedStrip(connection, session, herd.activity[id]?.codexSpeedObserved, feed.live)
-                    Tabs(connection, session, herd, onOpen)
+                    Tabs(connection, actions, session, herd, onOpen)
                 }
                 feed.loaded ->
                     Column(Modifier.padding(16.dp)) {
@@ -168,13 +175,28 @@ private fun Header(session: Session?, herd: HerdData, onBack: () -> Unit, menu: 
                         color = Palette.Muted,
                         style = MaterialTheme.typography.labelLarge,
                     )
+                    GoalChip.of(session)?.let { Goal(it) }
                 }
             }
         menu()
     }
 
 @Composable
-private fun Tabs(connection: ServerConnection, session: Session, herd: HerdData, onOpen: (String) -> Unit) {
+private fun Goal(goal: GoalChip) {
+    var explained by rememberSaveable { mutableStateOf(false) }
+    val description = text(goal.description)
+    Text(
+        text(goal.label),
+        Modifier.clickable(role = Role.Button) { explained = true }.semantics { contentDescription = description },
+        color = Palette.Muted,
+        style = MaterialTheme.typography.labelLarge,
+    )
+    if (explained) ExplanationSheet(goal.explanation) { explained = false }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Tabs(connection: ServerConnection, actions: SessionActions, session: Session, herd: HerdData, onOpen: (String) -> Unit) {
     val gate = herd.planGates[session.id]
     val tabs = SessionTab.of(session, gate)
     // Chosen once: a plan that starts waiting later doesn't take the screen away.
@@ -197,7 +219,10 @@ private fun Tabs(connection: ServerConnection, session: Session, herd: HerdData,
             )
     }
     when (picked) {
-        SessionTab.Chat -> ChatView(connection, session, onOpen)
+        SessionTab.Chat -> {
+            if (!WindowInsets.isImeVisible && session.status != SessionStatus.archived) ProgressLine(actions, session, herd)
+            ChatView(connection, session, onOpen)
+        }
         SessionTab.Plan -> PlanView(connection, session.id, onOpen)
         SessionTab.Activity -> ActivityView(connection, session.id, session.host?.instanceId)
         SessionTab.Info -> InfoView(connection, session, herd)

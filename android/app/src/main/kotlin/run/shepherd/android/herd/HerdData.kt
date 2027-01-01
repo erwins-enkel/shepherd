@@ -1,6 +1,7 @@
 package run.shepherd.android.herd
 
 import kotlinx.serialization.Serializable
+import run.shepherd.android.actions.CiRestartFailure
 import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.AutoMergeStatus
 import run.shepherd.android.api.models.BlockReason
@@ -60,6 +61,8 @@ data class HerdData(
     val subagents: Map<String, List<SubagentEntry>>? = null,
     /** Whether a resting session still runs a command in the background. */
     val backgroundBusy: Map<String, Boolean>? = null,
+    /** The last restart of CI that failed after the server had taken it on. Only announced, never read. */
+    val restartFailures: Map<String, CiRestartFailure> = emptyMap(),
     /** What starts tasks on its own, by the path of the repository. Null until it was read once. */
     val drain: Map<String, DrainStatus>? = null,
     /** The epics to land and the finished ones to acknowledge, the newest first. Null until they were read once. */

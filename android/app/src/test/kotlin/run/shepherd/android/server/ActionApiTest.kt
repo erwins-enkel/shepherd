@@ -62,6 +62,17 @@ class ActionApiTest {
     }
 
     @Test
+    fun `restarting CI names the job, and the steers are read`() {
+        server.on("POST $s1/ci/restart", 202, """{"ok":true}""")
+        assertEquals(Written.Done(Unit), call { restartCi("s1", "verify / tests") })
+        assertEquals("""{"job":"verify / tests"}""", body())
+        server.on("POST $s1/ci/restart", 400, """{"error":"unsupported"}""")
+        assertEquals(Written.Refused(null, "unsupported"), call { restartCi("s1", "x") })
+        server.on("GET $s1/steer-log", 200, """[{"ts":1,"kind":"ci_fix","headSha":"a"},{"ts":2,"kind":"operator"}]""")
+        assertEquals(listOf("ci_fix" to "a", "operator" to null), call { steerLog("s1") }.map { it.kind to it.headSha })
+    }
+
+    @Test
     fun `a recap that wasn't started is a failure`() {
         val route = "POST $s1/recap/regenerate"
         server.on(route, 202, """{"ok":true,"status":"started"}""")

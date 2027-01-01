@@ -29,7 +29,7 @@
       "id": "goal",
       "feature": "Goal chip",
       "ios": ["Plan/IOSGoalChip.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "build-queue",

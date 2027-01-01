@@ -39,12 +39,15 @@ import run.shepherd.android.epics.EpicGroup
 import run.shepherd.android.epics.EpicGroups
 import run.shepherd.android.epics.EpicKey
 import run.shepherd.android.epics.EpicText
+import run.shepherd.android.epics.IntegratedNote
+import run.shepherd.android.epics.PendingSettle
 import run.shepherd.android.herd.HerdGroup
 import run.shepherd.android.herd.HerdLens
 import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.HerdSource
 import run.shepherd.android.herd.HerdStage
 import run.shepherd.android.herd.HerdStatus
+import run.shepherd.android.herd.IntegratedNotes
 import run.shepherd.android.herd.Listed
 import run.shepherd.android.herd.MergedHerd
 import run.shepherd.android.herd.NaturalOrder
@@ -142,6 +145,8 @@ data class HerdRow(
     val stageTag: Int? = null,
     /** Its place in its epic. */
     val chain: EpicChain? = null,
+    /** Its work is in its epic already. */
+    val note: IntegratedNote? = null,
     /** What a swipe, a long press and TalkBack offer. */
     val actions: List<SessionAction> = emptyList(),
 )
@@ -209,6 +214,8 @@ data class HerdUiState(
     val merged: List<SessionKey> = emptyList(),
     /** Tasks that wait for a machine, by server. Only among all sessions: they have no repository to filter by. */
     val waiting: Map<UUID, List<RemoteDispatch>> = emptyMap(),
+    /** Sessions to be closed on other machines that no row stands for. */
+    val settles: List<PendingSettle> = emptyList(),
     /** Every session there is, whatever view and repository are picked: for the command bar. */
     val searchable: List<CommandSession> = emptyList(),
     /** Which pins of the command bar still lead somewhere. */
@@ -256,6 +263,7 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
     val shownMirrored = if (controls.lens == HerdLens.All) mirrored.filtered() else emptyList()
     val showCli = SessionBadges.showsCli(shownBySource.values.flatten().map { it.session } + shownMirrored.map { it.session })
     val several = sources.size > 1
+    val notes = IntegratedNotes(sources)
     fun row(at: Listed): HerdRow {
         val offered = if (at.machine != null) null else ActionSituation.of(at.source.feed, at.session.id, now)
         return HerdRow(
@@ -266,6 +274,7 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
                 at.machine?.takeIf { it.disconnected }?.connection?.since,
                 live = at.source.feed.live && at.machine?.disconnected != true,
             ),
+            note = notes.of(at),
             actions = offered?.let(ActionRules::quick).orEmpty(),
         )
     }
@@ -344,6 +353,9 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
         // A server ends only its own.
         merged = stages[HerdStage.Merged].orEmpty().filter { it.machine == null }.map { it.key },
         waiting = waiting,
+        settles =
+            if (controls.lens != HerdLens.All) emptyList()
+            else notes.unlisted().filter { repo == null || HerdPartition.repoName(it.repo) == repo.name },
         searchable = present.map(::searchable),
         pinSources =
             CommandPinSources(

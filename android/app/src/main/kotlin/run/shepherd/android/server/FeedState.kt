@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import run.shepherd.android.actions.CiRestartFailure
 import run.shepherd.android.api.models.AutoMergeStatus
 import run.shepherd.android.api.models.CompletedEpic
 import run.shepherd.android.api.models.CompletedEpicClearedEvent
@@ -111,6 +112,7 @@ private fun HerdData.keep(id: (String) -> Boolean): HerdData =
         repoRequests = repoRequests?.filterKeys(id),
         subagents = subagents?.filterKeys(id),
         backgroundBusy = backgroundBusy?.filterKeys(id),
+        restartFailures = restartFailures.filterKeys(id),
     )
 
 private fun HerdData.withCompleted(epic: CompletedEpic): HerdData =
@@ -177,6 +179,11 @@ private val changes: Map<String, Change> =
         "session:subagents" to { id, data -> copy(subagents = subagents?.with(id, data.read("subagents"))) },
         "session:background-busy" to
             { id, data -> copy(backgroundBusy = backgroundBusy?.with(id, data.read<Boolean>("busy"))) },
+        "session:ci-restart-failed" to
+            { id, data ->
+                val failure = CiRestartFailure(data.read("reason"), (restartFailures[id]?.count ?: 0) + 1)
+                copy(restartFailures = restartFailures + (id to failure))
+            },
         "session:plangate" to
             { id, data ->
                 val phased =

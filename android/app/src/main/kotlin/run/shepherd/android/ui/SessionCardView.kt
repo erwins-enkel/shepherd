@@ -48,6 +48,7 @@ import run.shepherd.android.herd.HerdHeartbeat
 import run.shepherd.android.herd.HerdStepper
 import run.shepherd.android.herd.SessionBadge
 import run.shepherd.android.herd.SessionCard
+import run.shepherd.android.machines.Explanation
 
 private val Chip = RoundedCornerShape(3.dp)
 
@@ -61,6 +62,7 @@ fun SessionCardView(
     onRefresh: () -> Unit,
     onAction: (SessionAction) -> Unit,
     onLongPress: () -> Unit,
+    onExplain: (Explanation) -> Unit,
     /** Opens the settings of its repository; null when that is on another machine. */
     onRepo: (() -> Unit)?,
     onOpen: () -> Unit,
@@ -68,7 +70,7 @@ fun SessionCardView(
     val card = row.card
     val tag = row.stageTag?.let { stringResource(it) }
     val open = rememberLinkOpener()
-    val description = listOfNotNull(description(row, tag), row.chain?.let { text(EpicText.chain(it)) }).joinToString(". ")
+    val description = listOfNotNull(description(row, tag), row.chain?.let { text(EpicText.chain(it)) }, row.note?.let { text(it.label) }).joinToString(". ")
     val actions =
         card.badges.mapNotNull { badge ->
             badge.link?.let { link ->
@@ -85,12 +87,18 @@ fun SessionCardView(
                 }
             } +
             listOfNotNull(
+                row.note?.let { note ->
+                    CustomAccessibilityAction(stringResource(R.string.newtask_info_aria, text(note.explanation.title))) {
+                        onExplain(note.explanation)
+                        true
+                    }
+                },
                 onRepo?.let {
                     CustomAccessibilityAction(stringResource(R.string.reposettings_menu_open)) {
                         it()
                         true
                     }
-                }
+                },
             ) +
             CustomAccessibilityAction(stringResource(R.string.native_detail_refresh)) {
                 onRefresh()
@@ -156,6 +164,7 @@ fun SessionCardView(
             Progress(card.progress)
         }
         row.chain?.let { ChainStrip(it) }
+        row.note?.let { IntegratedNoteView(it, onExplain) }
     }
 }
 

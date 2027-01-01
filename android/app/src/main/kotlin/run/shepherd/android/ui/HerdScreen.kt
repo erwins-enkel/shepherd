@@ -295,6 +295,7 @@ fun HerdScreen(
                             swiped = swiped == at,
                             onSwiped = { open -> if (open) swiped = at else if (swiped == at) swiped = null },
                             onRefresh = refresh,
+                            onExplain = { explanation = it },
                             onAction = { action ->
                                 swiped = null
                                 if (action == SessionAction.End) ending = at
@@ -308,6 +309,7 @@ fun HerdScreen(
                             onOpen = { onOpen(at) },
                         )
                     }
+                    items(state.settles, key = { "settle ${it.key}" }) { PendingSettleRow(it) { explanation = it } }
                 }
             }
         }
@@ -466,6 +468,7 @@ private fun SessionRow(
     swiped: Boolean,
     onSwiped: (Boolean) -> Unit,
     onRefresh: () -> Unit,
+    onExplain: (Explanation) -> Unit,
     onAction: (SessionAction) -> Unit,
     onRepo: (() -> Unit)?,
     onOpen: () -> Unit,
@@ -482,6 +485,7 @@ private fun SessionRow(
                 onRefresh,
                 onAction,
                 onLongPress = { menu = offers },
+                onExplain,
                 onRepo,
                 onOpen = { if (swiped) onSwiped(false) else onOpen() },
             )

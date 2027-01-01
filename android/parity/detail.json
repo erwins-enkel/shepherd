@@ -36,13 +36,13 @@
       "id": "handoff",
       "feature": "CLI handoff status",
       "ios": ["Sessions/IOSProviderHandoffStrip.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "integrated-note",
       "feature": "Note on work merged into an epic",
       "ios": ["Sessions/IOSIntegratedNote.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "codex-speed",

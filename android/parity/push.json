@@ -11,7 +11,8 @@
       "id": "badge",
       "feature": "App icon badge with the number of waiting sessions",
       "ios": ["App/IOSAppBadge.swift"],
-      "status": "missing"
+      "status": "omitted",
+      "reason": "Android has no common interface for a count on the icon. It shows a dot by itself while there are notifications"
     },
     {
       "id": "push-relay",

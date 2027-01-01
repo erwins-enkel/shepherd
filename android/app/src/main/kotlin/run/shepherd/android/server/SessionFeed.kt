@@ -58,6 +58,8 @@ private enum class Part(
         part({ listOutstandingManualSteps() }) { all -> copy(owedSteps = all.associateBy { it.sessionId }) },
         listed = false,
     ),
+    Drain(part({ listDrain() }) { all -> copy(drain = all.associateBy { it.repoPath }) }),
+    CompletedEpics(part({ listCompletedEpics() }) { copy(completedEpics = it) }),
 }
 
 /** @throws ServerProblemException or [SignInExpiredException] from the read it returns */
@@ -93,6 +95,8 @@ internal constructor(
         data class Created(val session: Session) : Input
 
         data object Refresh : Input
+
+        data object Epics : Input
 
         data object Hidden : Input
     }
@@ -147,6 +151,11 @@ internal constructor(
         inputs.trySend(Input.Refresh)
     }
 
+    /** Reads again what holds epics up and which are finished. */
+    fun rereadEpics() {
+        inputs.trySend(Input.Epics)
+    }
+
     /** Lists a session this phone just created, without waiting for the server to announce it. */
     suspend fun add(session: Session) {
         inputs.send(Input.Created(session))
@@ -172,6 +181,7 @@ internal constructor(
                 mutableState.value = mutableState.value.copy(refreshing = true)
                 if (connected) Part.entries.forEach(::read) else stream.reconnectNow()
             }
+            Input.Epics -> if (connected) listOf(Part.Drain, Part.CompletedEpics).forEach(::read)
             Input.Hidden -> {
                 disconnected(null)
                 mutableState.value = mutableState.value.copy(problem = null, refreshing = false)
@@ -209,6 +219,11 @@ internal constructor(
         if (frame.name in ANNOUNCED) mutableNews.update { it + (frame.name to (it[frame.name] ?: 0) + 1) }
         when (frame.name) {
             in REREAD -> REREAD.getValue(frame.name).forEach(::read)
+            // It doesn't say whether the epic can be landed.
+            EPIC_COMPLETED -> {
+                apply(frame)
+                read(Part.CompletedEpics)
+            }
             "spawn:progress" -> progress(frame)?.let(mutableSpawns::tryEmit)
             else -> apply(frame)
         }
@@ -310,6 +325,8 @@ internal constructor(
         const val SESSION_NEW = "session:new"
         const val SESSION_ARCHIVED = "session:archived"
         const val SESSION_RECAP = "session:recap"
+        const val EPIC_COMPLETED = "epic:completed"
+        const val EPIC_CLEARED = "epic:completed-cleared"
 
         private val ANNOUNCED =
             setOf(
@@ -320,6 +337,8 @@ internal constructor(
                 SESSION_NEW,
                 SESSION_ARCHIVED,
                 SESSION_RECAP,
+                EPIC_COMPLETED,
+                EPIC_CLEARED,
             )
 
         /** They only say that something changed. */

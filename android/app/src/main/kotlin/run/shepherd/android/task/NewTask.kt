@@ -208,6 +208,11 @@ class NewTask(
         if (outcome !is Outcome.Failed) outcome = null
     }
 
+    /** For a screen that only needs to know which models there are. */
+    fun loadSettings() {
+        if (settings.value == null && !settings.loading) scope.launch { settings = read { server.settings() } }
+    }
+
     /** Reads everything the screen offers, again too after a failure. */
     fun load() {
         loading?.cancel()

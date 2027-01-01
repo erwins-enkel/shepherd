@@ -10299,15 +10299,11 @@ components:
             - running
             - paused
         agentProvider:
-          allOf:
-            - $ref: "#/components/schemas/AgentProvider"
-          nullable: true
+          description: "Kotlin-only: free-form, an explicit null means something else than a missing value."
         model:
-          type: string
-          nullable: true
+          description: "Kotlin-only: free-form, an explicit null means something else than a missing value."
         effort:
-          type: string
-          nullable: true
+          description: "Kotlin-only: free-form, an explicit null means something else than a missing value."
         ignoreUsageCeiling:
           type: boolean
         landing:
@@ -10316,8 +10312,7 @@ components:
             - integration
             - incremental
         machine:
-          type: string
-          nullable: true
+          description: "Kotlin-only: free-form, an explicit null means something else than a missing value."
     EpicUpdateResult:
       description: "PUT /api/epic and POST /api/epic/approve-next answer the re-assembled Epic, or `{ok: true}` when the drain can no longer assemble it (the run was still saved / approved). Kotlin-only: free-form, one of several shapes."
     EpicAutoBlockerCause:
@@ -10457,27 +10452,7 @@ components:
           nullable: true
           description: The option id to preselect — the enabled confined fix, else trusted as the only way; null without options.
     EpicAutoFixState:
-      type: object
-      description: "Settings a fix writes, or what they held before (the `previous` Undo sends back as `restore`): the repo's stored sandbox setting and/or the epic's CLI settings. Only the fields in play; at least one. model is checked against agentProvider as in EpicRunPatch."
-      minProperties: 1
-      properties:
-        sandboxProfile:
-          type: string
-          enum:
-            - trusted
-            - standard
-            - autonomous
-            - inherit
-        agentProvider:
-          allOf:
-            - $ref: "#/components/schemas/AgentProvider"
-          nullable: true
-        model:
-          type: string
-          nullable: true
-        effort:
-          type: string
-          nullable: true
+      description: "Settings a fix writes, or what they held before (the `previous` Undo sends back as `restore`): the repo's stored sandbox setting and/or the epic's CLI settings. Only the fields in play; at least one. model is checked against agentProvider as in EpicRunPatch. Kotlin-only: free-form, an explicit null means something else than a missing value."
     EpicAutoFixRequest:
       type: object
       description: "POST /api/epic/auto-fix body: exactly one of `option` (apply a fix the model offers enabled), `cause` (apply that cause's own fix while the model offers it enabled, #3456) or `restore` (write back a `previous` state — Undo)."

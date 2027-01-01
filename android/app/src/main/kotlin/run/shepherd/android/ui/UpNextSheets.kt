@@ -31,7 +31,6 @@ import run.shepherd.android.queues.PrPreview
 import run.shepherd.android.queues.ServerQueues
 import run.shepherd.android.queues.UpNextPrRules
 import run.shepherd.android.queues.UpNextSort
-import run.shepherd.android.task.LinkedIssue
 import run.shepherd.android.task.TaskDraft
 
 /** The issue or the pull request that is open. [onCompose] prepares a task in the New Task form. */
@@ -42,7 +41,7 @@ fun UpNextSheets(queues: ServerQueues, onCompose: (TaskDraft) -> Unit) {
 }
 
 @Composable
-private fun Scrolling(content: @Composable ColumnScope.() -> Unit) =
+fun Scrolling(content: @Composable ColumnScope.() -> Unit) =
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -61,17 +60,10 @@ private fun IssueSheet(queues: ServerQueues, onCompose: (TaskDraft) -> Unit) {
             LaneOutcome(queues.next)
             WideButton(stringResource(R.string.upnext_start), queues.live && !queues.next.busy, Palette.Green) { queues.start(item) }
             val body = preview.body
-            val prompt = stringResource(R.string.newtask_issue_prompt_template, item.number.toString(), item.title)
             // The task carries the issue's text, so it can't be prepared without it.
-            WideButton(stringResource(R.string.android_next_compose), body != null && !queues.next.busy) {
-                if (body != null)
-                    onCompose(
-                        TaskDraft(
-                            prompt = prompt,
-                            repo = item.repoPath,
-                            issue = LinkedIssue(IssueRef(item.number, item.url, item.title, body), prompt),
-                        )
-                    )
+            val draft = body?.let { issueTask(item.repoPath, IssueRef(item.number, item.url, item.title, it)) }
+            WideButton(stringResource(R.string.android_next_compose), draft != null && !queues.next.busy) {
+                if (draft != null) onCompose(draft)
             }
             WideButton(stringResource(R.string.native_ios_upnext_pr_open_forge), color = Palette.Muted) { open(item.url) }
             when {

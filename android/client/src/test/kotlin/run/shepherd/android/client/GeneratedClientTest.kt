@@ -8,11 +8,15 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import retrofit2.HttpException
+import run.shepherd.android.api.apis.DefaultApi
 import run.shepherd.android.api.models.CreateSessionRequest
+import run.shepherd.android.api.models.EpicRunPatch
 import run.shepherd.android.api.models.HerdrState
 import run.shepherd.android.api.models.IssueFilterSettings
 import run.shepherd.android.api.models.Session
@@ -124,6 +128,23 @@ class GeneratedClientTest {
 
         answer(200, "<html>")
         assertFailsWith<SerializationException> { runBlocking { api.peekUpNext() } }
+    }
+
+    @Test
+    fun `an epic's settings can be cleared and its flags go out as the server reads them`() = runBlocking {
+        answer(200, """{"ok":true}""")
+
+        api.patchEpicRun(
+            "/repos/demo",
+            7,
+            EpicRunPatch(status = EpicRunPatch.Status.running, model = JsonPrimitive("opus"), machine = JsonNull),
+            DefaultApi.RequeueLeaderPatchEpicRun._1,
+            DefaultApi.NoSupersedePatchEpicRun._1,
+        )
+
+        val sent = server.takeRequest()
+        assertEquals("repo=/repos/demo&parent=7&requeueLeader=1&noSupersede=1", sent.url.query)
+        assertEquals("""{"status":"running","model":"opus","machine":null}""", sent.body?.utf8())
     }
 
     private fun sessionJson(status: String) =

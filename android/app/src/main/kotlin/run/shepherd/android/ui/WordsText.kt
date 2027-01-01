@@ -10,6 +10,7 @@ import run.shepherd.android.herd.Words
 fun text(words: Words): String =
     when (words) {
         is Words.Plain -> words.text
+        is Words.Joined -> words.parts.map { text(it) }.joinToString(words.separator)
         is Words.Key ->
             // A text without placeholders may hold a plain "%", which formatting would trip over.
             if (words.arguments.isEmpty()) stringResource(words.id)

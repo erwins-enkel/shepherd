@@ -45,6 +45,8 @@ phone need it.
 - **Sessions:** a live list with groups and filters for repository, status and origin. Tap a number
   at the top to see only those sessions. A command bar finds sessions, repositories and actions.
   Pull the list down to open it.
+- **Shelve:** press and hold a session, or open its menu, to put it aside. It waits in a folded
+  **Shelved** group at the bottom until you unshelve it, also when you shelved it in the browser.
 - **Chat:** read the conversation, reply with text, photos, files or your voice, and send saved
   steers.
 - **Questions and prompts:** answer an agent's questions and permission prompts with buttons.
@@ -57,7 +59,7 @@ phone need it.
 - **Continue with:** go on with another CLI or model, or move a session to a connected machine.
 - **New tasks:** start them with options and attachments, here or on a connected machine.
 - **Connected machines:** handle their sessions like the server's own: merge, end, decide on plans,
-  answer review comments. Their epics show too; you control those on the machine itself.
+  answer review comments. You shelve them, and control their epics, on the machine itself.
 - **Settings:** repository settings, usage, and updates of the server and its tools.
 
 ## Notifications

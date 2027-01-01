@@ -22,7 +22,7 @@ enum class HerdLens(val label: Int, val description: Int, val glyph: String) {
 /** The lifecycle stages from top to bottom. [HerdClassifier] decides which one applies. */
 enum class HerdStage {
     Active, ReviewerRunning, ReworkRunning, CiRunning, CiFailed, NeedsRework, BranchProtectionBlocked,
-    WaitingOnReviewer, WaitingOnMerger, DraftAwaitingSignoff, AwaitingMerge, Ready, Merging, Merged;
+    WaitingOnReviewer, WaitingOnMerger, DraftAwaitingSignoff, AwaitingMerge, Ready, Merging, Merged, Shelved;
 
     /** Null for [Active], which has no heading. [who] is the one person a handoff names. */
     fun headingKey(who: String? = null): Int? =
@@ -43,6 +43,7 @@ enum class HerdStage {
             Ready -> R.string.herd_ready_group
             Merging -> R.string.herd_merging_group
             Merged -> R.string.herd_merged_group
+            Shelved -> R.string.herd_shelved_group
         }
 
     /** What the group is about. As on the web two have no text. */
@@ -61,6 +62,7 @@ enum class HerdStage {
                 Ready -> R.string.herd_help_ready
                 Merging -> R.string.herd_help_merging
                 Merged -> R.string.herd_help_merged
+                Shelved -> R.string.herd_help_shelved
                 NeedsRework,
                 BranchProtectionBlocked -> null
             }
@@ -79,10 +81,16 @@ enum class HerdStatus(val label: Int) {
     Merge(R.string.topbar_merge_label);
 
     companion object {
-        /** From the status shown, not the raw one. Null when it counts as none of these. */
+        /** From the status shown, not the raw one. Null when it counts as none of these, like a shelved one that rests. */
         fun of(shown: SessionStatus, stage: HerdStage): HerdStatus? =
+            when {
+                shown == SessionStatus.running -> Running
+                stage == HerdStage.Shelved -> null
+                else -> resting(shown, stage)
+            }
+
+        private fun resting(shown: SessionStatus, stage: HerdStage): HerdStatus? =
             when (shown) {
-                SessionStatus.running -> Running
                 SessionStatus.blocked -> Blocked
                 SessionStatus.idle, SessionStatus.done ->
                     if (stage == HerdStage.AwaitingMerge || stage == HerdStage.Ready) Merge
@@ -101,6 +109,7 @@ data class RepoRow(val session: Session, val stage: HerdStage, val status: HerdS
                 status == HerdStatus.Merge -> R.string.topbar_merge_label
                 stage == HerdStage.WaitingOnReviewer -> R.string.herd_stage_name_waiting_reviewer
                 stage == HerdStage.WaitingOnMerger -> R.string.herd_stage_name_waiting_merger
+                stage == HerdStage.Shelved -> R.string.herd_stage_name_shelved
                 else -> null
             }
 }
@@ -148,9 +157,9 @@ object HerdPartition {
     fun filter(sessions: List<Session>, repos: Set<String>): List<Session> =
         if (repos.isEmpty()) sessions else sessions.filter { it.repoPath in repos }
 
-    /** Someone or something else has these. A failed CI run and a draft are the operator's. */
+    /** Someone or something else has these, or the operator put them aside. A failed CI run and a draft are the operator's. */
     private val notYourTurn =
-        setOf(HerdStage.CiRunning, HerdStage.WaitingOnReviewer, HerdStage.WaitingOnMerger, HerdStage.Merging)
+        setOf(HerdStage.CiRunning, HerdStage.WaitingOnReviewer, HerdStage.WaitingOnMerger, HerdStage.Merging, HerdStage.Shelved)
 
     fun shown(
         sessions: List<Session>,

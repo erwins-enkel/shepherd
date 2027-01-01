@@ -270,6 +270,38 @@ describe("ready to merge", () => {
   });
 });
 
+describe("shelve", () => {
+  test("toggles the flag, rejects a non-boolean and an unknown id", async () => {
+    const id = await createSession("shelve me");
+    const ok = await post(`/api/sessions/${id}/shelve`, { shelved: true });
+    expect(ok.status).toBe(200);
+    await validateResponse("POST", "/api/sessions/{id}/shelve", ok);
+    expect(s.deps.store.get(id)?.shelved).toBe(true);
+
+    const bad = await post(`/api/sessions/${id}/shelve`, { shelved: "yes" });
+    expect(bad.status).toBe(400);
+    await validateResponse("POST", "/api/sessions/{id}/shelve", bad);
+
+    const gone = await post("/api/sessions/nope/shelve", { shelved: true });
+    expect(gone.status).toBe(404);
+    await validateResponse("POST", "/api/sessions/{id}/shelve", gone);
+
+    const anon = await post(`/api/sessions/${id}/shelve`, { shelved: true }, false);
+    expect(anon.status).toBe(401);
+    await validateResponse("POST", "/api/sessions/{id}/shelve", anon);
+
+    const isClosing = s.deps.service.isClosing;
+    s.deps.service.isClosing = () => true;
+    try {
+      const closing = await post(`/api/sessions/${id}/shelve`, { shelved: false });
+      expect(closing.status).toBe(409);
+      await validateResponse("POST", "/api/sessions/{id}/shelve", closing);
+    } finally {
+      s.deps.service.isClosing = isClosing;
+    }
+  });
+});
+
 describe("artifacts hidden (#3877)", () => {
   const T = "/api/sessions/{id}/artifacts/hidden";
   const call = (method: "PUT" | "DELETE", id: string, query = "", auth = true) =>

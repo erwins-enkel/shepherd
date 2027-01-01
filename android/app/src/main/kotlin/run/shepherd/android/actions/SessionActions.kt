@@ -167,6 +167,12 @@ class SessionActions(
                     words(if (ready) R.string.native_actions_ready_on else R.string.native_actions_ready_off)
                 }
             }
+            SessionAction.Shelve -> {
+                val shelved = session.shelved != true
+                val failed = words(if (shelved) R.string.cardmenu_shelve_failed else R.string.cardmenu_unshelve_failed, session.name)
+                // The session moves in the list, which says enough.
+                lane.run { lane.take(server.shelve(id, shelved), refused = { failed }) }
+            }
             SessionAction.Recap ->
                 send({ server.recap(id) }, { words(R.string.recap_regenerate_failed) }) {
                     words(R.string.native_actions_recap_requested)

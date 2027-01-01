@@ -12,7 +12,7 @@ import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.server.FeedState
 
 /** In the order of the session menu. */
-enum class SessionAction { Stop, Resume, Rename, Amend, Ready, Recap, Relaunch, ContinueWith, RelaunchTrusted, End }
+enum class SessionAction { Stop, Resume, Rename, Amend, Shelve, Ready, Recap, Relaunch, ContinueWith, RelaunchTrusted, End }
 
 /** What decides which actions a session has. */
 data class ActionSituation(
@@ -55,7 +55,9 @@ object ActionRules {
 
     /** Those of [offered] a card offers beside opening it. */
     fun quick(at: ActionSituation): List<SessionAction> =
-        offered(at).filter { it in setOf(SessionAction.Stop, SessionAction.Resume, SessionAction.Ready, SessionAction.End) }
+        offered(at).filter { it in quick }
+
+    private val quick = setOf(SessionAction.Stop, SessionAction.Resume, SessionAction.Shelve, SessionAction.Ready, SessionAction.End)
 
     private fun allows(action: SessionAction, at: ActionSituation): Boolean {
         val session = at.session
@@ -71,6 +73,8 @@ object ActionRules {
             SessionAction.Amend,
             SessionAction.Recap,
             SessionAction.End -> true
+            // A connected machine isn't asked: the server doesn't pass this on.
+            SessionAction.Shelve -> session.host == null
             SessionAction.Ready ->
                 agent &&
                     // The raw status: an agent that works while blocked isn't finished either.

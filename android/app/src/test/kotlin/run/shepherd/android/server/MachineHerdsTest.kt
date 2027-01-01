@@ -256,10 +256,12 @@ class MachineHerdsTest {
         val socket = socket()
         val host = """"host":{"instanceId":"mac","name":"MacBook","platform":"macos"},"connection":{"state":"connected","since":5}"""
         socket.send("session:status", """{"id":"far","status":"blocked",$host}""")
+        socket.send("session:shelved", """{"id":"far","shelved":true,$host}""")
         socket.send("session:new", mirrored("second"))
         socket.send("session:git", """{"id":"far","git":{"kind":"github","state":"open","checks":"success","deployConfigured":false},$host}""")
         val state = await("git") { it.mac?.herd?.git?.isNotEmpty() == true && it.mac?.herd?.sessions?.size == 2 }
         assertEquals(SessionStatus.blocked, state.session("far")?.status)
+        assertEquals(true, state.session("far")?.shelved)
         assertEquals(listOf("own"), state.herd.sessions.map { it.id })
         assertTrue(state.herd.git.isEmpty())
         // What a view outside this list looks at didn't change.

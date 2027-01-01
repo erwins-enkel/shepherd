@@ -40,6 +40,7 @@ import run.shepherd.android.api.models.SendReviewFeedbackRequest
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionMoveRequest
 import run.shepherd.android.api.models.SessionMoveResponse
+import run.shepherd.android.api.models.ShelveRequest
 import run.shepherd.android.api.models.SignoffProtectedPathsRequest
 import run.shepherd.android.api.models.SteerLogEntry
 import run.shepherd.android.api.models.WorktreeStatus
@@ -73,6 +74,9 @@ interface ActionServer {
     suspend fun resume(id: String): Written<Unit>
 
     suspend fun ready(id: String, ready: Boolean): Written<Unit>
+
+    /** The server tells every client, this one too. */
+    suspend fun shelve(id: String, shelved: Boolean): Written<Unit>
 
     suspend fun recap(id: String): Written<Unit>
 
@@ -175,6 +179,9 @@ internal constructor(
 
     override suspend fun ready(id: String, ready: Boolean) =
         writing({ once.setSessionReady(id, ReadyRequest(ready)) }) { it.ok }.map {}
+
+    override suspend fun shelve(id: String, shelved: Boolean) =
+        writing({ once.setSessionShelved(id, ShelveRequest(shelved)) }) { it.ok }.map {}
 
     override suspend fun recap(id: String): Written<Unit> =
         when (val result = writing({ once.regenerateRecap(id) })) {

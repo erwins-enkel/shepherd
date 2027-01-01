@@ -2378,6 +2378,7 @@ describe("realtime /events", () => {
       ["session:block", fx.blockEvent],
       ["session:block", fx.unblockEvent],
       ["session:ready", fx.readyEvent],
+      ["session:shelved", fx.shelvedEvent],
       ["automerge:status", fx.automergeEvent],
       ...fx.usageCases.map(([, data]): [string, unknown] => ["usage:limits", data]),
       ...fx.cliSessionEvents,

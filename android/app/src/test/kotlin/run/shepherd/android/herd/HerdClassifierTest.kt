@@ -39,7 +39,25 @@ class HerdClassifierTest {
     }
 
     @Test
-    fun `merged outranks everything`() {
+    fun `shelved outranks everything, and unshelved the session is where it was`() {
+        val cases =
+            listOf(
+                ready to git(PrState.merged),
+                idle.copy(mergingSince = 0) to open,
+                ready to null,
+                idle to failed,
+                idle to open.copy(reviewBlock = reviewBlock),
+                running to null,
+                blocked to pending,
+            )
+        for ((session, git) in cases) {
+            assertEquals(HerdStage.Shelved, stage(session.copy(shelved = true), git, HerdContext(reviewing = true, planRework = true)))
+            assertEquals(stage(session, git), stage(session.copy(shelved = false), git))
+        }
+    }
+
+    @Test
+    fun `merged outranks everything but shelved`() {
         val git = git(PrState.merged, ChecksState.failure)
         val ctx = HerdContext(reviewing = true, planRework = true)
         assertEquals(HerdStage.Merged, stage(ready.copy(mergingSince = 0), git, ctx))

@@ -86,6 +86,19 @@ class SessionActionsTest {
     }
 
     @Test
+    fun `shelving is silent unless it fails`() = runTest {
+        val bench = Bench(this, situation(running))
+        assertNull(does(bench, SessionAction.Shelve))
+        bench.now = situation(running.copy(shelved = true))
+        assertNull(does(bench, SessionAction.Shelve))
+        assertEquals(listOf("shelve true", "shelve false"), bench.server.calls)
+        bench.server.plain = Written.Refused(null, "no")
+        assertEquals(failed(words(R.string.cardmenu_unshelve_failed, idle.name)), does(bench, SessionAction.Shelve))
+        bench.now = situation(running)
+        assertEquals(failed(words(R.string.cardmenu_shelve_failed, idle.name)), does(bench, SessionAction.Shelve))
+    }
+
+    @Test
     fun `nothing runs that isn't offered`() = runTest {
         for (now in listOf(situation(idle, git(), live = false), situation(session(status = SessionStatus.archived)), null)) {
             val bench = Bench(this, now)

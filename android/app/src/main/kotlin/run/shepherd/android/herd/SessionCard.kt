@@ -15,6 +15,7 @@ data class SessionCard(
     /** The status shown: running for a blocked session that still works. */
     val status: SessionStatus,
     val readyToMerge: Boolean,
+    val shelved: Boolean,
     val age: String,
     val summary: String?,
     val badges: List<SessionBadge>,
@@ -66,6 +67,7 @@ data class SessionCard(
                 prompt = session.prompt,
                 status = shown,
                 readyToMerge = session.readyToMerge,
+                shelved = session.shelved == true,
                 age = elapsed(session.createdAt, now),
                 summary = (recap?.headline ?: activity?.summary)?.ifEmpty { null },
                 badges = badges,

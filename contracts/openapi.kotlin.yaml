@@ -1318,6 +1318,9 @@ components:
         homeIssueRepoPath:
           type: string
           description: The repo `homeIssueNumber` belongs to.
+        shelved:
+          type: boolean
+          description: The operator put the session aside. Shepherd leaves it alone until it is unshelved; its agent keeps running.
     SessionLaunchMetadata:
       type: object
       description: What the session was launched with, recorded when it was created; null on sessions older than the record. Only `placement` is described for clients; the other members are this server's own launch record and may change.
@@ -2733,6 +2736,16 @@ components:
         id:
           type: string
         ready:
+          type: boolean
+    SessionShelvedEvent:
+      type: object
+      required:
+        - id
+        - shelved
+      properties:
+        id:
+          type: string
+        shelved:
           type: boolean
     ObservedLimitWindow:
       type: object
@@ -6051,6 +6064,14 @@ components:
       description: POST /api/sessions/{id}/ready — the manual "parked / ready to merge" flag, orthogonal to SessionStatus.
       properties:
         ready:
+          type: boolean
+    ShelveRequest:
+      type: object
+      required:
+        - shelved
+      description: POST /api/sessions/{id}/shelve — put the session aside, or take it up again.
+      properties:
+        shelved:
           type: boolean
     ArtifactsHiddenResult:
       type: object
@@ -17414,6 +17435,49 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/sessions/{id}/shelve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: setSessionShelved
+      description: Shelve or unshelve a session. A shelved one keeps its agent, but Shepherd doesn't steer, review, merge, archive or notify about it. The change is announced as `session:shelved`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShelveRequest"
+      responses:
+        "200":
+          description: Applied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: Body is not {shelved -> boolean}.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Unknown id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The session is being archived (`session_closing`) or runs on a connected machine (`remote_unsupported`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/sessions/{id}/artifacts/hidden:
     parameters:
       - name: id
@@ -23544,6 +23608,10 @@ x-shepherd-events:
   session:ready:
     schema:
       $ref: "#/components/schemas/SessionReadyEvent"
+  session:shelved:
+    description: The operator shelved or unshelved a session.
+    schema:
+      $ref: "#/components/schemas/SessionShelvedEvent"
   automerge:status:
     schema:
       $ref: "#/components/schemas/AutoMergeStatus"

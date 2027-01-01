@@ -19,9 +19,9 @@ import type { UsageLimits, UsageProviderSnapshot } from "../../src/usage-limits"
  *  with the server's own type, so `bun run typecheck` fails if the server shape moves. The
  *  contract test emits them through deps.events and validates the frame the client sees.
  *
- *  session:status / session:renamed / session:ready are emitted from inline object literals in
+ *  session:status / session:renamed / session:ready / session:shelved are emitted from inline object literals in
  *  src/index.ts (the poller callbacks) and src/service.ts — there is no named payload type to
- *  import — so those three are annotated structurally, reusing the server's `SessionStatus`
+ *  import — so those four are annotated structurally, reusing the server's `SessionStatus`
  *  union for the one field that has a name. */
 
 export const statusEvent: {
@@ -55,6 +55,8 @@ export const unblockEvent: { id: string; block: BlockReason | null } = {
 };
 
 export const readyEvent: { id: string; ready: boolean } = { id: "sess_fixture", ready: true };
+
+export const shelvedEvent: { id: string; shelved: boolean } = { id: "sess_fixture", shelved: true };
 
 export const automergeEvent: AutoMergeStatus = {
   repoPath: "/tmp/repo",

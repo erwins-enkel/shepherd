@@ -41,13 +41,14 @@ import run.shepherd.android.actions.SessionActions
 import run.shepherd.android.actions.Switch
 
 @StringRes
-fun actionLabel(action: SessionAction, isReady: Boolean): Int =
+fun actionLabel(action: SessionAction, isReady: Boolean, isShelved: Boolean = false): Int =
     when (action) {
         SessionAction.Stop -> R.string.cardmenu_stop
         SessionAction.Resume -> R.string.cardmenu_resume
         SessionAction.Rename -> R.string.cardmenu_rename
         SessionAction.Amend -> R.string.cardmenu_amend
         SessionAction.Ready -> if (isReady) R.string.native_ios_actions_not_ready else R.string.native_ios_actions_ready
+        SessionAction.Shelve -> if (isShelved) R.string.cardmenu_unshelve else R.string.cardmenu_shelve
         SessionAction.Recap -> R.string.recap_regenerate
         SessionAction.Relaunch -> R.string.cardmenu_relaunch
         SessionAction.ContinueWith -> R.string.cardmenu_replace_with
@@ -69,7 +70,7 @@ fun ActionMenu(actions: SessionActions, situation: ActionSituation, open: Boolea
             LaunchedEffect(actions) { actions.loadRepo() }
             ActionOutcome(actions, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             for (action in offered - SessionAction.End)
-                Item(action, situation.session.readyToMerge, !actions.busy) {
+                Item(action, situation.session.readyToMerge, situation.session.shelved == true, !actions.busy) {
                     onOpen(false)
                     actions.choose(action)
                 }
@@ -93,11 +94,11 @@ fun ActionMenu(actions: SessionActions, situation: ActionSituation, open: Boolea
 }
 
 @Composable
-private fun Item(action: SessionAction, isReady: Boolean, enabled: Boolean, onClick: () -> Unit) =
+private fun Item(action: SessionAction, isReady: Boolean, isShelved: Boolean, enabled: Boolean, onClick: () -> Unit) =
     DropdownMenuItem(
         text = {
             Text(
-                stringResource(actionLabel(action, isReady)),
+                stringResource(actionLabel(action, isReady, isShelved)),
                 color = if (action == SessionAction.End) Palette.Red else Palette.Ink,
             )
         },
@@ -142,7 +143,7 @@ private fun Toggle(@StringRes label: Int, switch: Switch, busy: Boolean, onPick:
 fun QuickMenu(row: HerdRow, open: Boolean, onDismiss: () -> Unit, onRepo: (() -> Unit)?, onAction: (SessionAction) -> Unit) =
     DropdownMenu(open, onDismiss, containerColor = Palette.Panel) {
         for (action in row.actions)
-            Item(action, row.card.readyToMerge, enabled = true) {
+            Item(action, row.card.readyToMerge, row.card.shelved, enabled = true) {
                 onDismiss()
                 onAction(action)
             }
@@ -156,14 +157,14 @@ fun QuickMenu(row: HerdRow, open: Boolean, onDismiss: () -> Unit, onRepo: (() ->
             )
     }
 
-/** The quick actions of a card behind it. */
+/** The quick actions of a card behind it. Only the menu has Shelve: one more doesn't fit beside them. */
 @Composable
 fun SwipeActions(row: HerdRow, onAction: (SessionAction) -> Unit) {
     val density = LocalDensity.current
     // They have to fit beside each other; at a larger font the long press offers them in full size.
     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1f))) {
         Row(Modifier.padding(start = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (action in row.actions) {
+            for (action in row.actions - SessionAction.Shelve) {
                 val tint = if (action == SessionAction.End) Palette.Red else Palette.Amber
                 Box(
                     Modifier.fillMaxHeight()

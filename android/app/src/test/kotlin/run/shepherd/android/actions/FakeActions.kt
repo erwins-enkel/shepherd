@@ -109,6 +109,8 @@ class FakeActions : ActionServer {
 
     override suspend fun resume(id: String) = write("resume") { plain }
 
+    override suspend fun shelve(id: String, shelved: Boolean) = write("shelve $shelved") { plain }
+
     override suspend fun ready(id: String, ready: Boolean) = write("ready $ready") { plain }
 
     override suspend fun recap(id: String) = write("recap") { plain }

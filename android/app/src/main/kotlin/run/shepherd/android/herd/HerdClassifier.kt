@@ -62,6 +62,7 @@ object HerdClassifier {
 
     /** The first match wins, so the order is the rule. */
     private fun terminalStage(session: Session, git: GitState?, ctx: HerdContext): HerdStage? {
+        if (session.shelved == true) return HerdStage.Shelved
         if (git?.state == PrState.merged) return HerdStage.Merged
         if (HerdPartition.isMerging(session, ctx.now)) return HerdStage.Merging
         if (isIdleOpenCleared(session, git, ctx)) {

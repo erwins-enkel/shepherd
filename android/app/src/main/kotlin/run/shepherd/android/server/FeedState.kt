@@ -142,6 +142,7 @@ private val changes: Map<String, Change> =
         "session:status" to patch { copy(status = it.read("status")) },
         "session:renamed" to patch { copy(name = it.read("name"), branch = it.read("branch", branch)) },
         "session:ready" to patch { copy(readyToMerge = it.read("ready")) },
+        "session:shelved" to patch { copy(shelved = it.read("shelved")) },
         "session:merging" to
             patch { copy(mergingSince = it.read("since", mergingSince), mergingTrainId = it.read("trainId", mergingTrainId)) },
         "session:autopilot" to

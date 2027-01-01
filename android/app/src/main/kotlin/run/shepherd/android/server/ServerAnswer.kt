@@ -3,6 +3,9 @@ package run.shepherd.android.server
 import java.io.IOException
 import java.net.ProtocolException
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.OkHttpClient
 import retrofit2.Response
 import run.shepherd.android.api.models.Error
@@ -59,10 +62,25 @@ internal suspend fun <T> read(request: suspend () -> Response<T>): T {
 /** The `error` of a refusal, or null when it isn't one of Shepherd's. */
 internal fun Response<*>.shepherdError(): String? = refusal()?.error
 
+/** What Shepherd says instead of an answer. */
+internal class Refusal(
+    val error: String,
+    val code: String?,
+    /** Why a connected machine gave no usable answer. The contract doesn't list it. */
+    val reason: String?,
+    /** That machine's name. */
+    val machine: String?,
+)
+
 /** The refusal with its code, or null when it isn't one of Shepherd's. It can be read only once. */
-internal fun Response<*>.refusal(): Error? =
+internal fun Response<*>.refusal(): Refusal? =
     try {
-        errorBody()?.string()?.let { ShepherdJson.decodeFromString<Error>(it) }
+        errorBody()?.string()?.let { body ->
+            val error = ShepherdJson.decodeFromString<Error>(body)
+            val all = ShepherdJson.parseToJsonElement(body) as JsonObject
+            fun text(name: String) = (all[name] as? JsonPrimitive)?.contentOrNull
+            Refusal(error.error, error.code, text("reason"), text("machine"))
+        }
     } catch (_: SerializationException) {
         null
     } catch (_: IOException) {

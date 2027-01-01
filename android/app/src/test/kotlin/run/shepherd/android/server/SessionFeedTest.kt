@@ -215,15 +215,17 @@ class SessionFeedTest {
     }
 
     @Test
-    fun `sessions of connected machines are left out of a load too`() {
-        val host = """"host":{"instanceId":"m1","name":"MacBook","platform":"macos"},"""
+    fun `sessions of connected machines stay apart from the server's own`() {
+        val host = """"host":{"instanceId":"m1","name":"MacBook","platform":"macos"},"connection":{"state":"connected","since":1},"""
         val remote = sessionJson("far").replaceFirst("{", "{$host")
         server.on("GET /api/sessions", 200, "[${sessionJson("s1")},$remote]")
         val (socket, first) = live()
         assertEquals(listOf("s1"), first.ids())
         socket.send("session:status", """{"id":"far","status":"blocked"}""")
         socket.send("session:new", sessionJson("s2"))
-        assertEquals(listOf("s1", "s2"), await("new") { it.ids().size > 1 }.ids())
+        val state = await("new") { it.ids().size > 1 }
+        assertEquals(listOf("s1", "s2"), state.ids())
+        assertEquals(listOf("far"), state.machines.getValue("m1").herd.sessions.map { it.id })
     }
 
     @Test

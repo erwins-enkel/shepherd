@@ -3,7 +3,6 @@ package run.shepherd.android.server
 import java.io.IOException
 import kotlinx.serialization.SerializationException
 import retrofit2.Response
-import run.shepherd.android.api.models.Error
 
 /** What became of a write that is sent only once. */
 sealed interface Written<out T> {
@@ -34,7 +33,7 @@ internal fun <T, R> Written<T>.map(value: (T) -> R): Written<R> =
 internal suspend fun <T> written(
     onSignInExpired: () -> Unit,
     request: suspend () -> Response<T>,
-    onServerError: (Error) -> Written<T>? = { null },
+    onServerError: (Refusal) -> Written<T>? = { null },
     valid: (T) -> Boolean = { true },
 ): Written<T> {
     val response =

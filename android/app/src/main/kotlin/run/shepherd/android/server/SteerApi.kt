@@ -3,6 +3,7 @@ package run.shepherd.android.server
 import retrofit2.Response
 import run.shepherd.android.api.apis.DefaultApi
 import run.shepherd.android.api.models.ComposeSteer
+import run.shepherd.android.api.models.Repo
 import run.shepherd.android.steers.SteerRules
 
 /** What the saved steers need from the server. */
@@ -10,8 +11,8 @@ interface SteerServer {
     /** @throws ServerProblemException */
     suspend fun steers(): List<ComposeSteer>
 
-    /** The name of each repo by its path, hidden ones included. @throws ServerProblemException */
-    suspend fun repoNames(): Map<String, String>
+    /** Hidden ones included. @throws ServerProblemException */
+    suspend fun repos(): List<Repo>
 
     /** Replaces the whole list and returns it as the server keeps it. */
     suspend fun save(steers: List<ComposeSteer>): Written<List<ComposeSteer>>
@@ -34,7 +35,7 @@ internal constructor(
 
     override suspend fun steers() = reading { api.listSteers() }
 
-    override suspend fun repoNames() = reading { api.listRepos() }.repos.associate { it.path to it.name }
+    override suspend fun repos() = reading { api.listRepos() }.repos
 
     override suspend fun save(steers: List<ComposeSteer>) =
         written(

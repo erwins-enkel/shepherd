@@ -20,6 +20,8 @@ import run.shepherd.android.herd.Reviewer
 /** The session list of one server and how far it can be trusted. */
 data class FeedState(
     val herd: HerdData = HerdData(),
+    /** The sessions of connected machines, by instance id. Nothing that decides about [herd] looks at them. */
+    val machines: Map<String, MachineHerd> = emptyMap(),
     /** False until the sessions were read once: [herd] says nothing yet. */
     val loaded: Boolean = false,
     /** The socket is open and everything was read since it opened. */
@@ -32,7 +34,16 @@ data class FeedState(
     val lastContact: Long? = null,
     /** The operator asked for fresh data and it isn't there yet. */
     val refreshing: Boolean = false,
-)
+) {
+    /** The machine session [id] is mirrored from. A session of the server itself wins over one with the same id. */
+    fun machineOf(id: String): MachineHerd? =
+        if (herd.sessions.any { it.id == id }) null else machines.values.firstOrNull { m -> m.herd.sessions.any { it.id == id } }
+
+    /** What is known about session [id] and those beside it, wherever it runs. */
+    fun herdOf(id: String): HerdData = machineOf(id)?.herd ?: herd
+
+    fun session(id: String): Session? = herdOf(id).sessions.firstOrNull { it.id == id }
+}
 
 /**
  * This list after one frame of `/events`. A field the frame leaves out keeps its value. Frames about
@@ -110,8 +121,7 @@ private val changes: Map<String, Change> =
         "session:new" to
             { id, data ->
                 val session = decode<Session>(data)
-                // Sessions of connected machines come with their host; the list doesn't show them yet.
-                if (session.host != null || sessions.any { it.id == id }) this
+                if (sessions.any { it.id == id }) this
                 else copy(sessions = sessions + session)
             },
         "session:archived" to { id, _ -> keep { it != id } },

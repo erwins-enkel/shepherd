@@ -205,9 +205,10 @@ class Servers(
         val address = state.first { it.restored }.profiles.firstOrNull { it.id == id }?.baseUrl ?: return null
         return change(address) {
             val before = state.value.signedIn(id)?.takeIf { it.profile.connected != connected } ?: return@change null
-            val profile = before.profile.copy(connected = connected)
-            if (!rewrite { all -> all.map { if (it.id == id) profile else it } }) return@change SignInProblem.NotStored
+            if (!rewrite { all -> all.map { if (it.id == id) it.copy(connected = connected) else it } })
+                return@change SignInProblem.NotStored
             before.close()
+            val profile = state.value.profiles.first { it.id == id }
             val after = open(profile, before.credential)
             mutableState.update { it.with(after) }
             null
@@ -253,7 +254,7 @@ class Servers(
     fun dismiss(notice: ServerNotice) = mutableState.update { it.copy(notices = it.notices - notice) }
 
     private fun open(profile: ServerProfile, credential: StoredCredential): ServerConnection {
-        val connection = ServerConnection(profile, credential, http, chats, drafts, phone, pushes, voice)
+        val connection = ServerConnection(profile, credential, http, chats, drafts, phone, pushes, voice, { identified(profile.id, it) })
         if (profile.connected) {
             connection.check()
             connection.follow(phase)
@@ -273,6 +274,12 @@ class Servers(
             }
         }
         return connection
+    }
+
+    /** Where that can't be saved, it is asked for again after the next start. */
+    private suspend fun identified(id: UUID, instance: String) {
+        if (state.value.profiles.any { it.id == id && it.instance != instance })
+            rewrite { all -> all.map { if (it.id == id) it.copy(instance = instance) else it } }
     }
 
     /** The connection to the server of a push message, also to a disconnected one. Null when signed out there. */

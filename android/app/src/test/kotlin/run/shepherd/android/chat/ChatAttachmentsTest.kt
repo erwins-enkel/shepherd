@@ -175,7 +175,7 @@ class ChatAttachmentsTest : ChatTestCase() {
         val fake = FakeShepherd()
         val api = shepherdApi(fake.url, OkHttpClient())
         val chats =
-            SessionChats(server, SessionApi(api, api, api) {}, store, sessions::await, backgroundScope, StandardTestDispatcher(testScheduler))
+            SessionChats(server, { SessionApi(api, api, api) {} }, store, sessions::await, backgroundScope, StandardTestDispatcher(testScheduler))
         runCurrent()
         chats.of("open")
         sessions.complete(listOf("listed"))

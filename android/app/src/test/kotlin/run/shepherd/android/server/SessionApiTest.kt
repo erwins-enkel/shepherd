@@ -207,4 +207,46 @@ class SessionApiTest {
         server.close()
         assertEquals(AnswerOutcome.Offline, answerPrompt())
     }
+
+    /** What a server says when the machine of a mirrored session gave no usable answer (`machineFailure` in forward.ts). */
+    private fun machine(code: String, reason: String?) =
+        """{"error":"x","code":"$code","machine":"MacBook"${reason?.let { ""","reason":"$it"""" }.orEmpty()}}"""
+
+    @Test
+    fun `only a machine its server knows to be away surely got nothing`() {
+        fun outcomes(status: Int, body: String): Pair<SendProblem?, AnswerOutcome> {
+            server.on(route, status, body)
+            server.on(asks, status, body)
+            server.on(prompts, status, body)
+            assertEquals(answerAsk(), answerPrompt())
+            return reply() to answerAsk()
+        }
+        fun machine(why: MachineProblem) = SendProblem.Machine("MacBook", why)
+        val away = machine(MachineProblem.Disconnected) to AnswerOutcome.Refused
+        assertEquals(away, outcomes(502, machine("machine_unreachable", "disconnected")))
+        // The request had left, or the reason isn't known.
+        val open = SendProblem.Server(ServerProblem.ServerFailure(502)) to AnswerOutcome.Lost
+        for (reason in listOf("network", "bad_response", "redirect", "new one", null))
+            assertEquals(open, outcomes(502, machine("machine_unreachable", reason)), "$reason")
+        assertEquals(machine(MachineProblem.Timeout) to AnswerOutcome.Lost, outcomes(502, machine("machine_timeout", "timeout")))
+        assertEquals(
+            machine(MachineProblem.Unauthorized) to AnswerOutcome.Refused,
+            outcomes(502, machine("machine_unauthorized", "token_rejected")),
+        )
+        for (code in listOf("remote_owner_changed", "remote_ambiguous"))
+            assertEquals(machine(MachineProblem.OwnerChanged) to AnswerOutcome.Refused, outcomes(409, machine(code, null)))
+        assertEquals(SendProblem.Refused("x") to AnswerOutcome.Refused, outcomes(409, machine("remote_unsupported", null)))
+        val arrived = MachineProblem.entries.filter { machine(it).mayHaveArrived }
+        assertEquals(listOf(MachineProblem.Timeout), arrived)
+        assertTrue(open.first.mayHaveArrived)
+        assertEquals(0, expired)
+    }
+
+    @Test
+    fun `requests for a mirrored session name its machine`() {
+        server.on(route, 200, """{"ok":true}""")
+        reply(http.expecting("m1").sendingOnce(REPLY_LIMIT))
+        reply()
+        assertEquals(listOf("m1", null), server.requests().map { it.second.headers["X-Shepherd-Expected-Host"] })
+    }
 }

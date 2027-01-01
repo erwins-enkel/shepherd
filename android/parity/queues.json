@@ -5,13 +5,15 @@
       "id": "queues",
       "feature": "Up Next, Done and Open lists",
       "ios": ["Sessions/SessionQueueRows.swift", "MultiServer/IOSMergedQueueRows.swift"],
-      "status": "missing"
+      "status": "partial",
+      "reason": "One server at a time. No batch start or selection, queued start, steers, choice of CLI and model or quick start from Next; held tasks can't be edited; owed steps can't be handed to an agent."
     },
     {
       "id": "up-next-filter",
       "feature": "Filter for Up Next",
       "ios": ["Sessions/IOSUpNextFilter.swift"],
-      "status": "missing"
+      "status": "partial",
+      "reason": "Exceptions for single repositories can't be changed here; they only show as a reason for hidden issues."
     },
     {
       "id": "up-next-prs",
@@ -21,7 +23,8 @@
         "Sessions/IOSUpNextPrRows.swift",
         "Sessions/IOSUpNextPrSheet.swift"
       ],
-      "status": "missing"
+      "status": "partial",
+      "reason": "No merge train, no other Dependabot commands than a rebase and no count on the view's button. A review opens the New Task form instead of starting at once."
     }
   ]
 }

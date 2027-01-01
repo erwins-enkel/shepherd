@@ -62,7 +62,7 @@ fun ArtifactCard(artifacts: List<SessionArtifact>, canHide: Boolean, onHide: () 
         ) {
             Line(stringResource(R.string.artifactrow_label), Palette.Blue, small = true)
             Text(newest.title, color = Palette.Bright, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Line(text(ArtifactRules.cardFacts(newest, artifacts.size, age(newest))), Palette.Muted, small = true)
+            Line(text(ArtifactRules.cardFacts(newest, artifacts.size, age(newest.updatedAt))), Palette.Muted, small = true)
         }
         Box {
             TextButton({ menu = true }) {
@@ -101,7 +101,7 @@ fun ArtifactItems(artifacts: List<SessionArtifact>, canHide: Boolean, onHide: ()
 
     @Composable
     fun Open(artifact: SessionArtifact) =
-        Item("${artifact.title} ↗", text(ArtifactRules.facts(artifact, age(artifact)))) { browse(artifact.url) }
+        Item("${artifact.title} ↗", text(ArtifactRules.facts(artifact, age(artifact.updatedAt)))) { browse(artifact.url) }
 
     Open(newest)
     Item(stringResource(R.string.native_ios_artifact_share)) { share(context, newest) }
@@ -115,11 +115,12 @@ fun ArtifactItems(artifacts: List<SessionArtifact>, canHide: Boolean, onHide: ()
     }
 }
 
-private fun age(artifact: SessionArtifact): String {
+/** As "5 min. ago". */
+fun age(time: Long): String {
     val now = System.currentTimeMillis()
     return DateUtils.getRelativeTimeSpanString(
             // The server's clock may be ahead.
-            artifact.updatedAt.coerceAtMost(now),
+            time.coerceAtMost(now),
             now,
             DateUtils.MINUTE_IN_MILLIS,
             DateUtils.FORMAT_ABBREV_RELATIVE,

@@ -12,7 +12,7 @@
         "Sessions/IOSHerdRepoSections.swift"
       ],
       "status": "partial",
-      "reason": "No Next, Done and Open views, header tallies, status and origin filter, group help texts or first-run hint; sessions of connected machines and epic groups are left out."
+      "reason": "No header tallies, status and origin filter, group help texts or first-run hint; sessions of connected machines and epic groups are left out."
     },
     {
       "id": "card",

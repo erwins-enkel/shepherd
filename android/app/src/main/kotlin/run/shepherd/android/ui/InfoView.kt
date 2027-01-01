@@ -74,7 +74,7 @@ private fun PullRequest(session: Session, herd: HerdData) {
 }
 
 @Composable
-private fun RecapView(recap: Recap) =
+fun RecapView(recap: Recap) =
     SelectionContainer {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (recap.state) {
@@ -99,7 +99,7 @@ private fun RecapView(recap: Recap) =
     }
 
 @Composable
-private fun verdictText(verdict: RecapVerdict): String =
+fun verdictText(verdict: RecapVerdict): String =
     stringResource(
         when (verdict) {
             RecapVerdict.ready -> R.string.recap_verdict_ready
@@ -109,7 +109,7 @@ private fun verdictText(verdict: RecapVerdict): String =
         }
     )
 
-private fun verdictColor(verdict: RecapVerdict) =
+fun verdictColor(verdict: RecapVerdict) =
     when (verdict) {
         RecapVerdict.ready -> Palette.Green
         RecapVerdict.needs_attention -> Palette.Amber

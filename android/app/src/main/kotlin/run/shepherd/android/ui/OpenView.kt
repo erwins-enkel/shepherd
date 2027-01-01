@@ -1,0 +1,70 @@
+package run.shepherd.android.ui
+
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import run.shepherd.android.R
+import run.shepherd.android.api.models.PostMergeSteps
+import run.shepherd.android.herd.HerdPartition
+import run.shepherd.android.queues.DoneRules
+import run.shepherd.android.queues.ServerQueues
+
+/** The manual steps still owed after a merge (`PostMergeStepsPanel.svelte`). */
+fun LazyListScope.openView(queues: ServerQueues, repo: String?, paths: Set<String>, now: Long) {
+    val records = queues.records.filter { paths.isEmpty() || it.repoPath in paths }
+    item("owed outcome") { LaneOutcome(queues.settling) }
+    rows(
+        "owed",
+        queues.owed,
+        records.isEmpty(),
+        { repo?.let { stringResource(R.string.owed_repo_filter_empty, it) } ?: stringResource(R.string.owed_empty) },
+    ) {
+        item("owed note") { Line(stringResource(R.string.owed_note), Palette.Muted, small = true) }
+        items(records, key = { "owed ${it.sessionId}" }) { Record(it, queues, now) }
+    }
+}
+
+@Composable
+private fun Record(record: PostMergeSteps, queues: ServerQueues, now: Long) = Card {
+    val open = rememberLinkOpener()
+    val enabled = queues.live && !queues.settling.busy
+    Title(listOfNotNull(record.prNumber?.let { "#$it" }, record.prTitle).joinToString(" "))
+    Line(
+        listOf(
+                HerdPartition.repoName(record.repoPath),
+                record.desig,
+                stringResource(R.string.owed_merged_ago, DoneRules.ago(now - record.createdAt)),
+                stringResource(
+                    R.string.owed_steps_count,
+                    record.steps.count { it.doneAt != null }.toString(),
+                    record.steps.size.toString(),
+                ),
+            )
+            .joinToString(" · "),
+        Palette.Muted,
+        small = true,
+    )
+    for (step in record.steps)
+        CheckRow(step.doneAt != null, enabled, { queues.tick(record, step.id, it) }) { Line(step.text) }
+    record.prUrl?.let { url ->
+        TextButton({ open(url) }) { Text(stringResource(R.string.native_ios_upnext_pr_open_forge)) }
+    }
+    record.trackingIssueUrl?.let { url ->
+        TextButton({ open(url) }) { Text(stringResource(R.string.owed_tracking_issue)) }
+    }
+    SecondTapButton(
+        stringResource(R.string.owed_dismiss),
+        stringResource(R.string.owed_dismiss_confirm),
+        DISMISS_MS,
+        enabled,
+        Palette.Muted,
+    ) {
+        queues.dismiss(record)
+    }
+}
+
+/** As in the web app. */
+private const val DISMISS_MS = 4_000L

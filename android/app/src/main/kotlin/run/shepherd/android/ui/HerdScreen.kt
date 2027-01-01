@@ -46,28 +46,54 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
 import run.shepherd.android.actions.ClearMerged
 import run.shepherd.android.actions.SessionAction
 import run.shepherd.android.actions.SessionActions
 import run.shepherd.android.herd.HerdLens
+import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.HerdStage
 import run.shepherd.android.herd.HerdStatus
 import run.shepherd.android.server.ServerConnection
+import run.shepherd.android.task.TaskDraft
 
-/** The home screen: the sessions of the server this phone is signed in to. */
+private enum class NextSheet { Sort, Filter }
+
+/** The home screen: what there is to do and what was done on the server this phone is signed in to. */
 @Composable
 fun HerdScreen(
     connection: ServerConnection,
     model: HerdViewModel,
     onOpen: (String) -> Unit,
+    onRecap: (String) -> Unit,
     onNew: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     var pickingRepo by rememberSaveable { mutableStateOf(false) }
-    val refresh = connection.feed::refresh
+    val queues = remember(connection) { connection.queues }
+    val lens = state.controls.lens
+    LifecycleStartEffect(queues, lens) {
+        queues.show(lens)
+        onStopOrDispose { queues.hide(lens) }
+    }
+    val now = System.currentTimeMillis()
+    // Each view has its own repositories, also those without a session.
+    val repos = if (lens.ofSessions) state.repos else HerdPartition.chipsOf(queues.repoPaths(lens))
+    val repo = repos.firstOrNull { it.name == state.controls.repo }
+    var sheet by rememberSaveable(lens) { mutableStateOf<NextSheet?>(null) }
+    var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
+    // Prepared in Next, while the form still holds something else.
+    var proposal by remember { mutableStateOf<TaskDraft?>(null) }
+    val propose = { draft: TaskDraft ->
+        connection.newTask.propose(draft)
+        queues.issue.close()
+        queues.pullRequest.close()
+        onNew()
+    }
+    val refresh = if (lens.ofSessions) connection.feed::refresh else queues::refresh
     val merged = remember(connection) { connection.actions }.merged
     OnLeave(merged, merged::cancel)
     // The one card whose buttons are uncovered, and the one whose sheet is open.
@@ -88,8 +114,8 @@ fun HerdScreen(
                 TextButton(onSettings) { Text(stringResource(R.string.settings_title)) }
             }
             // The error screen says the same with more detail.
-            if (state.content !is HerdContent.Failed) ConnectionLine(connection.profile.name, state.freshness)
-            PullToRefreshBox(state.refreshing, refresh, Modifier.fillMaxSize()) {
+            if (!lens.ofSessions || state.content !is HerdContent.Failed) ConnectionLine(connection.profile.name, state.freshness)
+            PullToRefreshBox(if (lens.ofSessions) state.refreshing else queues.refreshing, refresh, Modifier.fillMaxSize()) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     list,
@@ -98,12 +124,34 @@ fun HerdScreen(
                 ) {
                     item("controls") {
                         Controls(
-                            state,
+                            state.controls,
+                            repo?.name,
                             onLens = model::pick,
                             onRepo = { pickingRepo = true },
                             onLayout = { model.groupByRepo(connection, it) },
                         )
                     }
+                    when (lens) {
+                        HerdLens.Next ->
+                            nextView(
+                                queues,
+                                NextPicks(
+                                    repo?.name,
+                                    repo?.paths.orEmpty(),
+                                    state.controls.layout.nextSort,
+                                    expanded,
+                                    onExpand = { expanded = if (it in expanded) expanded - it else expanded + it },
+                                    onSort = { sheet = NextSheet.Sort },
+                                    onFilter = { sheet = NextSheet.Filter },
+                                    onOpenSession = onOpen,
+                                ),
+                            )
+                        HerdLens.Done -> doneView(queues, repo?.name, repo?.paths.orEmpty(), now, onRecap)
+                        HerdLens.Open -> openView(queues, repo?.name, repo?.paths.orEmpty(), now)
+                        HerdLens.All,
+                        HerdLens.Ready -> Unit
+                    }
+                    if (!lens.ofSessions) return@LazyColumn
                     if (state.incomplete)
                         item("incomplete") { Notice(stringResource(R.string.android_details_missing)) }
                     merged.feedback?.let { item("clear merged outcome") { FeedbackLine(it) { merged.feedback = null } } }
@@ -140,14 +188,42 @@ fun HerdScreen(
     }
     if (pickingRepo)
         RepoFilterSheet(
-            state.repos,
-            state.controls.repo,
+            repos,
+            repo?.name,
             onPick = {
                 model.pick(it)
                 pickingRepo = false
             },
             onDismiss = { pickingRepo = false },
         )
+    when (sheet) {
+        NextSheet.Sort ->
+            UpNextSortSheet(
+                state.controls.layout.nextSort,
+                onPick = {
+                    model.sortNext(connection, it)
+                    sheet = null
+                },
+                onDismiss = { sheet = null },
+            )
+        NextSheet.Filter -> queues.filter?.let { UpNextFilterSheet(queues, it) { sheet = null } }
+        null -> Unit
+    }
+    if (lens == HerdLens.Next)
+        UpNextSheets(queues) { draft ->
+            // While a start is under way the form shows that instead.
+            if (connection.newTask.draft.hasContent && connection.newTask.starting == null) proposal = draft else propose(draft)
+        }
+    proposal?.let { draft ->
+        Confirmation(
+            stringResource(R.string.android_next_replace_draft),
+            stringResource(R.string.android_next_replace_draft_body),
+            stringResource(R.string.android_next_replace_draft_confirm),
+            { proposal = null },
+        ) {
+            propose(draft)
+        }
+    }
     merged.question?.let { ClearMergedDialog(it, !merged.busy && state.freshness == Freshness.Live, merged::confirm, merged::cancel) }
     // Here and not in the row, which leaves the screen when the list moves.
     ending?.let { id ->
@@ -224,7 +300,7 @@ private fun SessionRow(
 }
 
 @Composable
-private fun Notice(text: String) =
+fun Notice(text: String) =
     Column(Modifier.padding(horizontal = 4.dp)) { StatusLine(text, Palette.Amber) }
 
 /** Says when the list isn't live. Read out when that changes. */
@@ -253,25 +329,27 @@ private fun asOf(context: Context, time: Long): String {
 
 @Composable
 private fun Controls(
-    state: HerdUiState,
+    controls: HerdControls,
+    repo: String?,
     onLens: (HerdLens) -> Unit,
     onRepo: () -> Unit,
     onLayout: (byRepo: Boolean) -> Unit,
 ) {
-    val controls = state.controls
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pick(stringResource(R.string.herd_seg_all), controls.lens == HerdLens.All, stringResource(R.string.herd_all_title)) {
-            onLens(HerdLens.All)
+        for (lens in HerdLens.entries) {
+            val (name, description) =
+                when (lens) {
+                    HerdLens.Next -> R.string.herd_seg_next to R.string.herd_next_title
+                    HerdLens.All -> R.string.herd_seg_all to R.string.herd_all_title
+                    HerdLens.Ready -> R.string.herd_seg_ready to R.string.herd_ready_title
+                    HerdLens.Done -> R.string.herd_seg_done to R.string.herd_done_title
+                    HerdLens.Open -> R.string.herd_seg_owed to R.string.herd_owed_title
+                }
+            Pick(stringResource(name), controls.lens == lens, stringResource(description)) { onLens(lens) }
         }
-        Pick(
-            stringResource(R.string.herd_seg_ready),
-            controls.lens == HerdLens.Ready,
-            stringResource(R.string.herd_ready_title),
-        ) {
-            onLens(HerdLens.Ready)
-        }
-        val repo = controls.repo ?: stringResource(R.string.repos_sheet_all)
-        Pick("$repo ▾", controls.repo != null, "$repo, ${stringResource(R.string.repo_switcher_label)}", onClick = onRepo)
+        val name = repo ?: stringResource(R.string.repos_sheet_all)
+        Pick("$name ▾", repo != null, "$name, ${stringResource(R.string.repo_switcher_label)}", onClick = onRepo)
+        if (!controls.lens.ofSessions) return@FlowRow
         val group = stringResource(R.string.herd_group_aria)
         for ((byRepo, label) in listOf(false to R.string.herd_group_stage, true to R.string.herd_group_repo)) {
             val text = stringResource(label)

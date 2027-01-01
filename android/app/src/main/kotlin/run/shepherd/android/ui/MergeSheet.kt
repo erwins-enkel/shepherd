@@ -79,7 +79,7 @@ private fun Facts(git: GitState, session: Session) {
 }
 
 @Composable
-private fun Fact(label: Int, value: String) =
+fun Fact(label: Int, value: String) =
     Column(Modifier.semantics(mergeDescendants = true) {}) {
         Line(stringResource(label), Palette.Muted, small = true)
         Line(value, Palette.Bright)
@@ -101,7 +101,7 @@ private fun Options(merge: PrMerge, enabled: Boolean) {
 }
 
 @Composable
-private fun Method(name: String, selected: Boolean, enabled: Boolean, onPick: () -> Unit) =
+fun Method(name: String, selected: Boolean, enabled: Boolean, onPick: () -> Unit) =
     Row(
         Modifier.fillMaxWidth()
             .selectable(selected, enabled, Role.RadioButton, onClick = onPick)

@@ -18,13 +18,13 @@ Bun is not needed to build the app.
 
 ## Layout
 
-| Path             | Contents                                                                                                                                                                                                                                                                                                              |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app/`           | The Compose app: `server/` holds sign-in, storage and connections, `herd/` the rules for groups, badges and progress, `chat/` the conversation, its Markdown and drafts, `prompts/` questions and terminal prompts, `task/` the new task with its draft and attachments, `push/` the notifications, `ui/` the screens |
-| `client/`        | The generated API client, its JSON settings and helpers the contract can't express                                                                                                                                                                                                                                    |
-| `build-logic/`   | The Gradle task that turns `ui/messages` into string resources                                                                                                                                                                                                                                                        |
-| `parity/`        | What the iPhone app does and how far Android is, one file per area                                                                                                                                                                                                                                                    |
-| `release-notes/` | What testers read in Google Play, one file per change                                                                                                                                                                                                                                                                 |
+| Path             | Contents                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/`           | The Compose app: `server/` holds sign-in, storage and connections, `herd/` the rules for groups, badges and progress, `chat/` the conversation, its Markdown and drafts, `prompts/` questions and terminal prompts, `actions/` what the operator does to a session, `merge/` the rules for pull requests and artifacts, `task/` the new task with its draft and attachments, `push/` the notifications, `ui/` the screens |
+| `client/`        | The generated API client, its JSON settings and helpers the contract can't express                                                                                                                                                                                                                                                                                                                                        |
+| `build-logic/`   | The Gradle task that turns `ui/messages` into string resources                                                                                                                                                                                                                                                                                                                                                            |
+| `parity/`        | What the iPhone app does and how far Android is, one file per area                                                                                                                                                                                                                                                                                                                                                        |
+| `release-notes/` | What testers read in Google Play, one file per change                                                                                                                                                                                                                                                                                                                                                                     |
 
 ## Build and test
 
@@ -228,6 +228,29 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   one before has let go.
 - **Try it** on an emulator image with Google Play. German has to be downloaded there first, or goes through
   the speech service. The emulator takes audio from the host's microphone, or through its gRPC `injectAudio`.
+
+## Pull requests
+
+Above the tabs, a card shows where the session's pull request stands, why it can't be merged, and one
+thing to do: mark the session ready, merge, let the agent fix CI or rebase, or decommission. It hides
+while the keyboard is open. Without a pull request, what the session published takes its place.
+
+**The app is the lock for checks.** When a person merges, the server looks at neither CI nor the
+critic. For the card and its sheet `MergeRowRules` decides, and a state it doesn't know counts as locked.
+The merge offered when a session is ended follows `MergeConfirmations` and lets pending checks through.
+
+**What is merged is what was shown.** `PrMerge` takes the pull request as it was when the finger went
+down, or as the sheet read it, and reads it once more right before the request. If the revision, the
+target or the responsible person differs, it sends nothing and says so. The server and the forge
+compare the revision again. Nothing is retried by itself. An unclear answer is settled by reading the
+pull request, never by merging again.
+
+**Holding** is timed by `holding` from frame times. Compose animations end at once where the operator
+turned animations off, so they must not decide when something irreversible happens. A tap, and TalkBack's
+double tap, opens the sheet. Someone else's merge always goes through the sheet.
+
+Review comments, the sign-off for protected files and manual steps come with the session list. Until they
+were read once, the card says that details are missing.
 
 ## The client
 

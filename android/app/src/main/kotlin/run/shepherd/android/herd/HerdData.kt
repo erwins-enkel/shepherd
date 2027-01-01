@@ -2,11 +2,14 @@ package run.shepherd.android.herd
 
 import kotlinx.serialization.Serializable
 import run.shepherd.android.api.models.AgentProvider
+import run.shepherd.android.api.models.AutoMergeStatus
 import run.shepherd.android.api.models.BlockReason
 import run.shepherd.android.api.models.BuildQueue
 import run.shepherd.android.api.models.GitState
 import run.shepherd.android.api.models.PlanGate
+import run.shepherd.android.api.models.PostMergeSteps
 import run.shepherd.android.api.models.Recap
+import run.shepherd.android.api.models.ReviewFeedbackPending
 import run.shepherd.android.api.models.ReviewVerdict
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionActivitySignal
@@ -32,6 +35,14 @@ data class HerdData(
     val queues: Map<String, BuildQueue>? = null,
     /** How often each queue was heard of. A queue that changed back is equal, but not the same news. */
     val queueNews: Map<String, Long> = emptyMap(),
+    /** Review comments the agent doesn't have yet. Null until they were read once, like the three below. */
+    val reviewComments: Map<String, ReviewFeedbackPending>? = null,
+    /** What the server's own merging does, by the path of the repository. */
+    val autoMerge: Map<String, AutoMergeStatus>? = null,
+    /** Whether the session's agent process runs. */
+    val agentAlive: Map<String, Boolean>? = null,
+    /** The manual steps that are still owed after a merge. */
+    val owedSteps: Map<String, PostMergeSteps>? = null,
 ) {
     /** Every queue as it was just read. */
     fun withQueues(all: Map<String, BuildQueue>): HerdData =

@@ -5,19 +5,22 @@
       "id": "merge",
       "feature": "Merge a pull request with checks and confirmation",
       "ios": ["Merge/IOSMergeCard.swift", "Merge/IOSMergeConfirmationSheet.swift"],
-      "status": "missing"
+      "status": "partial",
+      "reason": "What Claude Code Review and PR Steward hold up is not explained. Beyond the iPhone, the card signs off protected files and ticks manual steps."
     },
     {
       "id": "artifacts",
       "feature": "Artifact card",
       "ios": ["Merge/IOSArtifactCard.swift"],
-      "status": "missing"
+      "status": "partial",
+      "reason": "The jump to an artifact's place in the chat is missing."
     },
     {
       "id": "review-feedback",
       "feature": "Read review feedback and send it to the agent",
       "ios": ["Sessions/IOSReviewFeedback.swift", "Sessions/IOSReviewFeedbackSheet.swift"],
-      "status": "missing"
+      "status": "partial",
+      "reason": "Comments of connected machines' sessions are missing (#4792)."
     }
   ]
 }

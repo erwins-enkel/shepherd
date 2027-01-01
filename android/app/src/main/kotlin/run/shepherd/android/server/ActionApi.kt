@@ -1,5 +1,7 @@
 package run.shepherd.android.server
 
+import kotlinx.serialization.SerializationException
+import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.Response
 import run.shepherd.android.api.apis.DefaultApi
 import run.shepherd.android.api.models.AmendmentRequest
@@ -10,10 +12,14 @@ import run.shepherd.android.api.models.ClearMergedRequest
 import run.shepherd.android.api.models.ClearMergedResult
 import run.shepherd.android.api.models.ComposeLeftovers
 import run.shepherd.android.api.models.ComposeReplaceRequest
+import run.shepherd.android.api.models.DismissReviewFeedbackRequest
 import run.shepherd.android.api.models.Error
 import run.shepherd.android.api.models.GitState
+import run.shepherd.android.api.models.ManualStepToggle
 import run.shepherd.android.api.models.MergeConfirmation
+import run.shepherd.android.api.models.MergeMethod
 import run.shepherd.android.api.models.MergePrBody
+import run.shepherd.android.api.models.PrReviewTrigger
 import run.shepherd.android.api.models.ReadyRequest
 import run.shepherd.android.api.models.RecapRegenerateStatus
 import run.shepherd.android.api.models.RelaunchRequest
@@ -23,15 +29,25 @@ import run.shepherd.android.api.models.RenameResult
 import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.RepoConfig
 import run.shepherd.android.api.models.ResumeRequest
+import run.shepherd.android.api.models.ReviewFeedbackSendResult
+import run.shepherd.android.api.models.SendReviewFeedbackRequest
 import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.SignoffProtectedPathsRequest
 import run.shepherd.android.api.models.WorktreeStatus
+import run.shepherd.android.client.ShepherdJson
 
-enum class MergeStep {
-    Merged,
+sealed interface MergeStep {
+    data object Merged : MergeStep
 
     /** The forge took the merge and hasn't finished it. */
-    InProgress,
+    data object InProgress : MergeStep
+
+    /** It failed with [reason], in the forge's own words. That may have been after the merge. */
+    data class Unclear(val reason: String) : MergeStep
 }
+
+/** The code of a sign-off for a head that isn't the pull request's any more. */
+const val HEAD_MOVED = "head_moved"
 
 /** What the session actions ask of the server. The reads throw [ServerProblemException]. */
 interface ActionServer {
@@ -56,8 +72,30 @@ interface ActionServer {
 
     suspend fun autoMerge(id: String, on: Boolean): Written<Unit>
 
-    /** Merges exactly the pull request that was [confirmed], and deletes its branch. */
-    suspend fun merge(id: String, confirmed: MergeConfirmation): Written<MergeStep>
+    /** Merges exactly the pull request that was [confirmed]. Without a [method] the server picks one. */
+    suspend fun merge(
+        id: String,
+        confirmed: MergeConfirmation,
+        method: MergeMethod? = null,
+        deleteBranch: Boolean = true,
+    ): Written<MergeStep>
+
+    /** Asks for a critic's review. Only [PrReviewTrigger.started] says that there will be one. */
+    suspend fun review(id: String): Written<PrReviewTrigger>
+
+    /** Passes review comments on to the agent. The code of a refusal is the server's `reason`. */
+    suspend fun sendComments(id: String, comments: List<String>): Written<Unit>
+
+    suspend fun dismissComments(id: String, comments: List<String>): Written<Unit>
+
+    /** Lets the server merge [head] although it changes protected files. */
+    suspend fun signOff(id: String, head: String): Written<Unit>
+
+    suspend fun acknowledgeSteps(id: String): Written<Unit>
+
+    suspend fun tickStep(id: String, step: String, done: Boolean): Written<Unit>
+
+    suspend fun hideArtifacts(id: String): Written<Unit>
 
     suspend fun close(id: String): Written<Unit>
 
@@ -127,13 +165,62 @@ internal constructor(
     override suspend fun autoMerge(id: String, on: Boolean) =
         writing({ once.setSessionAutomerge(id, AutomationOverride(on)) }) { it.id == id }.map {}
 
-    override suspend fun merge(id: String, confirmed: MergeConfirmation): Written<MergeStep> =
+    override suspend fun merge(
+        id: String,
+        confirmed: MergeConfirmation,
+        method: MergeMethod?,
+        deleteBranch: Boolean,
+    ): Written<MergeStep> =
         written(
             onSignInExpired,
-            { slow.mergePullRequest(id, MergePrBody(deleteBranch = true, confirm = confirmed)).map { MergeStep.Merged } },
-            // Every other failure may have come after the merge.
-            { e -> if (e.code == "merge_enqueued" || e.code == "merge_pending") Written.Done(MergeStep.InProgress) else null },
+            { slow.mergePullRequest(id, MergePrBody(method, deleteBranch, confirmed)).map { MergeStep.Merged } },
+            { e ->
+                Written.Done(
+                    if (e.code == "merge_enqueued" || e.code == "merge_pending") MergeStep.InProgress
+                    else MergeStep.Unclear(e.error)
+                )
+            },
         )
+
+    override suspend fun review(id: String) =
+        writing({ once.reviewPr(id) }, ::nothingDone) { it.ok }.map { it.status }
+
+    override suspend fun sendComments(id: String, comments: List<String>): Written<Unit> {
+        val result = writing({ once.sendReviewFeedback(id, SendReviewFeedbackRequest(comments)).readingRefusal() })
+        return when {
+            result !is Written.Done -> result.map {}
+            result.value.sent -> Written.Done(Unit)
+            else -> Written.Refused(result.value.reason?.value)
+        }
+    }
+
+    /** A refusal to send has a body of its own instead of an error. */
+    private fun Response<ReviewFeedbackSendResult>.readingRefusal(): Response<ReviewFeedbackSendResult> {
+        if (code() != 409) return this
+        val body = errorBody()?.string().orEmpty()
+        return try {
+            Response.success(ShepherdJson.decodeFromString<ReviewFeedbackSendResult>(body))
+        } catch (_: SerializationException) {
+            Response.error(body.toResponseBody(), raw())
+        }
+    }
+
+    override suspend fun dismissComments(id: String, comments: List<String>) =
+        writing({ once.dismissReviewFeedback(id, DismissReviewFeedbackRequest(comments)) }) { it.ok }.map {}
+
+    override suspend fun signOff(id: String, head: String): Written<Unit> {
+        val result = writing({ once.signoffProtectedPaths(id, SignoffProtectedPathsRequest(head)) }) { it.ok }
+        // The server has no code for it.
+        return if (result is Written.Refused && result.reason == OTHER_HEAD) result.copy(code = HEAD_MOVED)
+        else result.map {}
+    }
+
+    override suspend fun acknowledgeSteps(id: String) = writing({ once.ackManualSteps(id) }) { it.ok }.map {}
+
+    override suspend fun tickStep(id: String, step: String, done: Boolean) =
+        writing({ once.setManualStepDone(id, step, ManualStepToggle(done)) }) { it.sessionId == id }.map {}
+
+    override suspend fun hideArtifacts(id: String) = writing({ once.hideSessionArtifacts(id) }) { it.id == id }.map {}
 
     override suspend fun close(id: String) = writing({ slow.closePullRequest(id) }).map {}
 
@@ -185,5 +272,6 @@ internal constructor(
 
     private companion object {
         const val NO_FORGE = "no forge for this repo"
+        const val OTHER_HEAD = "headSha is not the PR's current head"
     }
 }

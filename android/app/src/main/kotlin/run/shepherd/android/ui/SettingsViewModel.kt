@@ -22,6 +22,8 @@ class SettingsViewModel(private val servers: Servers) : ViewModel() {
 
     fun disconnect(server: UUID) = change(server) { servers.disconnect(server) }
 
+    fun rename(server: UUID, name: String) = change(server) { servers.rename(server, name) }
+
     fun remove(server: UUID) = change(server) { servers.remove(server) }
 
     private fun change(server: UUID, attempt: suspend () -> SignInProblem?) {

@@ -99,6 +99,7 @@ dependencies {
     implementation(libs.commonmark.strikethrough)
     implementation(libs.commonmark.tables)
     implementation(libs.coroutines.android)
+    implementation(libs.play.update)
     implementation(libs.push.connector)
     implementation(libs.push.google)
     implementation(libs.zxing.core)

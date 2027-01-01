@@ -3,7 +3,6 @@ package run.shepherd.android.epics
 import run.shepherd.android.api.models.EpicRunStatus
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionStatus
-import run.shepherd.android.api.models.PrState
 import run.shepherd.android.herd.HerdData
 import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.HerdStage
@@ -45,9 +44,8 @@ object EpicGroups {
     fun epicOf(session: Session, herd: HerdData, entries: Map<EpicKey, EpicEntry>): EpicKey? {
         val parent = session.epicParent?.takeIf { it != session.issueNumber } ?: return null
         val key = EpicKey(session.repoPath, parent)
-        val integrated = entries[key]?.epic?.children?.firstOrNull { it.number == session.issueNumber }?.integratedPrNumber
-        val git = herd.git[session.id]
-        return key.takeUnless { integrated != null && git?.state == PrState.merged && git.number == integrated }
+        val child = entries[key]?.epic?.children?.firstOrNull { it.number == session.issueNumber }
+        return key.takeUnless { IntegratedNote.isIntegrated(child, herd.git[session.id]) }
     }
 
     /**

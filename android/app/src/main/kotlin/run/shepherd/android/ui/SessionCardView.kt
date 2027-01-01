@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,7 @@ import run.shepherd.android.herd.HerdHeartbeat
 import run.shepherd.android.herd.HerdStepper
 import run.shepherd.android.herd.SessionBadge
 import run.shepherd.android.herd.SessionCard
+import run.shepherd.android.machines.Explanation
 
 private val Chip = RoundedCornerShape(3.dp)
 
@@ -55,9 +57,12 @@ private val Chip = RoundedCornerShape(3.dp)
 fun SessionCardView(
     row: HerdRow,
     modifier: Modifier = Modifier,
+    /** It is open beside the list. */
+    opened: Boolean,
     onRefresh: () -> Unit,
     onAction: (SessionAction) -> Unit,
     onLongPress: () -> Unit,
+    onExplain: (Explanation) -> Unit,
     /** Opens the settings of its repository; null when that is on another machine. */
     onRepo: (() -> Unit)?,
     onOpen: () -> Unit,
@@ -65,7 +70,7 @@ fun SessionCardView(
     val card = row.card
     val tag = row.stageTag?.let { stringResource(it) }
     val open = rememberLinkOpener()
-    val description = listOfNotNull(description(row, tag), row.chain?.let { text(EpicText.chain(it)) }).joinToString(". ")
+    val description = listOfNotNull(description(row, tag), row.chain?.let { text(EpicText.chain(it)) }, row.note?.let { text(it.label) }).joinToString(". ")
     val actions =
         card.badges.mapNotNull { badge ->
             badge.link?.let { link ->
@@ -82,12 +87,18 @@ fun SessionCardView(
                 }
             } +
             listOfNotNull(
+                row.note?.let { note ->
+                    CustomAccessibilityAction(stringResource(R.string.newtask_info_aria, text(note.explanation.title))) {
+                        onExplain(note.explanation)
+                        true
+                    }
+                },
                 onRepo?.let {
                     CustomAccessibilityAction(stringResource(R.string.reposettings_menu_open)) {
                         it()
                         true
                     }
-                }
+                },
             ) +
             CustomAccessibilityAction(stringResource(R.string.native_detail_refresh)) {
                 onRefresh()
@@ -96,13 +107,14 @@ fun SessionCardView(
     Column(
         modifier
             .fillMaxWidth()
-            .background(Palette.Panel, MaterialTheme.shapes.small)
-            .border(1.dp, Palette.Line, MaterialTheme.shapes.small)
+            .background(if (opened) Palette.Panel2 else Palette.Panel, MaterialTheme.shapes.small)
+            .border(1.dp, if (opened) Palette.Amber else Palette.Line, MaterialTheme.shapes.small)
             .clip(MaterialTheme.shapes.small)
             .combinedClickable(onLongClick = onLongPress, onClick = onOpen)
             .clearAndSetSemantics {
                 contentDescription = description
                 role = Role.Button
+                if (opened) selected = true
                 onClick {
                     onOpen()
                     true
@@ -152,6 +164,7 @@ fun SessionCardView(
             Progress(card.progress)
         }
         row.chain?.let { ChainStrip(it) }
+        row.note?.let { IntegratedNoteView(it, onExplain) }
     }
 }
 

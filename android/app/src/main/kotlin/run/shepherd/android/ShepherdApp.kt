@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.ChatFiles
@@ -33,12 +34,17 @@ import run.shepherd.android.server.ProfileStore
 import run.shepherd.android.server.Servers
 import run.shepherd.android.server.SignIn
 import run.shepherd.android.task.SavedDrafts
+import run.shepherd.android.updates.AppUpdate
+import run.shepherd.android.updates.PlayStore
 
 class ShepherdApp : Application() {
     lateinit var servers: Servers
         private set
 
     lateinit var pushes: PushStore
+        private set
+
+    lateinit var appUpdate: AppUpdate
         private set
 
     val quickActions = QuickActions()
@@ -56,6 +62,16 @@ class ShepherdApp : Application() {
                 .callTimeout(10, TimeUnit.SECONDS)
                 .addInterceptor { it.proceed(it.request().newBuilder().header("User-Agent", userAgent).build()) }
                 .build()
+        val phase = appPhase()
+        val hints = getSharedPreferences("app-update", MODE_PRIVATE)
+        appUpdate =
+            AppUpdate(
+                PlayStore(this),
+                dismissed = hints.getInt("dismissed", 0).takeIf { it > 0 },
+                saveDismissed = { hints.edit().putInt("dismissed", it).apply() },
+                now = System::currentTimeMillis,
+            )
+        appUpdate.follow(phase.map { it != AppPhase.Background }, scope)
         pushes = SavedPush(getSharedPreferences("push", MODE_PRIVATE))
         // Never part of a backup; see also the rules in res/xml.
         val dir = File(noBackupFilesDir, "servers")
@@ -79,7 +95,7 @@ class ShepherdApp : Application() {
                 http = http,
                 scope = scope,
                 io = Dispatchers.IO,
-                phase = appPhase(),
+                phase = phase,
             )
     }
 

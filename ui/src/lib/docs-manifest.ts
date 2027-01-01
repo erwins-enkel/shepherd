@@ -6,6 +6,12 @@ export type DocsPage = { title: string; path: string; keywords: string };
 
 export const DOCS_PAGES: readonly DocsPage[] = [
   {
+    title: "Shepherd for Android",
+    path: "/android/",
+    keywords:
+      "install the native android app, pair it with your server, and see what it does on a phone, tablet or foldable and what still needs the browser. get the app connect it to your server what you can do notifications tablets and foldables accessibility what still needs the browser",
+  },
+  {
     title: "Authoring an epic",
     path: "/authoring-epics/",
     keywords:
@@ -27,7 +33,7 @@ export const DOCS_PAGES: readonly DocsPage[] = [
     title: "Getting started",
     path: "/getting-started/",
     keywords:
-      "install shepherd and sign in. install curl|bash trust note supported platforms local server in the mac app installer environment knobs finish setup from-clone / development path requirements next steps connect the iphone app with a qr code",
+      "install shepherd and sign in. install curl|bash trust note supported platforms local server in the mac app installer environment knobs finish setup from-clone / development path requirements next steps connect the iphone or android app with a qr code",
   },
   {
     title: "Hands-off epics",

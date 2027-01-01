@@ -113,13 +113,13 @@ describe("SettingsAccessPanel", () => {
     render(SettingsAccessPanel, { payload: { ...payload(true), previewHost: "server.ts.net" } });
     await page.getByRole("button", { name: "Show QR code", exact: true }).click();
     await expect
-      .element(page.getByRole("img", { name: "QR code to connect the iPhone" }))
+      .element(page.getByRole("img", { name: "QR code to connect the phone" }))
       .toBeVisible();
     await expect.element(page.getByText("https://server.ts.net", { exact: true })).toBeVisible();
     expect(calls.filter((c) => c.url === "/api/pairing-codes")).toHaveLength(1);
     await page.getByRole("button", { name: "close", exact: true }).click();
     await expect
-      .element(page.getByRole("img", { name: "QR code to connect the iPhone" }))
+      .element(page.getByRole("img", { name: "QR code to connect the phone" }))
       .not.toBeInTheDocument();
   });
 
@@ -136,7 +136,7 @@ describe("SettingsAccessPanel", () => {
       .poll(() => calls.filter((c) => c.url === "/api/pairing-codes").length, { timeout: 5000 })
       .toBe(2);
     await expect
-      .element(page.getByRole("img", { name: "QR code to connect the iPhone" }))
+      .element(page.getByRole("img", { name: "QR code to connect the phone" }))
       .toBeVisible();
   });
 

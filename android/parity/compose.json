@@ -6,7 +6,7 @@
       "feature": "Start a task with prompt, repository and options",
       "ios": ["Compose/IOSComposeSheet.swift", "Compose/ComposeOptionsSheets.swift"],
       "status": "partial",
-      "reason": "No sandbox choice, execution effort, slash commands, suggested CLI, saved issue filter, pasted images, cancelling a start or list of held tasks yet."
+      "reason": "No sandbox choice, execution effort, slash commands, suggested CLI, saved issue filter, pasted images, cancelling a start or list of held tasks yet (#4833)."
     },
     {
       "id": "shape",
@@ -19,13 +19,13 @@
       "feature": "Choose where the task runs",
       "ios": ["Compose/IOSRunOnControls.swift", "MultiServer/IOSMultiServerComposeSheet.swift"],
       "status": "partial",
-      "reason": "Repositories of several servers aren't merged into one list: the server is chosen first, and each has its own draft."
+      "reason": "Repositories of several servers aren't merged into one list: the server is chosen first, and each has its own draft (#4834)."
     },
     {
       "id": "background-upload",
       "feature": "Finish a started submission in the background",
       "ios": ["Compose/IOSBackgroundGrace.swift"],
-      "status": "missing"
+      "status": "done"
     }
   ]
 }

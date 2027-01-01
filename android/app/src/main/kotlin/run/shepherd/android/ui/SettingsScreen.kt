@@ -14,12 +14,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import run.shepherd.android.R
 import run.shepherd.android.server.ServersState
+import run.shepherd.android.updates.AppUpdate
 
 /** The servers and the app itself. [onAdd] opens the form, for the address of a known server if there is one. */
 @Composable
 fun SettingsScreen(
     known: ServersState,
     model: SettingsViewModel,
+    update: AppUpdate,
     notices: @Composable () -> Unit,
     onBack: () -> Unit,
     onRepos: () -> Unit,
@@ -32,6 +34,7 @@ fun SettingsScreen(
         WideButton(stringResource(R.string.native_toolbar_add_server)) { onAdd(null) }
         WideButton(stringResource(R.string.reposettings_menu_open), onClick = onRepos)
         appVersion()?.let { Detail(stringResource(R.string.android_app_version), it) }
+        AppUpdateLine(update)
     }
 
 /** With the commit it was built from, when the Play workflow built it. */

@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
@@ -73,6 +78,7 @@ fun ServersView(known: ServersState, model: SettingsViewModel, onSignIn: (String
                             WideButton(stringResource(R.string.native_welcome_saved_connect)) { model.connect(profile.id) }
                         else -> WideButton(stringResource(R.string.android_server_signin_again)) { onSignIn(profile.address) }
                     }
+                Rename(profile, enabled = !removing) { model.rename(profile.id, it) }
                 Remove(profile, enabled = !removing) { model.remove(profile.id) }
             }
         }
@@ -120,6 +126,36 @@ private fun Machine(machine: MachineHerd, direct: Boolean, onAdd: () -> Unit) =
             TextButton(onAdd) { Text(stringResource(R.string.native_ios_server_mirror_add), Modifier.semantics { contentDescription = add }) }
         }
     }
+
+@Composable
+private fun Rename(profile: ServerProfile, enabled: Boolean, onRename: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf<String?>(null) }
+    WideButton(stringResource(R.string.settings_machines_rename), enabled, Palette.Muted) { name = profile.name }
+    val typed = name ?: return
+    val done = {
+        name = null
+        onRename(typed)
+    }
+    AlertDialog(
+        onDismissRequest = { name = null },
+        title = { Text(stringResource(R.string.settings_machines_rename)) },
+        text = {
+            OutlinedTextField(
+                typed,
+                { name = it },
+                Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.native_welcome_remote_name_label)) },
+                // What it is called without a name.
+                placeholder = { Text(ServerProfile.hostName(profile.baseUrl)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions { done() },
+            )
+        },
+        confirmButton = { TextButton(done) { Text(stringResource(R.string.common_save)) } },
+        dismissButton = { TextButton({ name = null }) { Text(stringResource(R.string.common_cancel)) } },
+    )
+}
 
 @Composable
 private fun Remove(profile: ServerProfile, enabled: Boolean, onRemove: () -> Unit) {

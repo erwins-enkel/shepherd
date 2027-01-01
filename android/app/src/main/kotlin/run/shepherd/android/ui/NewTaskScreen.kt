@@ -103,7 +103,7 @@ fun NewTaskScreen(
     var sheet by rememberSaveable { mutableStateOf<NewTaskSheet?>(null) }
     var explanation by remember { mutableStateOf<Explanation?>(null) }
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.safeDrawingPadding()) {
+        Column(Modifier.safeDrawingPadding().readable()) {
             Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 val back = stringResource(R.string.issuedetail_back)
                 TextButton(close) {

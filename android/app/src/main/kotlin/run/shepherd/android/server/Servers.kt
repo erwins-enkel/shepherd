@@ -214,6 +214,16 @@ class Servers(
     /** Takes a disconnected server back into the list. */
     suspend fun connect(id: UUID): SignInProblem? = move(id, connected = true)
 
+    /** Blank goes back to the name from its address. Null when that is saved, otherwise why not. */
+    suspend fun rename(id: UUID, name: String): SignInProblem? {
+        val address = state.first { it.restored }.profiles.firstOrNull { it.id == id }?.baseUrl ?: return null
+        return change(address) {
+            if (!rewrite { all -> all.map { if (it.id == id) it.called(name) else it } }) return@change SignInProblem.NotStored
+            state.value.signedIn(id)?.rename(name)
+            null
+        }
+    }
+
     private suspend fun move(id: UUID, connected: Boolean): SignInProblem? {
         val address = state.first { it.restored }.profiles.firstOrNull { it.id == id }?.baseUrl ?: return null
         return change(address) {
@@ -282,7 +292,7 @@ class Servers(
                         // A dead token that can't be deleted is refused again at the next start.
                         forget(profile.id)
                         // Said before it leaves the list, so that it never just vanishes.
-                        mutableState.update { it.with(profile, ServersNotice.SignInExpired) }
+                        mutableState.update { it.with(connection.profile, ServersNotice.SignInExpired) }
                         end(connection)
                     }
                 }

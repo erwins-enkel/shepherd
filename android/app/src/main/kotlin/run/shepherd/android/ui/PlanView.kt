@@ -36,6 +36,7 @@ import run.shepherd.android.api.models.PlanGate
 import run.shepherd.android.api.models.PlanSummaryCode
 import run.shepherd.android.chat.ChatBlock
 import run.shepherd.android.chat.ChatMarkdown
+import run.shepherd.android.herd.GoalChip
 import run.shepherd.android.herd.PlanGateChip
 import run.shepherd.android.herd.ReviewBlock
 import run.shepherd.android.herd.Words
@@ -161,6 +162,11 @@ private fun Overview(now: PlanSituation) =
             val label = PlanGateChip.label(chip)
             Text(text(label.text), color = color(label.tint), style = MaterialTheme.typography.labelLarge)
             Line(text(PlanGateChip.status(chip, PlanGateChip.canResolveStall(now.session, now.gate, now.reviewing))))
+        }
+        GoalChip.of(now.session)?.let { goal ->
+            Line(text(goal.description))
+            Line(text(goal.explanation.summary), Palette.Muted, small = true)
+            goal.explanation.sections.lastOrNull()?.let { Line(text(it.text), Palette.Muted, small = true) }
         }
         if (!now.writable) StatusLine(stringResource(R.string.native_ios_plan_readonly), Palette.Muted)
         Environment(R.string.planpanel_env_plan, PlanEnvironment.planner(now.session))

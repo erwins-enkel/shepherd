@@ -1,5 +1,6 @@
 package run.shepherd.android.steers
 
+import androidx.compose.ui.text.input.TextFieldValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -222,6 +223,22 @@ class ServerSteersTest {
         assertFalse(library.draft!!.isNew)
         library.discard()
         assertNull(library.draft)
+    }
+
+    @Test
+    fun `what was dictated for one draft doesn't get into the next`() = runTest {
+        val library = loaded()
+        library.write(steer("a"))
+        val first = library.text()
+        first.edit(TextFieldValue("for a"))
+        assertEquals("for a", library.draft!!.steer.text)
+        library.discard()
+        library.write(steer("b"))
+        val before = library.draft
+        first.edit(TextFieldValue("late"))
+        assertEquals(before, library.draft)
+        library.text().edit(TextFieldValue("for b"))
+        assertEquals("for b", library.draft!!.steer.text)
     }
 
     @Test

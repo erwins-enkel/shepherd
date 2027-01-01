@@ -12,15 +12,14 @@
         "MultiServer/IOSMergedSessionPresentation.swift",
         "MultiServer/IOSHerdStatus.swift"
       ],
-      "status": "partial",
-      "reason": "No name of your own for a server."
+      "status": "done"
     },
     {
       "id": "machines",
       "feature": "Sessions and epics of connected machines",
       "ios": ["Sessions/IOSRemoteSessionDetailView.swift", "MultiServer/IOSRemoteEpics.swift"],
       "status": "partial",
-      "reason": "Epics of connected machines are missing. Their sessions can be read, answered and written to, but not merged or ended, and plans not decided."
+      "reason": "Epics of connected machines are missing. Their sessions can be read, answered and written to, but not merged or ended, and plans not decided (#4839)."
     }
   ]
 }

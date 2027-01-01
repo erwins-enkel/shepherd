@@ -48,13 +48,14 @@ import run.shepherd.android.api.models.ComposeSteer
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.chat.SteerSend
 import run.shepherd.android.chat.SteerSend.Phase
+import run.shepherd.android.dictation.Dictations
 import run.shepherd.android.steers.ServerSteers
 import run.shepherd.android.steers.SteerRules
 import run.shepherd.android.steers.title
 
 /** The saved steers of [session] in one row, and the way to all of them. [enabled]: one may be sent now. */
 @Composable
-fun SteerBar(steers: ServerSteers, session: Session, send: SteerSend?, enabled: Boolean, onSend: (ComposeSteer) -> Unit) {
+fun SteerBar(steers: ServerSteers, dictations: Dictations, session: Session, send: SteerSend?, enabled: Boolean, onSend: (ComposeSteer) -> Unit) {
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(steers, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { steers.load() } }
     var open by rememberSaveable { mutableStateOf(false) }
@@ -73,7 +74,7 @@ fun SteerBar(steers: ServerSteers, session: Session, send: SteerSend?, enabled: 
             Text(if (bar.isEmpty()) all else "⋯", Modifier.semantics { contentDescription = all })
         }
     }
-    if (open) SteerPanel(steers, bar, send, enabled, onSend) { open = false }
+    if (open) SteerPanel(steers, dictations, bar, send, enabled, onSend) { open = false }
 }
 
 @Composable
@@ -116,6 +117,7 @@ private fun LoadProblem(steers: ServerSteers) {
 @Composable
 private fun SteerPanel(
     steers: ServerSteers,
+    dictations: Dictations,
     bar: List<ComposeSteer>,
     send: SteerSend?,
     enabled: Boolean,
@@ -136,7 +138,7 @@ private fun SteerPanel(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val draft = steers.draft
-            if (draft != null) SteerEditor(steers, draft)
+            if (draft != null) SteerEditor(steers, dictations, draft)
             else {
                 SheetTitle(stringResource(R.string.native_ios_steers_title))
                 LoadProblem(steers)
@@ -240,7 +242,8 @@ private fun Tool(text: String, description: String, enabled: Boolean, onClick: (
 
 /** Name, emoji, prompt and places. Which repos and CLIs it is for stays as it is. */
 @Composable
-private fun SteerEditor(steers: ServerSteers, draft: ServerSteers.Draft) {
+private fun SteerEditor(steers: ServerSteers, dictations: Dictations, draft: ServerSteers.Draft) {
+    val voice = remember(steers, dictations, steers.writing) { dictations.detached(steers.text()) }
     val steer = draft.steer
     val free = !steers.saving
     SheetTitle(stringResource(if (draft.isNew) R.string.native_ios_steers_add else R.string.native_ios_steers_edit_title))
@@ -263,14 +266,15 @@ private fun SteerEditor(steers: ServerSteers, draft: ServerSteers.Draft) {
         )
     }
     OutlinedTextField(
-        steer.text,
-        { steers.edit { copy(text = it.take(SteerRules.MAX_TEXT)) } },
+        voice.field.value,
+        voice.field::edit,
         Modifier.fillMaxWidth(),
-        readOnly = !free,
+        readOnly = !free || voice.active,
         label = { Text(stringResource(R.string.steerseditor_field_prompt)) },
         minLines = 3,
         maxLines = 8,
     )
+    DictationBar(dictations, voice, enabled = free)
     Column {
         Line(stringResource(R.string.steerseditor_field_show_in), Palette.Muted)
         Guard(stringResource(R.string.steerseditor_placement_bar), steer.inSteerBar, inherited = false, free) {
@@ -285,10 +289,13 @@ private fun SteerEditor(steers: ServerSteers, draft: ServerSteers.Draft) {
     SaveProblem(steers)
     WideButton(
         stringResource(if (free) R.string.common_save else R.string.steerseditor_saving),
-        free && SteerRules.valid(steer),
+        free && SteerRules.valid(steer) && !voice.active,
         onClick = steers::saveDraft,
     )
-    WideButton(stringResource(R.string.common_cancel), free, Palette.Muted, steers::discard)
+    WideButton(stringResource(R.string.common_cancel), free, Palette.Muted) {
+        voice.cancel()
+        steers.discard()
+    }
 }
 
 @Composable

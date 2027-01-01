@@ -1,5 +1,8 @@
 package run.shepherd.android.server
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
@@ -65,7 +68,7 @@ sealed interface ServerState {
  * to the app, so that several servers can sit side by side. [close] ends all its work.
  */
 class ServerConnection(
-    val profile: ServerProfile,
+    profile: ServerProfile,
     internal val credential: StoredCredential,
     http: OkHttpClient,
     chatStore: ChatStore,
@@ -77,7 +80,16 @@ class ServerConnection(
     onIdentified: suspend (Identity) -> Unit = {},
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
+    /** Snapshot state, since only its name ever changes and every screen shows it. */
+    var profile by mutableStateOf(profile)
+        private set
+
+    internal fun rename(name: String) {
+        profile = profile.called(name)
+    }
+
     internal val scope = CoroutineScope(SupervisorJob() + dispatcher)
+
     /** With a queue of its own: OkHttp runs only so many calls at once, and a server that hangs would hold up the others. */
     private val signedIn = http.newBuilder().dispatcher(Dispatcher()).build().signedIn(credential)
     private val timings = LatencyRecorder()
@@ -236,7 +248,7 @@ class ServerConnection(
         ServerActions(
             actionApi,
             feed,
-            profile.name,
+            { this.profile.name },
             mainScope,
             System::currentTimeMillis,
             newId = { UUID.randomUUID().toString() },

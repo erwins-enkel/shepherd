@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
 import run.shepherd.android.api.models.BuildStep
 import run.shepherd.android.api.models.BuildStepStatus
+import run.shepherd.android.dictation.Dictations
 import run.shepherd.android.plan.PlanSituation
 import run.shepherd.android.plan.QueueRules
 import run.shepherd.android.plan.SessionQueue
@@ -88,12 +89,12 @@ fun QueueBar(connection: ServerConnection, id: String) {
         Text("▸", Modifier.semantics { contentDescription = "" }, color = Palette.Muted)
     }
     HorizontalDivider()
-    if (open) QueueSheet(queue, now, rules) { open = false }
+    if (open) QueueSheet(queue, connection.dictations, now, rules) { open = false }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QueueSheet(queue: SessionQueue, now: PlanSituation, rules: QueueRules, onClose: () -> Unit) =
+private fun QueueSheet(queue: SessionQueue, dictations: Dictations, now: PlanSituation, rules: QueueRules, onClose: () -> Unit) =
     ModalBottomSheet(
         onDismissRequest = onClose,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -114,7 +115,7 @@ private fun QueueSheet(queue: SessionQueue, now: PlanSituation, rules: QueueRule
             if (rules.chip.isNotEmpty()) Line(rules.chip.map { text(it) }.joinToString(" · "), Palette.Muted)
             queue.notice?.let { StatusLine(text(it), Palette.Amber) }
             queue.problem?.let { StatusLine(problemText(it), Palette.Red) }
-            if (queue.draft != null && rules.canEdit) StepEditor(queue, rules.writes)
+            if (queue.draft != null && rules.canEdit) StepEditor(queue, dictations, rules.writes)
             else Steps(queue, now, rules, editing) { editing = !editing }
         }
     }
@@ -215,8 +216,9 @@ private fun StepView(index: Int, step: BuildStep) {
 }
 
 @Composable
-private fun StepEditor(queue: SessionQueue, writes: Boolean) {
+private fun StepEditor(queue: SessionQueue, dictations: Dictations, writes: Boolean) {
     val draft = queue.draft ?: return
+    val voice = remember(queue, dictations, queue.writing) { dictations.detached(queue.detail()) }
     val title = stringResource(R.string.buildqueue_step_title_aria)
     OutlinedTextField(
         draft.title,
@@ -227,15 +229,19 @@ private fun StepEditor(queue: SessionQueue, writes: Boolean) {
         maxLines = 4,
     )
     OutlinedTextField(
-        draft.detail,
-        { queue.edit(draft.title, it) },
+        voice.field.value,
+        voice.field::edit,
         Modifier.fillMaxWidth(),
-        readOnly = queue.busy,
+        readOnly = queue.busy || voice.active,
         label = { Text(stringResource(R.string.buildqueue_step_detail_placeholder)) },
         minLines = 3,
         maxLines = 10,
     )
+    DictationBar(dictations, voice, enabled = !queue.busy)
     val valid = QueueRules.valid(draft.title, draft.detail)
-    WideButton(stringResource(R.string.common_save), writes && valid && !queue.busy, onClick = queue::saveDraft)
-    WideButton(stringResource(R.string.common_cancel), !queue.busy, Palette.Muted, queue::discard)
+    WideButton(stringResource(R.string.common_save), writes && valid && !queue.busy && !voice.active, onClick = queue::saveDraft)
+    WideButton(stringResource(R.string.common_cancel), !queue.busy, Palette.Muted) {
+        voice.cancel()
+        queue.discard()
+    }
 }

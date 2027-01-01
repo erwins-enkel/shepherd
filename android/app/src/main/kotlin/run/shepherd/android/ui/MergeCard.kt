@@ -64,16 +64,16 @@ import run.shepherd.android.merge.ReviewComments
 
 /** The session's pull request and what to do about it, or else what the session published. */
 @Composable
-fun PullRequestBar(actions: SessionActions, at: PrSituation) {
+fun PullRequestBar(actions: SessionActions, at: PrSituation, onShow: (call: String?) -> Unit) {
     val git = at.git
     val artifacts = ArtifactRules.shown(at.session.artifacts)
-    if (git != null && MergeRowRules.visible(git)) MergeCard(actions, at, git)
-    else if (artifacts.isNotEmpty()) ArtifactCard(artifacts, at.writable && !actions.busy, actions.followUp::hideArtifacts)
+    if (git != null && MergeRowRules.visible(git)) MergeCard(actions, at, git, onShow)
+    else if (artifacts.isNotEmpty()) ArtifactCard(artifacts, at.writable && !actions.busy, actions.followUp::hideArtifacts, onShow)
 }
 
 /** The iPhone app's `IOSMergeCard`: where the pull request stands, why it can't be merged, and one thing to do. */
 @Composable
-private fun MergeCard(actions: SessionActions, at: PrSituation, git: GitState) {
+private fun MergeCard(actions: SessionActions, at: PrSituation, git: GitState, onShow: (call: String?) -> Unit) {
     LaunchedEffect(actions) { actions.loadRepo() }
     val kind = at.kind(git)
     val step = actions.followUp.nextStep(at, actions.autopilot?.on == true) ?: return
@@ -91,7 +91,7 @@ private fun MergeCard(actions: SessionActions, at: PrSituation, git: GitState) {
     ) {
         Row(Modifier.padding(start = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Summary(at, git, kind, Modifier.weight(1f))
-            MoreMenu(actions, at, git, kind, step)
+            MoreMenu(actions, at, git, kind, step, onShow)
         }
         MainAction(actions, at, git, kind, step)
         at.signOff?.let { SignOff(it, actions, at.writable) }
@@ -207,7 +207,14 @@ private fun MergeButton(actions: SessionActions, at: PrSituation, git: GitState)
 }
 
 @Composable
-private fun MoreMenu(actions: SessionActions, at: PrSituation, git: GitState, kind: MergeKind, step: NextStep) {
+private fun MoreMenu(
+    actions: SessionActions,
+    at: PrSituation,
+    git: GitState,
+    kind: MergeKind,
+    step: NextStep,
+    onShow: (call: String?) -> Unit,
+) {
     var open by rememberSaveable { mutableStateOf(false) }
     val free = at.writable && !actions.busy
     val browse = rememberLinkOpener()
@@ -246,7 +253,7 @@ private fun MoreMenu(actions: SessionActions, at: PrSituation, git: GitState, ki
             val artifacts = ArtifactRules.shown(at.session.artifacts)
             if (artifacts.isNotEmpty()) {
                 HorizontalDivider(color = Palette.Line)
-                ArtifactItems(artifacts, free, actions.followUp::hideArtifacts) { open = false }
+                ArtifactItems(artifacts, free, actions.followUp::hideArtifacts, onShow) { open = false }
             }
         }
     }

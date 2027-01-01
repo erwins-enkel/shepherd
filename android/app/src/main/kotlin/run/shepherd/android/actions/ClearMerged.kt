@@ -16,7 +16,7 @@ import run.shepherd.android.server.Written
 /** Ends all merged sessions after saying what goes with them (`IOSClearMergedCaution.swift`). */
 class ClearMerged(
     private val server: ActionServer,
-    private val serverName: String,
+    private val serverName: () -> String,
     private val live: () -> Boolean,
     private val refresh: () -> Unit,
     private val scope: CoroutineScope,
@@ -44,7 +44,7 @@ class ClearMerged(
                 } catch (_: ServerProblemException) {
                     null
                 }
-            if (visit == this.visit) question = Question(ids, listOf(words(R.string.clearmerged_desc, ids.size)) + cautions(ids, preview, serverName))
+            if (visit == this.visit) question = Question(ids, listOf(words(R.string.clearmerged_desc, ids.size)) + cautions(ids, preview, serverName()))
         }
     }
 

@@ -22,6 +22,8 @@ data class ConnectUiState(
     val problem: SignInProblem? = null,
     val busy: Boolean = false,
     val scanning: Boolean = false,
+    /** The last attempt worked. Until [ConnectViewModel.acknowledge]. */
+    val connected: Boolean = false,
 ) {
     override fun toString() = "ConnectUiState($address, $addressError, $problem, busy=$busy, scanning=$scanning)"
 }
@@ -34,13 +36,15 @@ class ConnectViewModel(private val servers: Servers) : ViewModel() {
         // A known server without a sign-in: only the password or a scan is missing.
         viewModelScope.launch {
             servers.state.collect { known ->
-                val profile = known.profiles.firstOrNull()
+                val profile = known.profiles.firstOrNull { known.signedIn(it.id) == null }
                 if (profile != null && known.connections.isEmpty()) {
                     mutableState.update { if (it.address.isEmpty()) it.copy(address = profile.address) else it }
                 }
             }
         }
     }
+
+    fun acknowledge() = mutableState.update { it.copy(connected = false) }
 
     fun editAddress(address: String) =
         mutableState.update { it.copy(address = address, addressError = null, problem = null) }
@@ -80,7 +84,7 @@ class ConnectViewModel(private val servers: Servers) : ViewModel() {
         viewModelScope.launch {
             val problem = attempt()
             mutableState.update {
-                if (problem == null) ConnectUiState() else it.copy(busy = false, password = "", problem = problem)
+                if (problem == null) ConnectUiState(connected = true) else it.copy(busy = false, password = "", problem = problem)
             }
         }
     }

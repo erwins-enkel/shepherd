@@ -36,6 +36,9 @@ sealed interface SendProblem {
 
     data class Server(val problem: ServerProblem) : SendProblem
 
+    /** The session runs on the connected [machine], and the request didn't get through to it. */
+    data class Machine(val machine: String, val why: MachineProblem) : SendProblem
+
     /** Whether the agent may have the message all the same. */
     val mayHaveArrived: Boolean
         get() =
@@ -45,8 +48,38 @@ sealed interface SendProblem {
                 NotReached,
                 is Refused -> false
                 is Server -> problem != ServerProblem.Unreachable
+                is Machine -> why == MachineProblem.Timeout
             }
 }
+
+enum class MachineProblem {
+    /** Its server knew that it can't reach it, and sent nothing. */
+    Disconnected,
+
+    /** It may still have done what it was asked. */
+    Timeout,
+
+    /** It no longer accepts its server's token. */
+    Unauthorized,
+
+    /** The session is on another machine by now, or on two. Nothing was sent. */
+    OwnerChanged,
+}
+
+/**
+ * What kept a request from a connected machine, or null when something else is wrong. A connection lost
+ * midway and an answer nobody understands are neither: the machine may have acted, as after any other 5xx.
+ */
+internal val Refusal.machineProblem: MachineProblem?
+    get() =
+        when (code) {
+            "remote_owner_changed",
+            "remote_ambiguous" -> MachineProblem.OwnerChanged
+            "machine_timeout" -> MachineProblem.Timeout
+            "machine_unauthorized" -> MachineProblem.Unauthorized
+            "machine_unreachable" -> MachineProblem.Disconnected.takeIf { reason == "disconnected" }
+            else -> null
+        }
 
 /** What became of an answer to an agent's question or a terminal prompt. */
 enum class AnswerOutcome {
@@ -162,7 +195,12 @@ internal constructor(
             }
         response.body()?.let { return outcome(it) }
         // Only Shepherd's own refusal says that nothing was typed.
-        val refusal = response.takeIf { it.code() < 500 }?.refusal() ?: return AnswerOutcome.Lost
+        val refusal = response.refusal() ?: return AnswerOutcome.Lost
+        when (refusal.machineProblem) {
+            MachineProblem.Timeout -> return AnswerOutcome.Lost
+            null -> if (response.code() >= 500) return AnswerOutcome.Lost
+            else -> return AnswerOutcome.Refused
+        }
         if (response.code() == 401) onSignInExpired()
         // An older server sends the code as the error only.
         return when (refusal.code ?: refusal.error) {
@@ -183,8 +221,10 @@ internal constructor(
 
     private fun problem(response: Response<SessionReplyResult>): SendProblem? {
         if (response.body()?.ok == true) return null
+        val refusal = response.refusal()
+        refusal?.machineProblem?.let { return SendProblem.Machine(refusal.machine.orEmpty(), it) }
         if (response.code() >= 500) return SendProblem.Server(ServerProblem.ServerFailure(response.code()))
-        val refusal = response.refusal() ?: return SendProblem.Server(ServerProblem.NotShepherd)
+        if (refusal == null) return SendProblem.Server(ServerProblem.NotShepherd)
         if (response.code() == 401) onSignInExpired()
         return when {
             response.code() == 404 -> SendProblem.NotReached
@@ -200,6 +240,12 @@ private class AnswerLostException(cause: IOException) : IOException(cause)
 /** Whether a request through [sendingOnce] failed only after it had left. */
 internal fun IOException.answerLost(): Boolean =
     generateSequence<Throwable>(this) { it.cause }.any { it is AnswerLostException }
+
+/** For the sessions of the machine [host]: the server refuses if one of them belongs to another by now. */
+internal fun OkHttpClient.expecting(host: String): OkHttpClient =
+    newBuilder()
+        .addInterceptor { it.proceed(it.request().newBuilder().header("X-Shepherd-Expected-Host", host).build()) }
+        .build()
 
 /** Resuming a session takes a while. Shorter than the server's own limit (slowRequestTimeoutSec). */
 internal val REPLY_LIMIT = 120.seconds

@@ -46,7 +46,6 @@ import run.shepherd.android.epics.EpicChain
 import run.shepherd.android.epics.EpicCues
 import run.shepherd.android.epics.EpicFold
 import run.shepherd.android.epics.EpicHold
-import run.shepherd.android.epics.EpicKey
 import run.shepherd.android.epics.EpicRules
 import run.shepherd.android.epics.EpicText
 import run.shepherd.android.epics.MeterTone
@@ -54,26 +53,28 @@ import run.shepherd.android.epics.isInFlight
 import run.shepherd.android.epics.isMerged
 import run.shepherd.android.epics.isReady
 import run.shepherd.android.herd.HerdPartition
+import run.shepherd.android.herd.SessionKey
 import run.shepherd.android.server.ServerConnection
 
 /** What the epics in the session list need. */
 class EpicRows(
     val connection: ServerConnection,
-    val onUnfold: (EpicKey) -> Unit,
-    val onOpen: (EpicKey) -> Unit,
-    val onOpenSession: (String) -> Unit,
+    val onUnfold: (ServerEpic) -> Unit,
+    val onOpen: (ServerEpic) -> Unit,
+    val onOpenSession: (SessionKey) -> Unit,
 )
 
 /** An epic's heading, its sessions, and its other steps (`IOSEpicGroupHeader.swift`, `IOSEpicFoldRow.swift`). */
 fun LazyListScope.epicSection(section: HerdSection.Epic, epics: EpicRows, onToggle: () -> Unit, card: @Composable (HerdRow) -> Unit) {
     val group = section.group
-    val name = "epic ${group.key.repo}#${group.key.parent}"
+    val epic = ServerEpic(section.server, group.key)
+    val name = "epic ${section.server} ${group.key.repo}#${group.key.parent}"
     item(name, contentType = "epic") { Header(section, epics, onToggle) }
     if (section.collapsed) return
-    items(section.rows, key = { "session ${it.card.id}" }, contentType = { "card" }) { Box(Modifier.padding(start = 12.dp)) { card(it) } }
+    items(section.rows, key = { it.key }, contentType = { "card" }) { Box(Modifier.padding(start = 12.dp)) { card(it) } }
     items(group.reviews, key = { "$name review ${it.issue}" }) { ReviewRow(it) }
     group.fold?.let { fold ->
-        item("$name fold") { Fold(fold, group.key.parent, section.unfolded, { epics.onUnfold(group.key) }) { epics.onOpen(group.key) } }
+        item("$name fold") { Fold(fold, group.key.parent, section.unfolded, { epics.onUnfold(epic) }) { epics.onOpen(epic) } }
     }
 }
 
@@ -98,7 +99,7 @@ private fun Header(section: HerdSection.Epic, epics: EpicRows, onToggle: () -> U
             val open = stringResource(R.string.native_ios_epic_detail, group.key.parent.toString())
             Column(
                 Modifier.weight(1f)
-                    .clickable(onClickLabel = open) { epics.onOpen(group.key) }
+                    .clickable(onClickLabel = open) { epics.onOpen(ServerEpic(section.server, group.key)) }
                     .semantics(mergeDescendants = true) { heading() }
                     .heightIn(min = 48.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -151,12 +152,12 @@ private fun Header(section: HerdSection.Epic, epics: EpicRows, onToggle: () -> U
                 Line(stringResource(R.string.epic_row_halt_lead), Palette.Red)
                 Line(text(why), small = true)
                 val offered = control.blockers?.let { EpicAutoFix.selected(it, null) } != null
-                TextButton({ epics.onOpen(group.key) }) {
+                TextButton({ epics.onOpen(ServerEpic(section.server, group.key)) }) {
                     Text(stringResource(if (offered) R.string.epic_row_fix else R.string.native_ios_epic_row_halt_details))
                 }
             }
         }
-        group.hold?.let { HoldCard(it, false, enabled, control.canApproveHold(entry), control::resolve, epics.onOpenSession) }
+        group.hold?.let { HoldCard(it, false, enabled, control.canApproveHold(entry), control::resolve) { epics.onOpenSession(SessionKey(section.server, it)) } }
         control.feedback?.let { FeedbackLine(it, control::clearFeedback) }
     }
     control.takeover?.let { TakeoverQuestion(group.key.parent, it, control) }

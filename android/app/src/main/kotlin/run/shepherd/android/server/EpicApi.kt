@@ -16,7 +16,6 @@ import run.shepherd.android.api.models.EpicAutoBlockers
 import run.shepherd.android.api.models.EpicAutoFixRequest
 import run.shepherd.android.api.models.EpicAutoFixResult
 import run.shepherd.android.api.models.EpicRunPatch
-import run.shepherd.android.api.models.Error
 import run.shepherd.android.api.models.Ok
 import run.shepherd.android.api.models.PlacementRequest
 import run.shepherd.android.api.models.RepoBootstrapOverride
@@ -168,7 +167,7 @@ internal constructor(
         writing(request, ::failed) { it.ok }.map {}
 
     /** For the calls whose own error says that it didn't work. */
-    private fun failed(error: Error): Written.Refused = Written.Refused(error.code, error.error)
+    private fun failed(error: Refusal): Written.Refused = Written.Refused(error.code, error.error)
 
     private suspend fun <T> reading(request: suspend () -> Response<T>): T =
         try {
@@ -180,7 +179,7 @@ internal constructor(
 
     private suspend fun <T> writing(
         request: suspend () -> Response<T>,
-        onServerError: (Error) -> Written<T>? = { null },
+        onServerError: (Refusal) -> Written<T>? = { null },
         valid: (T) -> Boolean = { true },
     ): Written<T> = written(onSignInExpired, { request().withCode() }, onServerError, valid)
 

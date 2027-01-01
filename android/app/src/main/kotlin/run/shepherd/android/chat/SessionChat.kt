@@ -264,7 +264,7 @@ class SessionChat(
 /** The chats of one server, each kept once it was opened. */
 class SessionChats(
     private val server: UUID,
-    private val api: SessionApi,
+    private val api: (host: String?) -> SessionApi,
     private val store: ChatStore,
     /** Every session there is, once that is known. */
     private val listed: suspend () -> List<String>,
@@ -272,7 +272,7 @@ class SessionChats(
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
 ) {
-    private val chats = mutableMapOf<String, SessionChat>()
+    private val chats = mutableMapOf<Pair<String, String?>, SessionChat>()
 
     init {
         scope.launch { deleteLeftFiles() }
@@ -284,12 +284,14 @@ class SessionChats(
         val there = withContext(io) { store.files.all(server) }
         if (there.isEmpty()) return
         val sessions = listed()
-        val used = (sessions + chats.keys).mapTo(mutableSetOf()) { store.files.of(server, it) }
+        val used = (sessions + chats.keys.map { it.first }).mapTo(mutableSetOf()) { store.files.of(server, it) }
         withContext(io) { for (dir in there) if (dir !in used) dir.deleteRecursively() }
     }
 
-    fun of(session: String): SessionChat =
-        chats.getOrPut(session) {
+    /** [host]: the machine a mirrored session runs on. */
+    fun of(session: String, host: String? = null): SessionChat =
+        chats.getOrPut(session to host) {
+            val api = api(host)
             SessionChat(
                 read = { api.messages(session) },
                 reply = { api.reply(session, it) },

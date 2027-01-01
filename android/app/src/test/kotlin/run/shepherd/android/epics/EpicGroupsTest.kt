@@ -1,5 +1,6 @@
 package run.shepherd.android.epics
 
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -17,8 +18,10 @@ import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.herd.HerdData
 import run.shepherd.android.herd.HerdLens
+import run.shepherd.android.herd.HerdSource
 import run.shepherd.android.herd.HerdStage
 import run.shepherd.android.herd.NOW
+import run.shepherd.android.herd.SessionKey
 import run.shepherd.android.herd.git
 import run.shepherd.android.herd.session
 import run.shepherd.android.herd.words
@@ -27,6 +30,7 @@ import run.shepherd.android.ui.HerdContent
 import run.shepherd.android.ui.HerdControls
 import run.shepherd.android.ui.HerdLayout
 import run.shepherd.android.ui.HerdSection
+import run.shepherd.android.ui.ServerEpic
 import run.shepherd.android.ui.herdUiState
 
 /** The one-server cases of `IOSEpicGroupingTests.swift`, on the whole list. */
@@ -36,12 +40,17 @@ class EpicGroupsTest {
 
     private fun entries(vararg epics: Epic) = epics.associate { it.key to EpicEntry(it, read = 1) }
 
+    private val server = UUID(0, 1)
+
+    private fun source(herd: HerdData, epics: Map<EpicKey, EpicEntry>, server: UUID = this.server) =
+        HerdSource(server, "$server", "i$server", FeedState(herd, loaded = true, live = true), epics)
+
     private fun sections(
         herd: HerdData,
         epics: Map<EpicKey, EpicEntry> = entries(epic193()),
         controls: HerdControls = HerdControls(),
     ): List<HerdSection> {
-        val content = herdUiState(FeedState(herd, loaded = true, live = true), controls, NOW, epics).content
+        val content = herdUiState(listOf(source(herd, epics)), controls, NOW).content
         return if (content is HerdContent.Empty) emptyList() else assertIs<HerdContent.Sections>(content).sections
     }
 
@@ -172,8 +181,8 @@ class EpicGroupsTest {
     fun `merged sessions of an epic aren't cleared with the others`() {
         val merged = git(PrState.merged, checks = ChecksState.success)
         val herd = HerdData(listOf(member("s-189", 189), session("m", repo = calendar.repo)), git = mapOf("s-189" to merged, "m" to merged))
-        val state = herdUiState(FeedState(herd, loaded = true, live = true), HerdControls(), NOW, entries(epic193()))
-        assertEquals(listOf("m"), state.merged)
+        val state = herdUiState(listOf(source(herd, entries(epic193()))), HerdControls(), NOW)
+        assertEquals(listOf(SessionKey(server, "m")), state.merged)
         val stage = assertIs<HerdContent.Sections>(state.content).sections.last()
         assertEquals(words(R.string.herd_merged_group, 1), assertIs<HerdSection.Stage>(stage).heading)
     }
@@ -181,8 +190,19 @@ class EpicGroupsTest {
     @Test
     fun `folding is remembered per epic`() {
         val herd = HerdData(listOf(member("s-189", 189), member("x", 1, parent = 200)))
-        val all = sections(herd, controls = HerdControls(collapsedEpics = setOf(calendar), unfoldedEpics = setOf(calendar))).epics()
+        val all = sections(herd, controls = HerdControls(collapsedEpics = setOf(ServerEpic(server, calendar)), unfoldedEpics = setOf(ServerEpic(server, calendar)))).epics()
         assertEquals(listOf(true to true, false to false), all.map { it.collapsed to it.unfolded })
         assertTrue(all.first().rows.isNotEmpty(), "the heading still knows them")
+    }
+
+    @Test
+    fun `two servers with the same epic keep a group each`() {
+        val herd = HerdData(listOf(member("s-189", 189)))
+        val other = UUID(0, 2)
+        val controls = HerdControls(collapsedEpics = setOf(ServerEpic(other, calendar)))
+        val state = herdUiState(listOf(source(herd, entries(epic193())), source(herd, emptyMap(), other)), controls, NOW)
+        val groups = assertIs<HerdContent.Sections>(state.content).sections.epics()
+        assertEquals(listOf(server to false, other to true), groups.map { it.server to it.collapsed })
+        assertEquals(listOf(SessionKey(server, "s-189"), SessionKey(other, "s-189")), groups.flatMap { g -> g.rows.map { it.key } })
     }
 }

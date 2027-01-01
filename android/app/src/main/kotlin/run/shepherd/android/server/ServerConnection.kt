@@ -1,6 +1,7 @@
 package run.shepherd.android.server
 
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import run.shepherd.android.actions.ServerActions
 import run.shepherd.android.chat.ChatStore
@@ -26,6 +28,7 @@ import run.shepherd.android.dictation.VoicePhone
 import run.shepherd.android.epics.ServerEpics
 import run.shepherd.android.plan.ServerPlans
 import run.shepherd.android.prompts.ServerPrompts
+import run.shepherd.android.push.PushDesk
 import run.shepherd.android.push.PushPhone
 import run.shepherd.android.push.PushRegistration
 import run.shepherd.android.push.PushStore
@@ -60,17 +63,23 @@ class ServerConnection(
     phone: PushPhone,
     pushStore: PushStore,
     voice: VoicePhone,
+    desk: PushDesk = PushDesk(phone, pushStore),
+    onIdentified: suspend (Identity) -> Unit = {},
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     internal val scope = CoroutineScope(SupervisorJob() + dispatcher)
-    private val signedIn = http.signedIn(credential)
+    /** With a queue of its own: OkHttp runs only so many calls at once, and a server that hangs would hold up the others. */
+    private val signedIn = http.newBuilder().dispatcher(Dispatcher()).build().signedIn(credential)
     private val api = shepherdApi(profile.baseUrl, signedIn)
+
+    /** For what goes through to a connected machine, which may hang while the server itself answers. */
+    private val toMachines = signedIn.newBuilder().dispatcher(Dispatcher()).build()
     private val mutableState = MutableStateFlow<ServerState>(ServerState.Checking)
     private var check: Job? = null
     val state: StateFlow<ServerState> = mutableState.asStateFlow()
 
     /** Its session list. Stays empty until [follow]. */
-    val feed = SessionFeed(api, EventStream(profile.baseUrl, signedIn), scope) { signInExpired() }
+    val feed = SessionFeed(api, shepherdApi(profile.baseUrl, toMachines), EventStream(profile.baseUrl, signedIn), scope) { signInExpired() }
 
     /** For requests that must not be repeated. */
     private val once = shepherdApi(profile.baseUrl, signedIn.sendingOnce(REPLY_LIMIT))
@@ -82,7 +91,26 @@ class ServerConnection(
 
     val sessions = SessionApi(api, once, uploads) { signInExpired() }
 
-    val push = PushRegistration(profile.id, api, phone, pushStore, scope) { signInExpired() }
+    private val mirrored = ConcurrentHashMap<String, SessionApi>()
+
+    /** For the sessions of the machine [host]; null is the server itself. */
+    fun sessionsOn(host: String?): SessionApi =
+        if (host == null) sessions
+        else
+            mirrored.getOrPut(host) {
+                val http = toMachines.expecting(host)
+                SessionApi(
+                    shepherdApi(profile.baseUrl, http),
+                    shepherdApi(profile.baseUrl, http.sendingOnce(REPLY_LIMIT)),
+                    shepherdApi(profile.baseUrl, http.forUploads()),
+                ) {
+                    signInExpired()
+                }
+            }
+
+    val identity = ServerIdentity(api, profile.identity, onIdentified)
+
+    val push = PushRegistration(profile.id, api, phone, pushStore, scope, desk = desk, identity = identity.state) { signInExpired() }
 
     private val mainScope by lazy { CoroutineScope(scope.coroutineContext + Dispatchers.Main.immediate) }
 
@@ -90,9 +118,12 @@ class ServerConnection(
     val chats by lazy {
         SessionChats(
             server = profile.id,
-            api = sessions,
+            api = ::sessionsOn,
             store = chatStore,
-            listed = { feed.state.first { it.live }.herd.sessions.map { it.id } },
+            listed = {
+                val known = feed.state.first { it.live }
+                (listOf(known.herd) + known.machines.values.map { it.herd }).flatMap { herd -> herd.sessions.map { it.id } }
+            },
             scope = mainScope,
             io = Dispatchers.IO,
         )
@@ -126,7 +157,7 @@ class ServerConnection(
     }
 
     /** Used from the main thread only. */
-    val prompts by lazy { ServerPrompts(sessions, mainScope) }
+    val prompts by lazy { ServerPrompts(::sessionsOn, mainScope) }
 
     /** Used from the main thread only. */
     val plans by lazy { ServerPlans(PlanApi(api, once) { signInExpired() }, sessions, feed, mainScope) }
@@ -182,8 +213,12 @@ class ServerConnection(
                 if (live && state.first { it != ServerState.Checking } is ServerState.Failed) check()
             }
         }
+        scope.launch { identity.follow(state.map { it is ServerState.Reachable }) }
         push.follow(phase.map { it != AppPhase.Background }, state.map { it is ServerState.Reachable })
     }
+
+    /** For a disconnected server: only what it was told about push stays true while the app is visible. */
+    fun followParked(phase: StateFlow<AppPhase>) = push.followParked(phase.map { it != AppPhase.Background })
 
     @Synchronized
     private fun signInExpired() {

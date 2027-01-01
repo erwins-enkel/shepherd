@@ -13,7 +13,6 @@ import run.shepherd.android.api.models.ClearMergedResult
 import run.shepherd.android.api.models.ComposeLeftovers
 import run.shepherd.android.api.models.ComposeReplaceRequest
 import run.shepherd.android.api.models.DismissReviewFeedbackRequest
-import run.shepherd.android.api.models.Error
 import run.shepherd.android.api.models.GitState
 import run.shepherd.android.api.models.ManualStepToggle
 import run.shepherd.android.api.models.MergeConfirmation
@@ -260,7 +259,7 @@ internal constructor(
 
     private suspend fun <T> writing(
         request: suspend () -> Response<T>,
-        onServerError: (Error) -> Written<T>? = { null },
+        onServerError: (Refusal) -> Written<T>? = { null },
         valid: (T) -> Boolean = { true },
     ): Written<T> = written(onSignInExpired, request, onServerError, valid)
 
@@ -268,7 +267,7 @@ internal constructor(
         errorBody()?.let { Response.error(it, raw()) } ?: Response.success(value(body()))
 
     /** For the calls whose contract says that a failure leaves the session as it was. */
-    private fun nothingDone(error: Error): Written.Refused = Written.Refused(error.code, error.error)
+    private fun nothingDone(error: Refusal): Written.Refused = Written.Refused(error.code, error.error)
 
     private companion object {
         const val NO_FORGE = "no forge for this repo"

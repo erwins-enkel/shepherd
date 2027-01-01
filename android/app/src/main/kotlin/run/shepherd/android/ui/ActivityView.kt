@@ -42,21 +42,21 @@ import run.shepherd.android.server.ServerConnection
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServerProblemException
 
-/** The agent's recent tool calls. Read on entry, whenever the server reports activity, and on a pull. */
+/** The agent's recent tool calls. [host]: the machine of a mirrored session. Read on entry, whenever the server reports activity, and on a pull. */
 @Composable
-fun ActivityView(connection: ServerConnection, id: String) {
+fun ActivityView(connection: ServerConnection, id: String, host: String?) {
     var entries by remember { mutableStateOf<List<ActivityEntry>?>(null) }
     var problem by remember { mutableStateOf<ServerProblem?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     val asked = remember { MutableStateFlow(0) }
     val lifecycle = LocalLifecycleOwner.current
-    LaunchedEffect(connection, id, lifecycle) {
+    LaunchedEffect(connection, id, host, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            val reported = connection.feed.state.map { it.herd.activity[id] }.distinctUntilChanged()
+            val reported = connection.feed.state.map { it.herdOf(id).activity[id] }.distinctUntilChanged()
             // Changes during a read are answered by one more read.
             combine(reported, asked, ::Pair).conflate().collect {
                 try {
-                    entries = connection.sessions.activity(id)
+                    entries = connection.sessionsOn(host).activity(id)
                     problem = null
                 } catch (e: ServerProblemException) {
                     problem = e.problem

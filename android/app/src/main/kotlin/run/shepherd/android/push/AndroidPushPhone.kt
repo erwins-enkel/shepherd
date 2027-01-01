@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Bundle
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
@@ -59,7 +60,7 @@ class AndroidPushPhone(private val app: Application) : PushPhone {
                 .build()
         )
         val session = note.session
-        val group = session?.let { NoteTags.group(server, it) }
+        val group = session?.let { NoteTags.group(note.owner(server), it) }
         notifications.notify(
             NoteTags.note(server, note),
             NOTE,
@@ -77,22 +78,23 @@ class AndroidPushPhone(private val app: Application) : PushPhone {
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(Palette.Amber.toArgb())
             .setContentTitle(note.title)
-            .setContentIntent(open(server, note.session))
+            .setContentIntent(open(NoteTarget(server, note.session, note.instance)))
+            .addExtras(Bundle().apply { putString(SENDER, server.toString()) })
             .setAutoCancel(true)
             .setGroup(group)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
 
-    private fun open(server: UUID, session: String?): PendingIntent {
-        val intent = NoteTarget(server, session).intent(Intent(app, MainActivity::class.java))
+    private fun open(target: NoteTarget): PendingIntent {
+        val intent = target.intent(Intent(app, MainActivity::class.java))
         return PendingIntent.getActivity(app, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    override fun clear(server: UUID, session: String) {
-        val group = NoteTags.group(server, session)
+    override fun clear(owner: String, session: String) {
+        val group = NoteTags.group(owner, session)
         clear { it.notification.group == group }
     }
 
-    override fun clear(server: UUID) = clear { it.tag?.startsWith(NoteTags.server(server)) == true }
+    override fun clear(server: UUID) = clear { it.notification.extras.getString(SENDER) == server.toString() }
 
     private fun clear(matches: (android.service.notification.StatusBarNotification) -> Boolean) {
         for (note in shown.activeNotifications) if (matches(note)) shown.cancel(note.tag, note.id)
@@ -101,6 +103,7 @@ class AndroidPushPhone(private val app: Application) : PushPhone {
     private companion object {
         const val GOOGLE_SERVICES = "com.google.android.gms"
         const val CHANNEL = "sessions"
+        const val SENDER = "run.shepherd.android.server"
         const val NOTE = 1
         const val SUMMARY = 2
     }

@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -31,7 +32,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
 import run.shepherd.android.api.models.PushCategories
 import run.shepherd.android.push.PushProblem
-import run.shepherd.android.push.PushRegistration
 import run.shepherd.android.push.PushState
 import run.shepherd.android.push.PushStore
 import run.shepherd.android.server.ServerConnection
@@ -39,19 +39,26 @@ import run.shepherd.android.server.ServerState
 
 /** Asks for Android's permission once, after the first connection that works. */
 @Composable
-fun NotificationPermission(connection: ServerConnection, pushes: PushStore) {
+fun NotificationPermission(connections: List<ServerConnection>, pushes: PushStore) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-    val server by connection.state.collectAsStateWithLifecycle()
-    val push by connection.push.state.collectAsStateWithLifecycle()
+    // Blocked also says that the phone has Google services.
+    val due =
+        connections
+            .map { connection ->
+                key(connection) {
+                    val server by connection.state.collectAsStateWithLifecycle()
+                    val push by connection.push.state.collectAsStateWithLifecycle()
+                    server is ServerState.Reachable && push == PushState.Blocked
+                }
+            }
+            .any { it }
     var asking by rememberSaveable { mutableStateOf(false) }
     val request =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
             asking = false
             pushes.asked = true
-            connection.push.refresh()
+            for (connection in connections) connection.push.refresh()
         }
-    // Blocked also says that the phone has Google services.
-    val due = server is ServerState.Reachable && push == PushState.Blocked
     LaunchedEffect(due) {
         if (due && !asking && !pushes.asked) {
             asking = true
@@ -62,7 +69,8 @@ fun NotificationPermission(connection: ServerConnection, pushes: PushStore) {
 
 /** Whether this server can reach this phone, and about what. */
 @Composable
-fun NotificationsSection(push: PushRegistration) {
+fun NotificationsSection(connection: ServerConnection) {
+    val push = connection.push
     val state by push.state.collectAsStateWithLifecycle()
     Text(
         stringResource(R.string.native_ios_push_title),
@@ -97,11 +105,22 @@ fun NotificationsSection(push: PushRegistration) {
             StatusLine(stringResource(R.string.native_ios_push_registered), Palette.Green)
             Text(stringResource(R.string.settings_push_cat_title), color = Palette.Muted, style = MaterialTheme.typography.bodySmall)
             Categories(now.categories, enabled = !now.saving, push::setCategories)
+            Relay(connection)
             now.problem?.let {
                 StatusLine("${stringResource(R.string.android_push_not_saved)} ${messageText(message(it))}", Palette.Red)
             }
         }
     }
+}
+
+/** Only for a server that can pass on what its machines report. */
+@Composable
+private fun Relay(connection: ServerConnection) {
+    val identity by connection.identity.state.collectAsStateWithLifecycle()
+    if (identity?.relaysPush != true) return
+    val on by connection.push.relays.collectAsStateWithLifecycle()
+    Category(stringResource(R.string.native_ios_push_relay_toggle, connection.profile.name), on, enabled = true, connection.push::setRelays)
+    Line(stringResource(R.string.native_ios_push_relay_hint), Palette.Muted, small = true)
 }
 
 @Composable

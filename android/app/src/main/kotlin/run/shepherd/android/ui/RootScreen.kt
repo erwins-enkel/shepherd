@@ -1,6 +1,8 @@
 package run.shepherd.android.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
@@ -9,19 +11,24 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.util.UUID
 import run.shepherd.android.R
-import run.shepherd.android.epics.EpicKey
+import run.shepherd.android.herd.SessionKey
 import run.shepherd.android.push.PushStore
+import run.shepherd.android.server.ServerNotice
 import run.shepherd.android.server.Servers
+import run.shepherd.android.server.ServersState
 
-/** Signed out: the form or the scanner. Signed in: the session list, and over it a session, an epic, a recap, a new task or the settings. */
+/** No server connected: the form or the scanner. Else the session list of all of them, and over it whatever was opened. */
 @Composable
 fun RootScreen(
     servers: Servers,
@@ -33,82 +40,51 @@ fun RootScreen(
 ) {
     val known by servers.state.collectAsStateWithLifecycle()
     val form by connect.state.collectAsStateWithLifecycle()
-    val settingsState by settings.state.collectAsStateWithLifecycle()
     val tapped by noteTarget.target.collectAsStateWithLifecycle()
-    val connection = known.connections.firstOrNull()
+    var adding by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(form.connected) {
+        if (form.connected) {
+            adding = false
+            connect.acknowledge()
+        }
+    }
+    val target = tapped
+    if (known.restored && target != null)
+        LaunchedEffect(target) {
+            // A disconnected server still sends. Without a sign-in the notification has nowhere to lead.
+            val lost = known.signedIn(target.server) == null || servers.connect(target.server) != null
+            if (lost) noteTarget.target.value = null
+            else if (target.session != null) {
+                // [Connected] opens the session, and it isn't there while one of these is.
+                adding = false
+                connect.closeScanner()
+            }
+        }
+    val notices: @Composable () -> Unit = { Notices(known, servers::dismiss) }
+    val add = { address: String? ->
+        connect.dismissProblem()
+        if (address != null) connect.editAddress(address)
+        adding = true
+    }
     when {
         !known.restored -> Surface(Modifier.fillMaxSize()) {}
-        connection != null -> {
-            var inSettings by rememberSaveable(connection.profile.id.toString()) { mutableStateOf(false) }
-            var composing by rememberSaveable(connection.profile.id.toString()) { mutableStateOf(false) }
-            // The open session last, below it those it was reached from.
-            var sessions by rememberSaveable(connection.profile.id.toString()) { mutableStateOf(listOf<String>()) }
-            val session = sessions.lastOrNull()
-            // The finished session whose recap is open.
-            var recap by rememberSaveable(connection.profile.id.toString()) { mutableStateOf<String?>(null) }
-            // A session or a new task opened from it covers it.
-            var epic by rememberSaveable(connection.profile.id.toString()) { mutableStateOf<EpicKey?>(null) }
-            // Keeps where a screen was scrolled to while another one covers it.
-            val screens = rememberSaveableStateHolder()
-            LaunchedEffect(tapped) {
-                val target = tapped ?: return@LaunchedEffect
-                noteTarget.target.value = null
-                if (target.server == connection.profile.id && target.session != null) {
-                    inSettings = false
-                    composing = false
-                    recap = null
-                    epic = null
-                    sessions = listOf(target.session)
+        form.scanning -> ScanScreen(onCode = connect::openLink, onCancel = connect::closeScanner)
+        known.connections.isEmpty() ->
+            ConnectScreen(form, connect, notices) {
+                // The form above is the way back in to a server without a sign-in.
+                if (known.profiles.isNotEmpty()) {
+                    Title(stringResource(R.string.native_welcome_saved_title))
+                    ServersView(known, settings, connect::editAddress)
                 }
             }
-            NotificationPermission(connection, pushes)
-            when {
-                inSettings -> {
-                    BackHandler { inSettings = false }
-                    SettingsScreen(connection, settingsState, { inSettings = false }) { settings.signOut(connection) }
-                }
-                session != null -> {
-                    val back = {
-                        sessions = sessions.dropLast(1)
-                        screens.removeState(session)
-                    }
-                    BackHandler(onBack = back)
-                    screens.SaveableStateProvider(session) {
-                        val open = { next: String -> sessions = sessions.takeWhile { it != next } + next }
-                        SessionScreen(connection, session, back, open) { replacement ->
-                            back()
-                            open(replacement)
-                        }
-                    }
-                }
-                composing ->
-                    NewTaskScreen(connection, { composing = false }) {
-                        composing = false
-                        sessions = listOf(it)
-                    }
-                epic != null ->
-                    epic?.let { key ->
-                        val back = {
-                            epic = null
-                            screens.removeState(key)
-                        }
-                        BackHandler(onBack = back)
-                        screens.SaveableStateProvider(key) {
-                            EpicScreen(connection, key, back, { sessions = listOf(it) }) { composing = true }
-                        }
-                    }
-                recap != null -> {
-                    BackHandler { recap = null }
-                    recap?.let { id -> RecapScreen(connection, id) { recap = null } }
-                }
-                else ->
-                    screens.SaveableStateProvider("list") {
-                        HerdScreen(connection, herd, { sessions = listOf(it) }, { recap = it }, { epic = it }, onNew = { composing = true }) {
-                            inSettings = true
-                        }
-                    }
-            }
-            // A link was opened although the app is signed in.
+        adding -> {
+            BackHandler { adding = false }
+            ConnectScreen(form, connect, notices, onBack = { adding = false })
+        }
+        else -> {
+            NotificationPermission(known.connections, pushes)
+            Connected(known, noteTarget, herd, settings, notices, add)
+            // A link was opened although the form isn't on the screen.
             form.problem?.let { problem ->
                 AlertDialog(
                     onDismissRequest = connect::dismissProblem,
@@ -119,9 +95,128 @@ fun RootScreen(
                 )
             }
         }
-        // Signed out since: the notification has nowhere to lead.
-        tapped != null -> LaunchedEffect(tapped) { noteTarget.target.value = null }
-        form.scanning -> ScanScreen(onCode = connect::openLink, onCancel = connect::closeScanner)
-        else -> ConnectScreen(form, known.notice, connect)
+    }
+}
+
+@Composable
+private fun Notices(known: ServersState, onDismiss: (ServerNotice) -> Unit) {
+    for (notice in known.notices)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { StatusLine(noticeText(notice, named = known.profiles.size > 1), Palette.Amber) }
+            TextButton({ onDismiss(notice) }) { Text(stringResource(R.string.owed_dismiss)) }
+        }
+}
+
+/** Everything that is opened names its server. What belongs to one that is disconnected closes. */
+@Composable
+private fun Connected(
+    known: ServersState,
+    noteTarget: NoteTargetViewModel,
+    herd: HerdViewModel,
+    settings: SettingsViewModel,
+    notices: @Composable () -> Unit,
+    onAdd: (String?) -> Unit,
+) {
+    val tapped by noteTarget.target.collectAsStateWithLifecycle()
+    var inSettings by rememberSaveable { mutableStateOf(false) }
+    var newTaskOn by rememberSaveable { mutableStateOf<UUID?>(null) }
+    // The open session last, below it those it was reached from.
+    var sessions by rememberSaveable { mutableStateOf(listOf<SessionKey>()) }
+    // The finished session whose recap is open.
+    var recap by rememberSaveable { mutableStateOf<SessionKey?>(null) }
+    // A session or a new task opened from it covers it.
+    var epic by rememberSaveable { mutableStateOf<ServerEpic?>(null) }
+    val connected = known.connections.map { it.profile.id }
+    LaunchedEffect(connected) {
+        sessions = sessions.filter { it.server in connected }
+        recap = recap?.takeIf { it.server in connected }
+        epic = epic?.takeIf { it.server in connected }
+        newTaskOn = newTaskOn?.takeIf { it in connected }
+    }
+    // Keeps where a screen was scrolled to while another one covers it.
+    val screens = rememberSaveableStateHolder()
+    LaunchedEffect(tapped, connected) {
+        val target = tapped?.takeIf { it.server in connected } ?: return@LaunchedEffect
+        noteTarget.target.value = null
+        val at =
+            noteSession(
+                target,
+                known.connections.map { connection ->
+                    val own = connection.feed.state.value.herd.sessions.map { it.id }.toSet()
+                    NoteServer(connection.profile.id, connection.identity.state.value?.instance, own)
+                },
+            ) ?: return@LaunchedEffect
+        inSettings = false
+        newTaskOn = null
+        recap = null
+        epic = null
+        sessions = listOf(at)
+    }
+    // In one step with the effect above: a screen never gets a connection that is closed.
+    val session = sessions.lastOrNull()?.takeIf { it.server in connected }
+    val task = newTaskOn?.let(known::connection)
+    val epicServer = epic?.let { known.connection(it.server) }
+    val recapServer = recap?.let { known.connection(it.server) }
+    when {
+        inSettings -> {
+            BackHandler { inSettings = false }
+            SettingsScreen(known, settings, notices, { inSettings = false }, onAdd)
+        }
+        session != null -> {
+            val back = {
+                sessions = sessions.dropLast(1)
+                screens.removeState(session)
+            }
+            BackHandler(onBack = back)
+            screens.SaveableStateProvider(session) {
+                // Whatever a session mentions is on the same server.
+                val open = { id: String ->
+                    val next = SessionKey(session.server, id)
+                    sessions = sessions.takeWhile { it != next } + next
+                }
+                known.connection(session.server)?.let { connection ->
+                    SessionScreen(connection, session.session, back, open) { replacement ->
+                        back()
+                        open(replacement)
+                    }
+                }
+            }
+        }
+        task != null ->
+            key(task) {
+                NewTaskScreen(task, known.connections, { newTaskOn = it }, { newTaskOn = null }) {
+                    newTaskOn = null
+                    herd.startedOn(task.profile.id)
+                    sessions = listOf(SessionKey(task.profile.id, it))
+                }
+            }
+        epicServer != null ->
+            epic?.let { at ->
+                val back = {
+                    epic = null
+                    screens.removeState(at)
+                }
+                BackHandler(onBack = back)
+                screens.SaveableStateProvider(at) {
+                    EpicScreen(epicServer, at.key, back, { sessions = listOf(SessionKey(at.server, it)) }) { newTaskOn = at.server }
+                }
+            }
+        recapServer != null -> {
+            BackHandler { recap = null }
+            recap?.let { RecapScreen(recapServer, it.session) { recap = null } }
+        }
+        else ->
+            screens.SaveableStateProvider("list") {
+                HerdScreen(
+                    known.connections,
+                    herd,
+                    notices,
+                    onOpen = { sessions = listOf(it) },
+                    onRecap = { recap = it },
+                    onEpic = { epic = it },
+                    onNew = { newTaskOn = it ?: herd.taskServer(known.connections) },
+                    onSettings = { inSettings = true },
+                )
+            }
     }
 }

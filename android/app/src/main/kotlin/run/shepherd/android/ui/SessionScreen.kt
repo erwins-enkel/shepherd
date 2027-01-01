@@ -60,14 +60,15 @@ enum class SessionTab(@StringRes val title: Int) {
             entries.filter {
                 when (it) {
                     Chat -> session.terminal != true
-                    Plan -> session.planPhase != null || gate != null
+                    // A server doesn't pass on the plans of its machines.
+                    Plan -> session.host == null && (session.planPhase != null || gate != null)
                     else -> true
                 }
             }
 
         /** What a session opens on. */
         fun first(session: Session, gate: PlanGate?): SessionTab =
-            if (PlanGateChip.opensPlan(session, gate)) Plan else of(session, gate).first()
+            of(session, gate).let { tabs -> if (Plan in tabs && PlanGateChip.opensPlan(session, gate)) Plan else tabs.first() }
     }
 }
 
@@ -82,10 +83,14 @@ fun SessionScreen(
     onReplaced: (String) -> Unit,
 ) {
     val feed by connection.feed.state.collectAsStateWithLifecycle()
-    val session = feed.herd.sessions.firstOrNull { it.id == id }
+    val session = feed.session(id)
+    val machine = feed.machineOf(id)
+    val herd = feed.herdOf(id)
+    val identity by connection.identity.state.collectAsStateWithLifecycle()
+    val instance = machine?.host?.instanceId ?: identity?.instance
     val problem = feed.problem
-    LifecycleResumeEffect(connection, id) {
-        connection.push.opened(id)
+    LifecycleResumeEffect(connection, id, instance) {
+        connection.push.opened(id, instance)
         onPauseOrDispose { connection.push.closed(id) }
     }
     val actions = remember(connection, id) { connection.actions.of(id) }
@@ -104,7 +109,8 @@ fun SessionScreen(
     }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {
-            Header(session, feed.herd, onBack) {
+            Header(session, herd, onBack) {
+                machine?.let { MirroredMenu(it) }
                 val situation = ActionSituation.of(feed, id, System.currentTimeMillis())
                 if (situation != null) ActionMenu(actions, situation, menuOpen) { menuOpen = it }
             }
@@ -115,10 +121,11 @@ fun SessionScreen(
                 ActionOutcome(actions, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             when {
                 session != null -> {
+                    machine?.let { MachineLine(it) }
                     QueueBar(connection, id)
                     // While something is being typed, the conversation needs the space.
                     if (pullRequest != null && !WindowInsets.isImeVisible) PullRequestBar(actions, pullRequest)
-                    Tabs(connection, session, feed.herd, onOpen)
+                    Tabs(connection, session, herd, onOpen)
                 }
                 feed.loaded ->
                     Column(Modifier.padding(16.dp)) {
@@ -130,7 +137,7 @@ fun SessionScreen(
             }
         }
     }
-    if (session != null) ActionSheets(actions, session, pullRequest)
+    if (session != null && machine == null) ActionSheets(actions, session, pullRequest)
 }
 
 @Composable
@@ -190,7 +197,7 @@ private fun Tabs(connection: ServerConnection, session: Session, herd: HerdData,
     when (picked) {
         SessionTab.Chat -> ChatView(connection, session, onOpen)
         SessionTab.Plan -> PlanView(connection, session.id, onOpen)
-        SessionTab.Activity -> ActivityView(connection, session.id)
+        SessionTab.Activity -> ActivityView(connection, session.id, session.host?.instanceId)
         SessionTab.Info -> InfoView(session, herd)
     }
 }

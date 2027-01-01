@@ -17,7 +17,7 @@
       "id": "push-relay",
       "feature": "Notifications of connected machines",
       "ios": ["MultiServer/IOSPushRelaySection.swift"],
-      "status": "missing"
+      "status": "done"
     }
   ]
 }

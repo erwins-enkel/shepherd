@@ -39,6 +39,7 @@ fun InfoView(session: Session, herd: HerdData) =
         val status = SessionCard.statusText(HerdPartition.displayStatus(session, herd.workingBlocked))
         Field(stringResource(R.string.native_detail_status_label), stringResource(status))
         Field(stringResource(R.string.native_ios_detail_task), session.desig)
+        session.host?.let { Field(stringResource(R.string.native_connect_detail_server), stringResource(R.string.remote_runs_on, it.name)) }
         PullRequest(session, herd)
         Field(stringResource(R.string.native_ios_detail_path), session.repoPath)
         session.branch?.let { Field(stringResource(R.string.native_ios_detail_branch), it) }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import run.shepherd.android.api.models.ComposeSteer
+import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServerProblemException
@@ -39,13 +40,13 @@ class ServerSteers(
     var steers by mutableStateOf<List<ComposeSteer>?>(null)
         private set
 
-    /** By path. Without a name, a repo's own steers stay hidden. */
-    private var repoNames by mutableStateOf(emptyMap<String, String>())
+    /** For their names. Without one, a repo's own steers stay hidden. */
+    private var repos by mutableStateOf(emptyList<Repo>())
 
     /** Why [steers] are from before, or missing. */
     private var steersProblem by mutableStateOf<ServerProblem?>(null)
 
-    /** Why [repoNames] are from before, or missing. */
+    /** Why [repos] are from before, or missing. */
     private var namesProblem by mutableStateOf<ServerProblem?>(null)
 
     /** Why what is shown may be out of date or incomplete. */
@@ -65,7 +66,7 @@ class ServerSteers(
     private var adopted = 0
 
     fun barSteers(session: Session): List<ComposeSteer> =
-        SteerScope.barSteers(steers.orEmpty(), repoNames[session.repoPath], session.agentProvider)
+        SteerScope.barSteers(steers.orEmpty(), SteerScope.repoName(session, repos), session.agentProvider)
 
     suspend fun load() {
         val before = adopted
@@ -79,7 +80,7 @@ class ServerSteers(
             if (adopted == before) steersProblem = e.problem
         }
         try {
-            repoNames = server.repoNames()
+            repos = server.repos()
             namesProblem = null
         } catch (e: ServerProblemException) {
             namesProblem = e.problem

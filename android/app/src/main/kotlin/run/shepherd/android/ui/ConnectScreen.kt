@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -19,18 +20,24 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import run.shepherd.android.R
-import run.shepherd.android.server.ServersNotice
 
-/** Signed out: scan the QR code, or enter address and password. */
+/** Signs in to a server: scan the QR code, or enter address and password. [onBack] leads back to the connected ones. */
 @Composable
-fun ConnectScreen(state: ConnectUiState, notice: ServersNotice?, model: ConnectViewModel) {
+fun ConnectScreen(
+    state: ConnectUiState,
+    model: ConnectViewModel,
+    notices: @Composable () -> Unit,
+    onBack: (() -> Unit)? = null,
+    saved: @Composable () -> Unit = {},
+) {
     val focus = LocalFocusManager.current
     val submit = {
         focus.clearFocus()
         model.signIn()
     }
-    Page(stringResource(R.string.native_welcome_title)) {
-        notice?.let { StatusLine(noticeText(it), Palette.Amber) }
+    Page(stringResource(if (onBack == null) R.string.native_welcome_title else R.string.native_toolbar_add_server)) {
+        onBack?.let { back -> TextButton(back) { Text(stringResource(R.string.settings_back_aria)) } }
+        notices()
         WideButton(stringResource(R.string.native_pairing_connect), enabled = !state.busy) {
             focus.clearFocus()
             model.openScanner()
@@ -79,5 +86,6 @@ fun ConnectScreen(state: ConnectUiState, notice: ServersNotice?, model: ConnectV
         )
         if (state.busy) StatusLine(stringResource(R.string.native_ios_connecting), Palette.Muted)
         state.problem?.let { StatusLine(messageText(message(it)), Palette.Red) }
+        saved()
     }
 }

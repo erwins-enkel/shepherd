@@ -83,7 +83,7 @@ class ShepherdApp : Application() {
 
     /** Hands something from Google to the registration with [server]; dropped when signed out there. */
     fun withPush(server: UUID, use: (PushRegistration) -> Unit) {
-        messages.launch { servers.connection(server)?.let { use(it.push) } }
+        messages.launch { servers.signedIn(server)?.let { use(it.push) } }
     }
 
     private fun appPhase(): StateFlow<AppPhase> {

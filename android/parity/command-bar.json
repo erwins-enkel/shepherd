@@ -11,13 +11,13 @@
         "CommandBar/IOSFuzzy.swift",
         "CommandBar/IOSPullStage.swift"
       ],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "command-bar-pins",
       "feature": "Pinned commands",
       "ios": ["CommandBar/IOSCommandBarPins.swift"],
-      "status": "missing"
+      "status": "done"
     }
   ]
 }

@@ -2,6 +2,7 @@ package run.shepherd.android.dictation
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
@@ -157,5 +158,12 @@ class DictationsTest {
         dictations.agree(Disclosure.Online)
         dictate(voice)
         assertEquals("word1", text)
+    }
+
+    @Test
+    fun `a draft keeps its dictation, a detached one is new each time`() = runTest {
+        val dictations = dictations()
+        assertSame(dictations.of("a", { text }, { text = it }), dictations.of("a", { text }, { text = it }))
+        assertNotSame(dictations.detached({ text }, { text = it }), dictations.detached({ text }, { text = it }))
     }
 }

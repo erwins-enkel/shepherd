@@ -32,6 +32,8 @@ import run.shepherd.android.actions.ActionSituation
 import run.shepherd.android.actions.SessionAction
 import run.shepherd.android.api.models.RemoteDispatch
 import run.shepherd.android.api.models.SessionStatus
+import run.shepherd.android.commands.CommandPinSources
+import run.shepherd.android.commands.CommandSession
 import run.shepherd.android.epics.EpicChain
 import run.shepherd.android.epics.EpicGroup
 import run.shepherd.android.epics.EpicGroups
@@ -108,7 +110,10 @@ data class HerdControls(
     val unfoldedEpics: Set<ServerEpic> = emptySet(),
     /** The servers whose outage the operator has taken note of. The next one is said again. */
     val dismissed: Set<UUID> = emptySet(),
-)
+) {
+    /** The command bar takes its repositories from all sessions, and only [HerdLens.All] shows them all. */
+    fun showing(repo: String): HerdControls = copy(repo = repo, lens = HerdLens.All)
+}
 
 /** How far the list can be trusted. */
 sealed interface Freshness {
@@ -204,6 +209,10 @@ data class HerdUiState(
     val merged: List<SessionKey> = emptyList(),
     /** Tasks that wait for a machine, by server. Only among all sessions: they have no repository to filter by. */
     val waiting: Map<UUID, List<RemoteDispatch>> = emptyMap(),
+    /** Every session there is, whatever view and repository are picked: for the command bar. */
+    val searchable: List<CommandSession> = emptyList(),
+    /** Which pins of the command bar still lead somewhere. */
+    val pinSources: CommandPinSources = CommandPinSources(),
 ) {
     /** There is more than one, so what belongs to one of them has to say so. */
     val several: Boolean
@@ -223,8 +232,8 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
     val merged = MergedHerd(sources, now)
     val own = sources.associateWith(merged::own)
     val mirrored = merged.mirrored()
-    val all = own.values.flatten() + mirrored
-    val repos = HerdPartition.chipsOf(all.filter { it.session.status != SessionStatus.archived }.map { it.repo })
+    val present = (own.values.flatten() + mirrored).filter { it.session.status != SessionStatus.archived }
+    val repos = HerdPartition.chipsOf(present.map { it.repo })
     // A repository whose last session ended no longer filters anything.
     val repo = repos.firstOrNull { it.name == controls.repo }
     fun List<Listed>.filtered() = filter { repo == null || it.repo == repo.name }
@@ -335,6 +344,31 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
         // A server ends only its own.
         merged = stages[HerdStage.Merged].orEmpty().filter { it.machine == null }.map { it.key },
         waiting = waiting,
+        searchable = present.map(::searchable),
+        pinSources =
+            CommandPinSources(
+                sources
+                    .filter { it.feed.live && it.feed.loaded }
+                    .associate { source ->
+                        val herds = source.feed.machines.values.map { it.herd } + source.feed.herd
+                        source.server to herds.flatMap { it.sessions }.map { it.id }.toSet()
+                    }
+            ),
+    )
+}
+
+/** Blocked, or stopped on the way with nothing going on (`IOSCommandBarContext.swift`). */
+private fun searchable(at: Listed): CommandSession {
+    val shown = at.herd.shown(at.session)
+    return CommandSession(
+        at.key,
+        at.session.name,
+        at.session.desig,
+        at.repo,
+        at.session.prompt,
+        SessionCard.statusOf(at.session, at.herd),
+        needsYou = shown == SessionStatus.blocked || (at.session.autopilotPaused && shown != SessionStatus.running),
+        at.session.updatedAt,
     )
 }
 
@@ -363,7 +397,7 @@ private fun repoSections(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HerdViewModel(
-    servers: Servers,
+    private val servers: Servers,
     private val layouts: HerdLayoutStore,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val now: () -> Long = System::currentTimeMillis,
@@ -371,12 +405,32 @@ class HerdViewModel(
     private val controls = MutableStateFlow(HerdControls())
     private val connections = servers.state.filter { it.restored }.map { it.connections }.distinctUntilChanged()
 
+    private var layoutLoaded = false
+
     val state: StateFlow<HerdUiState> =
         connections
-            .onStart { controls.update { it.copy(layout = layouts.load(servers.state.first { it.restored }.profiles.firstOrNull()?.id)) } }
+            .onStart {
+                servers.state.first { it.restored }
+                loadLayout()
+            }
             .flatMapLatest(::follow)
             .flowOn(dispatcher)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HerdUiState())
+
+    /**
+     * Reads the saved layout once, for whoever needs it first: New Task and a restored session come without the
+     * list. False while the saved servers aren't read, which older layouts belong to.
+     */
+    @Synchronized
+    private fun loadLayout(): Boolean {
+        val known = servers.state.value
+        if (!layoutLoaded && known.restored) {
+            val saved = layouts.load(known.profiles.firstOrNull()?.id)
+            controls.update { it.copy(layout = saved) }
+            layoutLoaded = true
+        }
+        return layoutLoaded
+    }
 
     private fun follow(connections: List<ServerConnection>): Flow<HerdUiState> {
         if (connections.isEmpty()) return flowOf(HerdUiState(controls.value))
@@ -406,6 +460,9 @@ class HerdViewModel(
     /** Null shows every repository. */
     fun pick(repo: String?) = controls.update { it.copy(repo = repo) }
 
+    /** Shows the sessions of the repository [name]. */
+    fun find(name: String) = controls.update { it.showing(name) }
+
     fun toggle(stage: HerdStage) = controls.update { it.copy(collapsedStages = it.collapsedStages.toggled(stage)) }
 
     fun toggle(epic: ServerEpic) = controls.update { it.copy(collapsedEpics = it.collapsedEpics.toggled(epic)) }
@@ -423,16 +480,20 @@ class HerdViewModel(
     fun startedOn(server: UUID) = arrange { it.copy(taskServer = server) }
 
     /** Where a new task goes unless the operator picks another server: where the last one went, else one that answers. */
-    fun taskServer(connections: List<ServerConnection>): UUID? =
-        (connections.firstOrNull { it.profile.id == controls.value.layout.taskServer }
+    fun taskServer(connections: List<ServerConnection>): UUID? {
+        loadLayout()
+        return (connections.firstOrNull { it.profile.id == controls.value.layout.taskServer }
                 ?: connections.firstOrNull { it.feed.state.value.live }
                 ?: connections.firstOrNull())
             ?.profile
             ?.id
+    }
 
     fun toggleRepo(name: String) = arrange { it.copy(collapsedRepos = it.collapsedRepos.toggled(name)) }
 
     private fun arrange(change: (HerdLayout) -> HerdLayout) {
+        // Saving over a layout that was never read would lose it.
+        if (!loadLayout()) return
         controls.update { it.copy(layout = change(it.layout)) }
         layouts.save(controls.value.layout)
     }

@@ -28,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,7 +42,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -107,6 +108,7 @@ fun HerdScreen(
     onNew: (UUID?) -> Unit,
     onSettings: () -> Unit,
     onRepo: (RepoPlace) -> Unit,
+    onSearch: () -> Unit,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     var pickingRepo by rememberSaveable { mutableStateOf(false) }
@@ -159,12 +161,23 @@ fun HerdScreen(
     var explanation by remember { mutableStateOf<Explanation?>(null) }
     val list = rememberLazyListState()
     LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) swiped = null }
+    // A pull is no gesture for TalkBack.
+    val pulls =
+        listOf(R.string.commandbar_title to onSearch, R.string.native_detail_refresh to refresh).map { (name, run) ->
+            CustomAccessibilityAction(stringResource(name)) {
+                run()
+                true
+            }
+        }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     connections.singleOrNull()?.profile?.name ?: stringResource(R.string.login_title),
-                    Modifier.weight(1f).semantics { heading() },
+                    Modifier.weight(1f).semantics {
+                        heading()
+                        customActions = pulls
+                    },
                     color = Palette.Bright,
                     style = MaterialTheme.typography.titleLarge,
                 )
@@ -177,7 +190,7 @@ fun HerdScreen(
             Column(Modifier.padding(horizontal = 16.dp)) {
                 for (connection in connections) key(connection) { UsageWarnings(connection.usage, connection.profile.name.takeIf { several }) }
             }
-            PullToRefreshBox(refreshing, refresh, Modifier.fillMaxSize()) {
+            CommandPullBox(refreshing, onSearch, refresh, Modifier.fillMaxSize()) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     list,
@@ -507,15 +520,7 @@ private fun Controls(
 ) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (lens in HerdLens.entries) {
-            val (name, description) =
-                when (lens) {
-                    HerdLens.Next -> R.string.herd_seg_next to R.string.herd_next_title
-                    HerdLens.All -> R.string.herd_seg_all to R.string.herd_all_title
-                    HerdLens.Ready -> R.string.herd_seg_ready to R.string.herd_ready_title
-                    HerdLens.Done -> R.string.herd_seg_done to R.string.herd_done_title
-                    HerdLens.Open -> R.string.herd_seg_owed to R.string.herd_owed_title
-                }
-            Pick(stringResource(name), controls.lens == lens, stringResource(description)) { onLens(lens) }
+            Pick(stringResource(lens.label), controls.lens == lens, stringResource(lens.description)) { onLens(lens) }
         }
         val name = repo ?: stringResource(R.string.repos_sheet_all)
         Pick("$name ▾", repo != null, "$name, ${stringResource(R.string.repo_switcher_label)}", onClick = onRepo)

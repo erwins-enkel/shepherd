@@ -1,26 +1,24 @@
 package run.shepherd.android.ui
 
+import android.content.res.Resources
 import android.icu.text.ListFormatter
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalResources
 import run.shepherd.android.herd.Tint
 import run.shepherd.android.herd.Words
 
-@Composable
-fun text(words: Words): String =
+@Composable fun text(words: Words): String = text(words, LocalResources.current)
+
+fun text(words: Words, resources: Resources): String =
     when (words) {
         is Words.Plain -> words.text
-        is Words.Joined -> words.parts.map { text(it) }.joinToString(words.separator)
-        is Words.Listing -> {
-            val parts = words.parts.map { text(it) }
-            ListFormatter.getInstance(LocalConfiguration.current.locales[0]).format(parts)
-        }
+        is Words.Joined -> words.parts.joinToString(words.separator) { text(it, resources) }
+        is Words.Listing -> ListFormatter.getInstance(resources.configuration.locales[0]).format(words.parts.map { text(it, resources) })
         is Words.Key ->
             // A text without placeholders may hold a plain "%", which formatting would trip over.
-            if (words.arguments.isEmpty()) stringResource(words.id)
-            else stringResource(words.id, *words.arguments.map { text(it) }.toTypedArray())
+            if (words.arguments.isEmpty()) resources.getString(words.id)
+            else resources.getString(words.id, *words.arguments.map { text(it, resources) }.toTypedArray())
     }
 
 fun color(tint: Tint): Color =

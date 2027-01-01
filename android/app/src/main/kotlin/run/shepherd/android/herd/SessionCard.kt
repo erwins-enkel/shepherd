@@ -25,14 +25,22 @@ data class SessionCard(
 ) {
     /** The status in words, as the dot shows it. */
     val statusWords: Words
-        get() =
+        get() = statusWords(progress, readyToMerge, status)
+
+    companion object {
+        /** For a session that is listed without its card. */
+        fun statusOf(session: Session, data: HerdData): Words {
+            val stage = HerdClassifier.deriveStage(session, data.git[session.id], data.verdicts[session.id], session.id in data.criticRunning)
+            return statusWords(HerdStepper(stage), session.readyToMerge, data.shown(session))
+        }
+
+        private fun statusWords(progress: HerdStepper, readyToMerge: Boolean, status: SessionStatus): Words =
             when {
                 progress.info.terminal != null -> progress.description.first()
                 readyToMerge -> words(R.string.status_ready_to_merge)
                 else -> words(statusText(status))
             }
 
-    companion object {
         /** [machine]: where a mirrored session runs. Two machines may use the same task name. */
         fun of(session: Session, data: HerdData, showCli: Boolean, now: Long, machine: String? = null): SessionCard {
             val git = data.git[session.id]

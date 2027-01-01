@@ -244,4 +244,43 @@ class HerdUiStateTest {
         val alone = ui(FeedState(HerdData(dispatches = listOf(dispatch())), loaded = true, live = true))
         assertEquals(emptyList(), sections(alone), "the list isn't empty")
     }
+
+    @Test
+    fun `the command bar finds every session, whatever is shown`() {
+        val all = live.copy(herd = herd.copy(sessions = herd.sessions + session("old", SessionStatus.archived)))
+        for (lens in HerdLens.entries) {
+            val state = ui(all, HerdControls(lens = lens, repo = "b"))
+            assertEquals(listOf("01", "80", "72", "99"), state.searchable.map { it.key.session }, lens.name)
+            assertEquals(listOf("a", "b"), state.repos.map { it.name })
+        }
+        val host = SessionHost("ib", "machine", InstancePlatform.linux)
+        val machine = MachineHerd(host, SessionConnection(SessionConnection.State.connected, 1), HerdData(listOf(session("far").copy(host = host))))
+        val mirrored = ui(live.copy(machines = mapOf("ib" to machine)), HerdControls(lens = HerdLens.Ready))
+        assertTrue(mirrored.searchable.any { it.key == SessionKey(a, "far") })
+        assertEquals(mapOf(a to setOf("01", "80", "72", "99", "far")), mirrored.pinSources.sessions)
+    }
+
+    @Test
+    fun `a session needs the operator when it is blocked or its autopilot stopped`() {
+        val paused = session("paused").copy(autopilotPaused = true)
+        val busy = session("busy", SessionStatus.running).copy(autopilotPaused = true)
+        val working = session("working", SessionStatus.blocked)
+        val feed = live.copy(herd = herd.copy(sessions = herd.sessions + paused + busy + working, workingBlocked = mapOf("working" to true)))
+        assertEquals(listOf("99", "paused"), ui(feed).searchable.filter { it.needsYou }.map { it.key.session })
+        assertEquals(words(R.string.activity_merged), ui(feed).searchable.first().status)
+    }
+
+    @Test
+    fun `a server out of reach vouches for no pin`() {
+        assertEquals(emptyMap(), ui(live.copy(live = false)).pinSources.sessions)
+        assertEquals(emptyMap(), ui(FeedState(live = true)).pinSources.sessions)
+    }
+
+    @Test
+    fun `a repository found with the command bar shows its sessions from every view`() {
+        // Ready would leave the running one out and call the repository empty.
+        val busy = live.copy(herd = HerdData(listOf(session("s", SessionStatus.running, "/repos/busy"))))
+        for (lens in HerdLens.entries)
+            assertEquals(listOf("s"), sections(ui(busy, HerdControls(lens = lens).showing("busy"))).flatMap { it.ids() }, lens.name)
+    }
 }

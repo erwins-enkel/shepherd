@@ -10821,5 +10821,14 @@
   "android_voice_never_sends": "Dictation only writes the text. You send it yourself.",
   "android_voice_use_server": "Only my server",
   "android_voice_download": "Download for offline use",
-  "android_voice_no_send": "Nothing is sent automatically"
+  "android_voice_no_send": "Nothing is sent automatically",
+  "android_merge_changed": "The pull request changed since it was shown. Nothing was merged from here. Check it before you merge.",
+  "android_merge_not_ready": "The session isn't marked ready. Mark it ready once the agent is done, then merge.",
+  "android_merge_unknown_gate": "This version of the app can't tell who is responsible for the merge. Merge in the browser.",
+  "android_merge_in_progress": "The merge is running. The status changes here once it's done.",
+  "android_merge_hold_hint": "Hold to merge. Tap to check the details first.",
+  "android_merge_step_not_sent": "Not sent. The agent isn't running or wasn't ready for input.",
+  "android_merge_steps_due": "Do these before the merge:",
+  "android_merge_step_unreadable": "A step that can't be shown here. Look at the pull request.",
+  "android_merge_details_missing": "Some details couldn't be loaded. Review comments, a sign-off or manual steps may be missing here."
 }

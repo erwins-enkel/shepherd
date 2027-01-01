@@ -3,10 +3,13 @@ package run.shepherd.android.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
 import run.shepherd.android.actions.ActionSituation
 import run.shepherd.android.actions.Departure
+import run.shepherd.android.actions.PrSituation
 import run.shepherd.android.api.models.PlanGate
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.herd.HerdData
@@ -68,6 +72,7 @@ enum class SessionTab(@StringRes val title: Int) {
 }
 
 /** One session. [onOpen] opens another one that this one mentions, [onReplaced] the one that took its place. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SessionScreen(
     connection: ServerConnection,
@@ -86,6 +91,7 @@ fun SessionScreen(
     val actions = remember(connection, id) { connection.actions.of(id) }
     LaunchedEffect(actions) { actions.enter() }
     OnLeave(actions, actions::leave)
+    val pullRequest = remember(feed, id) { PrSituation.of(feed, id, System.currentTimeMillis()) }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     // Only what is still on the screen takes the operator elsewhere.
     LaunchedEffect(actions.departure) {
@@ -110,6 +116,8 @@ fun SessionScreen(
             when {
                 session != null -> {
                     QueueBar(connection, id)
+                    // While something is being typed, the conversation needs the space.
+                    if (pullRequest != null && !WindowInsets.isImeVisible) PullRequestBar(actions, pullRequest)
                     Tabs(connection, session, feed.herd, onOpen)
                 }
                 feed.loaded ->
@@ -122,7 +130,7 @@ fun SessionScreen(
             }
         }
     }
-    if (session != null) ActionSheets(actions, session)
+    if (session != null) ActionSheets(actions, session, pullRequest)
 }
 
 @Composable

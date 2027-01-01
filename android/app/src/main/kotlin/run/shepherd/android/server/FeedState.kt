@@ -4,6 +4,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import run.shepherd.android.api.models.AutoMergeStatus
+import run.shepherd.android.api.models.ReviewFeedbackPending
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.herd.HerdData
@@ -18,7 +20,7 @@ data class FeedState(
     val live: Boolean = false,
     /** Why the last attempt failed; null while the first one is still running. */
     val problem: ServerProblem? = null,
-    /** Something besides the sessions was never read, so groups and badges may be wrong. */
+    /** Something that decides about the list was never read, so groups and badges may be wrong. */
     val incomplete: Boolean = false,
     /** Until when [herd] was current, once it no longer is. */
     val lastContact: Long? = null,
@@ -36,8 +38,11 @@ data class FeedState(
 internal fun HerdData.after(frame: StreamEvent.Frame): HerdData {
     val change = changes[frame.name] ?: return this
     val data = frame.data as? JsonObject ?: throw IllegalArgumentException("${frame.name} is not an object")
-    return change(data.read(if (frame.name == "queue:update") "sessionId" else "id"), data)
+    return change(data.read(keys[frame.name] ?: "id"), data)
 }
+
+/** What the frames that don't say `id` call it. */
+private val keys = mapOf("queue:update" to "sessionId", "automerge:status" to "repoPath")
 
 private typealias Change = HerdData.(id: String, data: JsonObject) -> HerdData
 
@@ -79,6 +84,9 @@ private fun HerdData.keep(id: (String) -> Boolean): HerdData =
         recaps = recaps.filterKeys(id),
         queues = queues?.filterKeys(id),
         queueNews = queueNews.filterKeys(id),
+        reviewComments = reviewComments?.filterKeys(id),
+        agentAlive = agentAlive?.filterKeys(id),
+        owedSteps = owedSteps?.filterKeys(id),
     )
 
 /** Without what is known about sessions that aren't listed. */
@@ -112,7 +120,14 @@ private val changes: Map<String, Change> =
                 )
             },
         "session:automerge" to patch { copy(autoMergeEnabled = it.read("enabled", autoMergeEnabled)) },
-        "session:manual-steps" to patch { copy(manualSteps = it.read("manualSteps", manualSteps)) },
+        "session:manual-steps" to
+            patch {
+                copy(
+                    manualSteps = it.read("manualSteps", manualSteps),
+                    manualStepsAckedAt = it.read("manualStepsAckedAt", manualStepsAckedAt),
+                )
+            },
+        "session:artifacts" to patch { copy(artifacts = it.read("artifacts")) },
         "session:goal" to
             patch { copy(goalCondition = it.read("goalCondition", goalCondition), goalState = it.read("goalState", goalState)) },
         "session:halt" to
@@ -147,6 +162,16 @@ private val changes: Map<String, Change> =
             { id, data -> copy(criticRunning = criticRunning.with(id, data.read("reviewing"))) },
         // Before the queues were read there is nothing to change; the read has it.
         "queue:update" to { id, data -> if (queues == null) this else withQueue(id, decode(data)) },
+        // The same goes for these. Each one carries everything there is to say about its key.
+        "session:review-feedback" to
+            { id, data ->
+                val pending = ReviewFeedbackPending(data.read("pending"), data.read("autoPaused"))
+                // A pause is worth showing without a comment.
+                val kept = pending.takeIf { it.items.isNotEmpty() || it.autoPaused }
+                copy(reviewComments = reviewComments?.with(id, kept))
+            },
+        "automerge:status" to { repo, data -> copy(autoMerge = autoMerge?.with(repo, decode<AutoMergeStatus>(data))) },
+        "session:claude-alive" to { id, data -> copy(agentAlive = agentAlive?.with(id, data.read<Boolean>("claudeAlive"))) },
         "session:recap" to { id, data -> copy(recaps = recaps.with(id, data.read("recap"))) },
         "session:working-blocked" to
             { id, data -> copy(workingBlocked = workingBlocked.with(id, data.read("working"))) },

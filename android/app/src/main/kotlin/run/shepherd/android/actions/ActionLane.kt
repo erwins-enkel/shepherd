@@ -15,7 +15,7 @@ data class Feedback(val text: Words, val tone: Tone) {
     enum class Tone { Done, Warning, Failed }
 }
 
-enum class ActionSheet { Rename, Amend, Relaunch, RelaunchTrusted, ContinueWith, End }
+enum class ActionSheet { Rename, Amend, Relaunch, RelaunchTrusted, ContinueWith, End, Merge, Comments }
 
 /** One session's actions run one at a time and share their outcome and their sheet. Used on the main thread. */
 class ActionLane(

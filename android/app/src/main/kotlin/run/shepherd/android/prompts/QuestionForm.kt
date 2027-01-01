@@ -12,6 +12,9 @@ import run.shepherd.android.api.models.RawAnswer
 /** Every open question request of a block, or the single one an older server sends. */
 fun BlockReason?.requests(): List<PendingAsk> = this?.asks ?: listOfNotNull(this?.ask)
 
+/** The agent waits at a question or prompt, which the Enter of a message would answer. */
+fun BlockReason?.takesEnter(): Boolean = requests().isNotEmpty() || PromptCard.of(this)?.takesKeys == true
+
 /**
  * The operator's answers to one request (`AskForm` and `QuestionFormModel.swift`): Claude's
  * AskUserQuestion, a Codex question or a form in a plan. Snapshot state, so a text field doesn't lose

@@ -122,9 +122,15 @@ class ServerConnection(
 
     /** Used from the main thread only. */
     val actions by lazy {
-        ServerActions(ActionApi(api, once, slow) { signInExpired() }, feed, profile.name, mainScope, System::currentTimeMillis) {
-            UUID.randomUUID().toString()
-        }
+        ServerActions(
+            ActionApi(api, once, slow) { signInExpired() },
+            feed,
+            profile.name,
+            mainScope,
+            System::currentTimeMillis,
+            newId = { UUID.randomUUID().toString() },
+            steer = { id, text -> sessions.reply(id, text, resume = false) },
+        )
     }
 
     /** Where the web app shows a session. */

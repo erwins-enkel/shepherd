@@ -19,7 +19,7 @@ data class UsageWindow(
     val pct: Double?,
     /** When it starts over, in milliseconds. Null is unknown. */
     val resetAt: Long?,
-    /** The server itself calls the value old. */
+    /** The server itself calls its estimate or reading old. */
     val stale: Boolean,
 ) {
     enum class Agent(val label: Int) {
@@ -43,10 +43,10 @@ object UsageRules {
 
     private fun claude(limits: UsageLimits): List<UsageWindow> {
         if (limits.subscriptionOnly) return emptyList()
-        fun window(span: UsageWindow.Span, pct: Double?, resetAt: Long?) =
-            UsageWindow(UsageWindow.Agent.Claude, span, pct, resetAt.known(), limits.stale)
-        // What Claude itself said counts as a whole. The rest is the server's estimate.
+        // What Claude itself said counts as a whole. The rest is the server's estimate, and only that can be `stale`.
         val observed = limits.observed
+        fun window(span: UsageWindow.Span, pct: Double?, resetAt: Long?) =
+            UsageWindow(UsageWindow.Agent.Claude, span, pct, resetAt.known(), stale = observed == null && limits.stale)
         if (observed != null)
             return listOfNotNull(
                 // This plan has no such window.

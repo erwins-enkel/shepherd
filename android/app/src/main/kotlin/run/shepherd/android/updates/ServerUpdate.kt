@@ -133,10 +133,28 @@ class ServerUpdate(
         try {
             status = server.status()
             statusFailed = status?.error != null
+            val log = server.log()
+            if (busy) return
             // Started elsewhere, or before the app was closed.
-            if (!busy && server.log().phase == RUNNING) follow()
+            if (log.phase == RUNNING) follow() else if (failed) settle(log)
         } catch (_: ServerProblemException) {
             statusFailed = true
+        }
+    }
+
+    /** An update that failed here, or was given up, may have ended differently since. */
+    private suspend fun settle(log: UpdateDeployState) {
+        gone = false
+        if (log.phase == "failed") return fail(log)
+        deploy = null
+        finished = log.phase == "done" && behind == 0L
+    }
+
+    private suspend fun fail(log: UpdateDeployState) {
+        deploy = log
+        if (blocked) {
+            stale = log.reason == "stale"
+            probe()
         }
     }
 
@@ -235,10 +253,7 @@ class ServerUpdate(
                     }
                     "failed" -> {
                         updating = false
-                        if (blocked) {
-                            stale = read.reason == "stale"
-                            probe()
-                        }
+                        fail(read)
                     }
                 }
             }

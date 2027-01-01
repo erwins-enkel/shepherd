@@ -103,6 +103,13 @@ class RunnerUpdates(
     private var herdrActionsSent = 0
     private var codexActionsSent = 0
     private var herdrRequest = false
+
+    /** Set while it isn't known whether the last herdr action ran at all. */
+    private var doubt: Doubt? = null
+
+    /** [result]: that of the action before. The server keeps it until a new one starts. */
+    private class Doubt(val result: HerdrUpdateResult?)
+
     private var poll: Job? = null
 
     init {
@@ -194,11 +201,13 @@ class RunnerUpdates(
     private fun runHerdr(action: RunnerAction) {
         val mine = ++herdrActionsSent
         herdrRequest = true
+        doubt = Doubt(herdr?.result)
         herdrProgress = RunnerProgress(busy = true)
         updatePolling()
         scope.launch {
             val result = server.apply(action)
             herdrRequest = false
+            if (result != Written.Lost) doubt = null
             if (result is Written.Done) loadHerdr()
             else if (mine == herdrActionsSent) {
                 herdrProgress =
@@ -289,14 +298,19 @@ class RunnerUpdates(
         herdrProblem = null
         val phase = value.phase
         if (phase != null) {
-            herdrProgress = herdrProgress.copy(busy = phase != IDLE || herdrRequest, uncertain = false)
-            if (phase == IDLE && !herdrRequest) value.result?.let(::finish)
+            val idle = phase == IDLE
+            if (!idle) doubt = null
+            // An idle herdr alone doesn't say how the action ended; only a result of its own does.
+            herdrProgress = herdrProgress.copy(busy = !idle || herdrRequest, uncertain = idle && herdrProgress.uncertain)
+            val result = value.result
+            if (idle && !herdrRequest && result != null && result != doubt?.result) finish(result)
         }
         updatePolling()
     }
 
     private fun finish(result: HerdrUpdateResult) {
         herdrActionsSent++
+        doubt = null
         herdrProgress =
             herdrProgress.copy(busy = false, uncertain = false, succeeded = result.ok, error = result.error?.let(Words::Plain))
     }

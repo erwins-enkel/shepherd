@@ -189,6 +189,32 @@ class RunnerUpdatesTest {
     }
 
     @Test
+    fun `after a lost herdr action only a result of its own counts`() = runTest {
+        fun result(ok: Boolean, to: String) = ""","result":{"ok":$ok,"from":"0.8.1","to":"$to"}"""
+        fun status(extra: String, revision: Int, phase: String = "idle"): suspend () -> HerdrUpdateStatus =
+            { ShepherdJson.decodeFromString(herdrJson(extra, phase, revision)) }
+        for (old in listOf("", result(true, "0.8.2"))) {
+            val bench = Bench(this, Fake().apply { herdr = status(old, 1); applied = { Written.Lost } })
+            // A plain check raises the revision too.
+            bench.server.herdr = status(old, 2)
+            bench.run(RunnerAction.UpdateHerdr)
+            assertEquals(RunnerProgress(uncertain = true), bench.updates.herdrProgress, "old result: $old")
+            bench.tell("herdr-update:status", herdrJson(old, revision = 3))
+            assertEquals(RunnerProgress(uncertain = true), bench.updates.herdrProgress)
+            bench.tell("herdr-update:status", herdrJson(result(true, "0.9.3"), revision = 4))
+            assertEquals(RunnerProgress(succeeded = true), bench.updates.herdrProgress)
+        }
+        // Seen at work, so that even the same result is a new one.
+        val again = result(false, "0.8.2")
+        val bench = Bench(this, Fake().apply { herdr = status(again, 1); applied = { Written.Lost } })
+        bench.server.herdr = status("", 2, "updating")
+        bench.run(RunnerAction.UpdateHerdr)
+        assertEquals(RunnerProgress(busy = true), bench.updates.herdrProgress)
+        bench.tell("herdr-update:status", herdrJson(again, revision = 3))
+        assertEquals(RunnerProgress(succeeded = false), bench.updates.herdrProgress)
+    }
+
+    @Test
     fun `the output is bounded, and an unreadable announcement changes nothing`() = runTest {
         val bench = Bench(this)
         repeat(220) { bench.tell("codex-update:log", """{"line":"$it"}""") }

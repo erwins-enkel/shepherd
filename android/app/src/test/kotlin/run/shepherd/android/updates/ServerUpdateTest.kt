@@ -176,6 +176,45 @@ class ServerUpdateTest {
     }
 
     @Test
+    fun `a server that returns after the wait says how it ended`() = runTest {
+        val ends =
+            listOf(
+                Triple(deploy("done"), 0L, Mode.Done),
+                Triple(deploy("idle"), 2L, Mode.Clean),
+                Triple(deploy("failed", "boom"), 2L, Mode.Failed),
+                Triple(deploy("failed", reason = "dirty"), 2L, Mode.Dirty),
+            )
+        for ((end, behind, mode) in ends) for (reconnect in listOf(true, false)) {
+            val bench = Bench(this, Fake().apply { logs = listOf(null); probe = dirty(true) })
+            bench.open()
+            bench.runs(190_000)
+            assertTrue(bench.update.gone)
+            bench.server.logs = listOf(end)
+            bench.server.behind = behind
+            if (mode == Mode.Clean) bench.server.probe = dirty(false)
+            if (reconnect) bench.live.value = true else bench.update.open()
+            runCurrent()
+            assertFalse(bench.update.gone, "$end")
+            if (reconnect && mode == Mode.Clean) bench.update.open()
+            assertEquals(mode, bench.update.mode, "$end, reconnect $reconnect")
+        }
+    }
+
+    @Test
+    fun `a failed update that was repaired elsewhere no longer counts as failed`() = runTest {
+        val bench = Bench(this, Fake().apply { logs = listOf(deploy("failed", "boom")) })
+        bench.open()
+        bench.runs()
+        assertEquals(Mode.Failed, bench.update.mode)
+        bench.server.logs = listOf(deploy("done"))
+        bench.server.behind = 0
+        bench.live.value = true
+        runCurrent()
+        assertNull(bench.update.deploy)
+        assertEquals(Mode.Done, bench.update.mode)
+    }
+
+    @Test
     fun `a lost start is followed only if it did start`() = runTest {
         val running = Bench(this, Fake().apply { answer = Written.Lost; logs = listOf(deploy("running")) })
         running.open()

@@ -74,6 +74,14 @@ class UsageRulesTest {
     }
 
     @Test
+    fun `an old estimate doesn't make what Claude said old`() {
+        val observed = ObservedLimitWindows(ObservedLimitWindow(95.0, 1_000, 1), null)
+        val windows = UsageRules.windows(limits(1.0, 1.0, stale = true, observed = observed))
+        assertFalse(windows.any { it.stale })
+        assertEquals(listOf(95.0), UsageRules.hot(windows, now = 10).map { it.pct })
+    }
+
+    @Test
     fun `Codex has windows of its own`() {
         fun codex(json: String) =
             UsageRules.windows(limits(1.0, 1.0, providers = listOf(ShepherdJson.parseToJsonElement(json)))).filter { it.agent == Agent.Codex }

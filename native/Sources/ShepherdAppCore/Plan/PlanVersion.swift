@@ -36,7 +36,9 @@ public struct PlanVersion: Equatable, Sendable {
 
     /// A pending, missing or failed read falls back to the reviewed text and its hash, so a Go sent
     /// from there is refused by the server when the file has changed.
-    /// The web shows nothing while the read is pending; here the Go confirmation is dropped when the text changes.
+    /// The web shows nothing while the read is pending. Here every Go needs a confirmation for the text
+    /// on screen (`PlanTabActions`): an open question is dropped when the text changes, and a retry of a
+    /// withheld Go asks again.
     static func shown(session: Session, gate: PlanGate?, read: Read?) -> PlanVersion {
         let current = read.flatMap { read in
             readsLive(session: session, gate: gate) && read.gateHash == gate?.planHash ? read.result : nil

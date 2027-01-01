@@ -13267,7 +13267,8 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/PlanModelCoreTests.swift\",\"CoreSeamTests.PlanTabTests\",\"failedReadSaysSoOnlyForAKnownEditAndLateReadsAreIgnored() async throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/PlanModelCoreTests.swift\",\"CoreSeamTests.PlanTabTests\",\"goSendsTheShownHashAndAChangedPlanIsReadAgain() async throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/PlanModelCoreTests.swift\",\"CoreSeamTests.PlanTabTests\",\"shownPlanFollowsOnlyACurrentRead() async throws\"]",
-    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientPlanTests.swift\",\"ShepherdClientPlanTests\",\"goNamesTheShownPlan() async throws\"]"
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientPlanTests.swift\",\"ShepherdClientPlanTests\",\"goNamesTheShownPlan() async throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/PlanModelCoreTests.swift\",\"CoreSeamTests.PlanTabTests\",\"retryOfAWithheldGoAsksAgainForAChangedPlan(skipEffortSwitch: Bool) async throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionViewTests.swift\",\"IOSSessionViewTests\",\"testProgressStripWrapsAtLargeType()\"]",

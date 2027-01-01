@@ -75,6 +75,9 @@ public final class PlanTabActions {
     public var confirming = false
     private var pendingGate: PlanGate?
     private var pendingHash: String?
+    private var pendingSkipsEffortSwitch = false
+    /// The plan the last Go was confirmed for. A retry needs no new question only for this one.
+    private var confirmedHash: String?
     private let writer: PlanTabWriter
     private let isCurrent: @MainActor () -> Bool
     private let sleep: @MainActor (Duration) async throws -> Void
@@ -245,10 +248,13 @@ public final class PlanTabActions {
         }
     }
 
-    public func requestConfirmation() {
+    public func requestConfirmation() { requestConfirmation(skipEffortSwitch: false) }
+
+    private func requestConfirmation(skipEffortSwitch: Bool) {
         guard isCurrent(), canRelease, !inFlight, quotaBusy == nil else { return }
         pendingGate = gate
         pendingHash = shown.hash
+        pendingSkipsEffortSwitch = skipEffortSwitch
         confirming = true
     }
 
@@ -257,17 +263,25 @@ public final class PlanTabActions {
     public func release() async {
         let consent = pendingGate
         let planHash = pendingHash
+        let skipEffortSwitch = pendingSkipsEffortSwitch
         cancelConfirmation()
         guard isCurrent(), let consent, consent == gate, let planHash, planHash == shown.hash, canRelease,
               !inFlight, quotaBusy == nil else { return }
-        await go(planHash: planHash, skipEffortSwitch: false)
+        confirmedHash = planHash
+        await go(planHash: planHash, skipEffortSwitch: skipEffortSwitch)
     }
 
     /// The withheld notice's two ways out (#3434): Retry Go, or Go at planning effort via
-    /// `skipEffortSwitch`. The original Go was already confirmed, so no second confirmation.
+    /// `skipEffortSwitch`. No second confirmation for the plan the original Go was confirmed for; any
+    /// other text on screen, or a Go confirmed elsewhere, is asked about first (#4814).
     public func retryWithheldGo(skipEffortSwitch: Bool) async {
         guard isCurrent(), effortSwitch?.isWithheld == true, canRelease, let planHash = shown.hash,
               !inFlight, quotaBusy == nil else { return }
+        guard planHash == confirmedHash else {
+            if confirmedHash != nil { planChanged = true }
+            requestConfirmation(skipEffortSwitch: skipEffortSwitch)
+            return
+        }
         await go(planHash: planHash, skipEffortSwitch: skipEffortSwitch)
     }
 

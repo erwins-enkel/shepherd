@@ -560,6 +560,38 @@ struct PlanTabTests {
         #expect(hashes.isEmpty)
     }
 
+    /// An edit that lands between a withheld Go and its retry needs its own confirmation.
+    @Test(arguments: [false, true])
+    func retryOfAWithheldGoAsksAgainForAChangedPlan(skipEffortSwitch: Bool) async throws {
+        let (model, session) = await fixture(approved: true)
+        var results: [PlanGoResult] = [.refused(.busy), .started]
+        var hashes: [String] = []
+        var skips: [Bool] = []
+        var writer = writer()
+        let edit = live("# Edited", hash: "edited")
+        writer.plan = { _ in edit }
+        writer.go = { _, hash, skip in
+            hashes.append(hash)
+            skips.append(skip)
+            return results.removeFirst()
+        }
+        let actions = PlanTabActions(session: session, model: model, writer: writer)
+        defer { actions.teardown(); model.teardown() }
+        actions.requestConfirmation()
+        await actions.release()
+        #expect(hashes == ["hash"] && actions.effortSwitch?.isWithheld == true)
+        await actions.loadPlan()
+        #expect(actions.shown.hash == "edited")
+        await actions.retryWithheldGo(skipEffortSwitch: skipEffortSwitch)
+        #expect(hashes == ["hash"], "the confirmation was for the earlier text")
+        #expect(actions.confirming)
+        #expect(actions.planNote.map { L.t($0) } == L.t("planpanel_plan_changed"))
+        await actions.release()
+        #expect(hashes == ["hash", "edited"])
+        #expect(skips == [false, skipEffortSwitch], "the confirmed retry keeps its choice")
+        #expect(!actions.canRelease)
+    }
+
     @Test func failedReadSaysSoOnlyForAKnownEditAndLateReadsAreIgnored() async throws {
         let (model, session) = await fixture(approved: true)
         let latch = PlanReadLatch()

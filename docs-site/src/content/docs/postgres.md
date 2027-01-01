@@ -54,9 +54,10 @@ get it.
    superuser. The session's role then gets `BYPASSRLS` (seeding tables with
    `FORCE ROW LEVEL SECURITY`), may `SET session_replication_role = replica`,
    and sees the queries and lock waits of the roles it creates (and the repo's
-   shared app roles) in `pg_stat_activity`. It applies the
-   next time the session's database is set up: its next `postgres_request` or
-   `postgres_reset`, or its next spawn with **Database at every spawn**.
+   shared app roles) in `pg_stat_activity`. It can also `SET ROLE` to the roles
+   it created itself and create databases they own. It applies the next time the session's database
+   is set up: its next `postgres_request` or `postgres_reset`, or its next spawn
+   with **Database at every spawn**.
 
 ## How agents use it
 
@@ -180,15 +181,17 @@ work, ones that need a superuser are refused.
   a migration that grants it to itself is refused. Give app roles a name
   specific to the project (for example `<project>_app`). A session that was already running when a
   sibling first created a role can be refused for up to a minute; re-running the
-  migrations then works. Create shared roles `NOLOGIN`: a login role, or a role
-  that owns a database, stays with the session that created it until that
-  session is archived.
+  migrations then works. Create shared roles `NOLOGIN`: a login role, a role
+  that owns a database, or a role that created one of these stays with the
+  session that created it until that session is archived.
 - **Databases your tests create** (Postgres 17 and newer): a session's role may
   `CREATE DATABASE`, so a harness that makes its own database and login role
   per run works unchanged. Point its admin connection at `DATABASE_URL`. Only
-  the session's role and roles it created can connect to such a database. Don't
-  give one a name Shepherd uses for its own databases (`s_<hex>`,
-  `r_<repo>_base`).
+  the session's role and roles it created can connect to such a database. That
+  includes roles made by a role it created: a harness can create an owner role,
+  give it the database (this needs **Superuser-like test privileges**), and let
+  that owner create the app role. Don't give a database a name Shepherd uses for
+  its own (`s_<hex>`, `r_<repo>_base`).
 
   `DROP DATABASE … WITH (FORCE)` alone fails now and then with `permission
   denied to terminate process`. An autovacuum worker in the database runs

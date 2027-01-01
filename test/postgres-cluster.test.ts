@@ -808,4 +808,117 @@ describe.skipIf(!AVAILABLE)("login guard on a real Postgres 18 (#4270)", () => {
       ),
     ).toBe("0");
   }, 60_000);
+  /** A harness chain in the opt-in session `S`: owner role → its database → app role made BY the
+   *  owner (session → owner → app). */
+  function nestedChain(S: Sess, tag: string) {
+    const c = { owner: `${tag}_owner`, app: `${tag}_app`, db: `${tag}_db`, pw: pw() };
+    const role = `LOGIN CREATEROLE PASSWORD '${c.pw}'`;
+    expect(as(S.db, S.pw, S.db, `CREATE ROLE ${c.owner} ${role};`).err).toBe("");
+    expect(as(S.db, S.pw, S.db, `CREATE DATABASE ${c.db} OWNER ${c.owner};`).err).toBe("");
+    expect(as(c.owner, c.pw, c.db, `CREATE ROLE ${c.app} LOGIN PASSWORD '${c.pw}';`).err).toBe("");
+    return c;
+  }
+
+  it("(y) nested roles: session → owner → app logs in; anyone else, or a second admin, is refused", () => {
+    const repo = "/repos/nested";
+    const S = provision(repo, randomUUID(), true);
+    const sibling = provision(repo, randomUUID(), true);
+    const c = nestedChain(S, "nest");
+    const app = () => as(c.app, c.pw, c.db);
+    expect(app().err).toBe("");
+    expect(as(S.db, S.pw, c.db).err).toBe("");
+    refused(as(sibling.db, sibling.pw, c.db));
+    refused(as(B.db, B.pw, c.db));
+
+    // The sole-admin rule holds at every hop: the app role, then the owner role in the middle.
+    expect(as(c.owner, c.pw, c.db, `GRANT ${c.app} TO ${B.db} WITH ADMIN OPTION;`).err).toBe("");
+    refused(app());
+    expect(as(c.owner, c.pw, c.db, `REVOKE ${c.app} FROM ${B.db} CASCADE;`).err).toBe("");
+    expect(app().err).toBe("");
+    expect(as(S.db, S.pw, S.db, `GRANT ${c.owner} TO ${B.db} WITH ADMIN OPTION;`).err).toBe("");
+    refused(app());
+    expect(as(S.db, S.pw, S.db, `REVOKE ${c.owner} FROM ${B.db} CASCADE;`).err).toBe("");
+    expect(app().err).toBe("");
+    drop(sibling);
+    drop(S);
+    expect(dbExists(c.db)).toBe(false);
+  }, 60_000);
+
+  it("(w) a database owned by a nested role blocks adoption above it, is reclaimed, and is swept", () => {
+    const S = provision("/repos/nestedown", randomUUID(), true);
+    const c = nestedChain(S, "nown");
+    const adopted = () =>
+      su(
+        `SELECT count(*) FROM pg_auth_members WHERE roleid = '${c.owner}'::regrole AND member = '${repoRole(S.repo)}'::regrole AND admin_option;`,
+      );
+    su(`ALTER DATABASE ${c.db} OWNER TO ${c.app};\nALTER ROLE ${c.owner} NOLOGIN;`);
+    tick();
+    expect(adopted()).toBe("0");
+    expect(owner(c.db)).toBe(c.app); // its creator is its only admin: nothing to reclaim
+
+    // A LOGIN role below it blocks adoption too: a second admin above it would cut its logins.
+    su(`ALTER DATABASE ${c.db} OWNER TO ${S.db};`);
+    tick();
+    expect(adopted()).toBe("0");
+    expect(as(c.app, c.pw, c.db).err).toBe("");
+    su(`ALTER ROLE ${c.app} NOLOGIN;`);
+    tick();
+    expect(adopted()).toBe("1");
+    su(`ALTER DATABASE ${c.db} OWNER TO ${c.app};`);
+    tick();
+    expect(owner(c.db)).toBe(S.db);
+
+    su(`ALTER DATABASE ${c.db} OWNER TO ${c.app};`);
+    drop(S);
+    expect(dbExists(c.db)).toBe(false);
+  }, 60_000);
+
+  it("(x) opt-in: SET only on roles the session made; a sibling's shared role can't own its database", () => {
+    const repo = "/repos/setrole";
+    const T = provision(repo);
+    expect(as(T.db, T.pw, T.db, "CREATE ROLE sr_shared NOLOGIN;").err).toBe("");
+    tick();
+    const id = randomUUID();
+    let S = provision(repo, id);
+    const run = (sql: string) => as(S.db, S.pw, S.db, sql).err;
+    expect(run("CREATE ROLE sr_early NOLOGIN;")).toBe("");
+    S = provision(repo, id, true);
+    expect(run("CREATE ROLE sr_own NOLOGIN;")).toBe("");
+    expect(run("SET ROLE sr_own;")).toBe("");
+    expect(run("SET ROLE sr_early;")).toBe(""); // made before the opt-in
+    const denied = () => {
+      expect(run("SET ROLE sr_shared;")).toContain("permission denied to set role");
+      expect(run("CREATE DATABASE sr_db OWNER sr_shared;")).toContain("must be able to SET ROLE");
+      expect(dbExists("sr_db")).toBe(false);
+    };
+    denied(); // its creator is live
+    drop(T);
+    S = provision(repo, id, true);
+    denied(); // its creator is archived
+    drop(S);
+  }, 60_000);
+
+  it("(z) stored replica mode and BYPASSRLS on nested roles go with the opt-in / at adoption", () => {
+    const repo = "/repos/nestedrep";
+    let S = provision(repo, randomUUID(), true);
+    const c = nestedChain(S, "nrep");
+    const stored = () =>
+      su(
+        `SELECT count(*) FROM pg_db_role_setting s LEFT JOIN pg_roles r ON r.oid = s.setrole LEFT JOIN pg_database d ON d.oid = s.setdatabase WHERE (r.rolname = '${c.app}' OR d.datname = '${c.db}') AND s.setconfig::text LIKE '%session_replication_role=%';`,
+      );
+    const store = `ALTER ROLE ${c.app} SET session_replication_role = replica;`;
+    expect(as(S.db, S.pw, S.db, store).err).toBe("");
+    su(
+      `ALTER DATABASE ${c.db} OWNER TO ${c.app};\nALTER DATABASE ${c.db} SET session_replication_role = replica;`,
+    );
+    expect(stored()).toBe("2");
+    S = provision(repo, S.id);
+    expect(stored()).toBe("0");
+
+    // Below an adopted role: the adoption run resets it, like the adopted role itself.
+    su(`${store}\nALTER ROLE ${c.app} BYPASSRLS;`);
+    drop(S);
+    expect(stored()).toBe("0");
+    expect(su(`SELECT rolbypassrls FROM pg_roles WHERE rolname = '${c.app}';`)).toBe("f");
+  }, 60_000);
 });

@@ -433,7 +433,7 @@ describe("app roles", () => {
     expect(
       inputs()
         .filter((i) => ADOPT.test(i))
-        .every((i) => i.includes("NOT r.rolcanlogin")),
+        .every((i) => i.includes("WHERE l.rolcanlogin")),
     ).toBe(true);
     const from = docker.calls.length;
     await s.releaseSession(id);

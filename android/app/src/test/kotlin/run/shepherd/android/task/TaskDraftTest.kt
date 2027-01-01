@@ -169,6 +169,6 @@ class TaskDraftTest {
             "request":{"repoPath":"/repos/a","baseBranch":"main","prompt":"half a thought"}}}"""
         val draft = ShepherdJson.decodeFromString<TaskDraft>(old)
         assertEquals("half a thought" to "k", draft.prompt to draft.attempt?.key)
-        assertEquals(listOf(null, null, null, null), draft.run { listOf(mode, target, requirements, kept) })
+        assertEquals(listOf(null, null, null, null), draft.run { listOf(mode, target, requirements, versions) })
     }
 }

@@ -176,8 +176,8 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   choice. A capability this app doesn't know makes the reading fail instead of being dropped.
 - **Waiting tasks** are in `HerdData.dispatches` and above the sections of the All view. `WaitingTasks` cancels or
   redirects them. `remote:dispatch` names a machine but belongs to the server that sent it.
-- **Shaping** changes the prompt only when the brief is accepted. What the operator wrote stays in `TaskDraft.kept`, and a
-  button swaps the two. A change to what the round was about ends it.
+- **Shaping** changes the prompt only when the brief is accepted. Everything the
+  operator wrote before a brief stays in `TaskDraft.versions`, next to the latest brief, and each can be shown again. A change to what the round was about ends it.
 - **Ported from Swift**, test cases included: `RunOnModel`, `RemoteDispatches`, the shape rules and `PromptCoach`.
 
 ## Questions and terminal prompts

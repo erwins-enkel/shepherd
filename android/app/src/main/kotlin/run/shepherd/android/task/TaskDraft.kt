@@ -34,10 +34,22 @@ data class Attempt(
 )
 
 /**
- * The other text, next to the prompt: the original, or the [brief] that replaced it. [accepted] is that brief
- * before any edit.
+ * What the operator wrote before each brief, the original first, and the latest brief last. The prompt is the one
+ * that is [shown], so that one's text here may be out of date. [accepted] is the latest brief before any edit.
  */
-@Serializable data class KeptPrompt(val text: String, val brief: Boolean, val accepted: String? = null)
+@Serializable
+data class PromptVersions(val texts: List<String>, val shown: Int, val accepted: String) {
+    fun updated(prompt: String): List<String> = texts.mapIndexed { i, text -> if (i == shown) prompt else text }
+
+    companion object {
+        /** Adds [brief] to what there was while [prompt] was written. Only an untouched brief gives way to it. */
+        fun accepting(brief: String, before: PromptVersions?, prompt: String): PromptVersions {
+            val all = before?.updated(prompt) ?: listOf(prompt)
+            val own = if (before != null && all.last() == before.accepted) all.dropLast(1) else all
+            return PromptVersions(own + brief, shown = own.size, accepted = brief)
+        }
+    }
+}
 
 /** A task that wasn't started yet. What the operator didn't pick is null and follows the repo. */
 @Serializable
@@ -61,11 +73,11 @@ data class TaskDraft(
     val target: SessionHost? = null,
     /** Null leaves it to the server to read them from the task. */
     val requirements: List<Capability>? = null,
-    val kept: KeptPrompt? = null,
+    val versions: PromptVersions? = null,
 ) {
     /** Whether there is something to lose. */
     val hasContent: Boolean
-        get() = prompt.isNotBlank() || issue != null || attachments.isNotEmpty() || attempt != null || kept != null
+        get() = prompt.isNotBlank() || issue != null || attachments.isNotEmpty() || attempt != null || versions != null
 
     val taskMode: TaskMode
         get() = mode ?: TaskMode.of(prompt)

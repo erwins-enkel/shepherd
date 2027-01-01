@@ -10896,6 +10896,7 @@
   "android_speed_saved": "Saved choice",
   "android_background_busy": "A command is still running in the background.",
   "android_newtask_show_original": "Show original prompt",
+  "android_newtask_show_version": "Show version {number}",
   "android_newtask_show_brief": "Show brief",
   "android_shape_wait_long": "Taking a little longer. You can already set the branch and guards below."
 }

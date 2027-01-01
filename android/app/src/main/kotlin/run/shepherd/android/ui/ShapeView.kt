@@ -35,7 +35,7 @@ import run.shepherd.android.task.ShapeSubject
 @Composable
 fun ShapeSection(task: NewTask, enabled: Boolean, onEngine: () -> Unit, onExplain: (Explanation) -> Unit) {
     val shaping = task.shaping
-    val kept = task.draft.kept
+    val versions = task.draft.versions
     FlowRow {
         if (task.mode.shaped && !shaping.visible) {
             val hint = stringResource(R.string.newtask_shape_aria)
@@ -43,10 +43,18 @@ fun ShapeSection(task: NewTask, enabled: Boolean, onEngine: () -> Unit, onExplai
                 Text(stringResource(R.string.newtask_shape_label), Modifier.semantics { contentDescription = hint })
             }
         }
-        if (kept != null)
-            TextButton(task::swapPrompt, enabled = enabled) {
-                Text(stringResource(if (kept.brief) R.string.android_newtask_show_brief else R.string.android_newtask_show_original))
-            }
+        versions?.texts?.indices?.forEach { version ->
+            if (version != versions.shown)
+                TextButton({ task.showVersion(version) }, enabled = enabled) {
+                    Text(
+                        when (version) {
+                            0 -> stringResource(R.string.android_newtask_show_original)
+                            versions.texts.lastIndex -> stringResource(R.string.android_newtask_show_brief)
+                            else -> stringResource(R.string.android_newtask_show_version, (version + 1).toString())
+                        }
+                    )
+                }
+        }
     }
     if (task.coached)
         Explained(ShapeProgress.coachExplanation, onExplain) {

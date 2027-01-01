@@ -10896,6 +10896,7 @@
   "android_speed_saved": "Gespeicherte Auswahl",
   "android_background_busy": "Im Hintergrund läuft noch ein Befehl.",
   "android_newtask_show_original": "Ursprünglichen Prompt zeigen",
+  "android_newtask_show_version": "Version {number} zeigen",
   "android_newtask_show_brief": "Briefing zeigen",
   "android_shape_wait_long": "Braucht etwas länger. Unten kannst du schon Branch und Leitplanken einstellen."
 }

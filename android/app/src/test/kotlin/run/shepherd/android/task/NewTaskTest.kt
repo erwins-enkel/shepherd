@@ -726,42 +726,46 @@ class NewTaskTest {
         runCurrent()
         first.write("Brief, edited")
         val task = task(disk)
-        task.swapPrompt()
-        assertEquals("Rough prompt\n" to KeptPrompt("Brief, edited", brief = true, accepted = "Brief"), task.draft.run { prompt to kept })
-        task.swapPrompt()
-        assertEquals("Brief, edited" to KeptPrompt("Rough prompt\n", brief = false, accepted = "Brief"), disk.run { prompt to kept })
+        task.showVersion(0)
+        assertEquals("Rough prompt\n", task.draft.prompt)
+        task.showVersion(1)
+        assertEquals("Brief, edited", disk.prompt)
         start(task)
-        assertNull(disk.kept)
+        assertNull(disk.versions)
     }
 
     @Test
-    fun `a second round keeps what the operator wrote last`() = runTest {
+    fun `no round loses what the operator wrote`() = runTest {
         shapes.onShape = { shapeRound(questions = "") }
-        fun TestScope.accepted(task: NewTask, brief: String) {
+        var task = task()
+        fun accept(brief: String) {
             shapes.onBrief = { brief }
             task.shape()
             runCurrent()
             task.useBrief()
             runCurrent()
+            assertEquals(brief, disk.prompt)
         }
-        for ((written, original) in
-            listOf(
-                // An untouched brief, also one that was swapped away and back, is not the operator's.
-                null to "Rough prompt",
-                "Something else entirely" to "Something else entirely",
-                "First brief, edited" to "First brief, edited",
-            )) {
-            val first = task()
-            first.write("Rough prompt")
-            accepted(first, "First brief")
-            first.swapPrompt()
-            first.swapPrompt()
-            if (written != null) first.write(written)
-            val task = task(disk)
-            accepted(task, "Second brief")
-            assertEquals("Second brief" to original, disk.run { prompt to kept?.text })
-            task.swapPrompt()
-            assertEquals(original, task.draft.prompt)
+        task.write("Rough prompt")
+        accept("First brief")
+        task.showVersion(0)
+        task.showVersion(1)
+        accept("Second brief")
+        assertEquals(listOf("Rough prompt", "Second brief"), disk.versions?.texts, "an untouched brief isn't the operator's")
+        task.write("Second brief, edited")
+        accept("Third brief")
+        task.write("Something else entirely")
+        task = task(disk)
+        accept("Fourth brief")
+        task.write("Fourth brief, edited")
+        // Another round from the original leaves the edited brief alone.
+        task.showVersion(0)
+        accept("Fifth brief")
+        val own = listOf("Rough prompt", "Second brief, edited", "Something else entirely", "Fourth brief, edited")
+        assertEquals(own + "Fifth brief", disk.versions?.texts)
+        own.forEachIndexed { version, text ->
+            task.showVersion(version)
+            assertEquals(text, disk.prompt)
         }
     }
 

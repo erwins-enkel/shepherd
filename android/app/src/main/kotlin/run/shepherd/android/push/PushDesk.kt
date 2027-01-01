@@ -32,6 +32,18 @@ class PushDesk(private val phone: PushPhone, private val store: PushStore, priva
         mutableDirect.value = if (instance == null) direct.value - server else direct.value + (server to instance)
     }
 
+    /** Signed out of [server]: nothing it sends is shown any more, and nothing about it is kept. */
+    @Synchronized
+    fun forget(server: UUID) {
+        phone.unregister(server)
+        phone.clear(server)
+        store.save(server, emptySet())
+        store.save(server, categories = null)
+        store.saveRelays(server, null)
+        store.saveTold(server, null)
+        sends(server, null)
+    }
+
     /** Whose sessions [server], which is [own], needn't pass on. */
     fun coveredFor(server: UUID, own: String): List<String> =
         direct.value.filter { it.key != server && it.value != own }.values.distinct().sorted().take(MAX_COVERED)

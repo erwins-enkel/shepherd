@@ -19,8 +19,8 @@ data class Identity(
 )
 
 /** Asks one server who it is (`IOSInstanceIdentity.swift`). */
-class ServerIdentity(private val api: DefaultApi, saved: String?, private val save: suspend (String) -> Unit) {
-    private val mutableState = MutableStateFlow(saved?.let { Identity(it, null) })
+class ServerIdentity(private val api: DefaultApi, saved: Identity?, private val save: suspend (Identity) -> Unit) {
+    private val mutableState = MutableStateFlow(saved)
 
     /** Null while it isn't known, which it never is for a server too old to say. */
     val state: StateFlow<Identity?> = mutableState.asStateFlow()
@@ -35,8 +35,9 @@ class ServerIdentity(private val api: DefaultApi, saved: String?, private val sa
             try {
                 val answer = answer { api.getInstance() }.body() ?: return
                 if (answer.instanceId.isBlank()) return
-                mutableState.value = Identity(answer.instanceId, answer.pushRelay == true)
-                return save(answer.instanceId)
+                val identity = Identity(answer.instanceId, answer.pushRelay == true)
+                mutableState.value = identity
+                return save(identity)
             } catch (e: ServerProblemException) {
                 // An answer, just not a usable one. Asking again wouldn't change it.
                 if (e.problem != ServerProblem.Unreachable) return

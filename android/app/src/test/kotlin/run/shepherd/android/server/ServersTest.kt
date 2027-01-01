@@ -7,6 +7,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -20,6 +21,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import okhttp3.OkHttpClient
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import run.shepherd.android.chat.MemoryChats
 import run.shepherd.android.chat.SavedChat
 import run.shepherd.android.dictation.fakeVoice
@@ -30,8 +33,6 @@ import run.shepherd.android.push.PushNote
 import run.shepherd.android.push.PushState
 import run.shepherd.android.task.MemoryDrafts
 import run.shepherd.android.task.TaskDraft
-import org.junit.Rule
-import org.junit.rules.TemporaryFolder
 
 /** Passes everything on until told to refuse. */
 class FragileStore(private val inner: CredentialStore) : CredentialStore by inner {
@@ -471,5 +472,52 @@ class ServersTest {
         file.writeText(file.readText().replace(",\"connected\":true", ""))
         assertFalse("connected" in file.readText())
         assertEquals(id, start().connection().profile.id)
+    }
+
+    @Test
+    fun `removing a server whose sign-in can't be read says that its token was never revoked`() {
+        val servers = registered()
+        val id = servers.connection().profile.id
+        pushes.saveDirect(id, "me")
+        folder.root.listFiles()!!.single { it.name.endsWith(".bin") }.writeText("damaged damaged damaged")
+        val after = start()
+        // Nothing it sends can be shown, so another server may pass it on.
+        assertEquals(emptyMap(), pushes.direct())
+        after.dismiss(after.state.value.notices.single())
+        assertNull(runBlocking { after.remove(id) })
+        assertEquals(ServersNotice.NeverRevoked to server.url, after.state.value.notices.single().let { it.what to it.server?.baseUrl })
+        assertTrue(after.state.value.profiles.isEmpty())
+        assertEquals("unregister", phone.calls.last())
+        assertTrue(pushes.endpoints(id).isEmpty())
+    }
+
+    @Test
+    fun `removing a server whose sign-in expired needs no notice`() {
+        val servers = signedIn()
+        server.on("GET /api/me", 401, refusal("unauthorized"))
+        servers.connection().check()
+        val id = servers.await { it.connections.isEmpty() }.profiles.single().id
+        assertNull(runBlocking { servers.remove(id) })
+        assertTrue(servers.state.value.notices.isEmpty())
+    }
+
+    @Test
+    fun `an old token that may still work isn't taken for a removal`() {
+        val servers = signedIn()
+        runBlocking { servers.disconnect(servers.connection().profile.id) }
+        server.on("DELETE /api/access-tokens/tok_1", 500)
+        assertNull(runBlocking { servers.signIn(server.url, "hunter2") })
+        assertIs<ServersNotice.OldNotRevoked>(servers.state.value.notices.single().what)
+        assertEquals(1, servers.state.value.connections.size)
+    }
+
+    @Test
+    fun `whether a server relays is known while it is disconnected, also after a restart`() {
+        server.on("GET /api/instance", 200, """{"instanceId":"me","name":"x","version":"3","federationApi":1,"platform":"linux","arch":"x64","pushRelay":true}""")
+        val servers = signedIn()
+        servers.await { it.profiles.single().identity != null }
+        runBlocking { servers.disconnect(servers.connection().profile.id) }
+        for (known in listOf(servers, start()))
+            assertEquals(Identity("me", relaysPush = true), known.state.value.parked.single().identity.state.value)
     }
 }

@@ -182,6 +182,9 @@ fun noticeText(notice: ServerNotice, named: Boolean): String {
         when (val what = notice.what) {
             ServersNotice.SignInExpired -> stringResource(R.string.android_signin_expired)
             ServersNotice.SignInUnreadable -> stringResource(R.string.android_signin_unreadable)
+            ServersNotice.NeverRevoked -> return stringResource(R.string.android_server_never_revoked, name.orEmpty())
+            is ServersNotice.OldNotRevoked ->
+                return stringResource(R.string.android_server_old_not_revoked, name.orEmpty(), messageText(message(what.reason)))
             is ServersNotice.NotRevoked ->
                 return stringResource(R.string.android_server_not_revoked, name.orEmpty(), messageText(message(what.reason)))
         }

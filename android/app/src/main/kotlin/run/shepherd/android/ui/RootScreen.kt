@@ -54,6 +54,11 @@ fun RootScreen(
             // A disconnected server still sends. Without a sign-in the notification has nowhere to lead.
             val lost = known.signedIn(target.server) == null || servers.connect(target.server) != null
             if (lost) noteTarget.target.value = null
+            else if (target.session != null) {
+                // [Connected] opens the session, and it isn't there while one of these is.
+                adding = false
+                connect.closeScanner()
+            }
         }
     val notices: @Composable () -> Unit = { Notices(known, servers::dismiss) }
     val add = { address: String? ->

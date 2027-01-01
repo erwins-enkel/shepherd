@@ -64,7 +64,7 @@ class ServerConnection(
     pushStore: PushStore,
     voice: VoicePhone,
     desk: PushDesk = PushDesk(phone, pushStore),
-    onIdentified: suspend (instance: String) -> Unit = {},
+    onIdentified: suspend (Identity) -> Unit = {},
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     internal val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -108,7 +108,7 @@ class ServerConnection(
                 }
             }
 
-    val identity = ServerIdentity(api, profile.instance, onIdentified)
+    val identity = ServerIdentity(api, profile.identity, onIdentified)
 
     val push = PushRegistration(profile.id, api, phone, pushStore, scope, desk = desk, identity = identity.state) { signInExpired() }
 
@@ -216,6 +216,9 @@ class ServerConnection(
         scope.launch { identity.follow(state.map { it is ServerState.Reachable }) }
         push.follow(phase.map { it != AppPhase.Background }, state.map { it is ServerState.Reachable })
     }
+
+    /** For a disconnected server: only what it was told about push stays true while the app is visible. */
+    fun followParked(phase: StateFlow<AppPhase>) = push.followParked(phase.map { it != AppPhase.Background })
 
     @Synchronized
     private fun signInExpired() {

@@ -119,4 +119,12 @@ class MergedHerdTest {
         val mixed = shown(source(a, "ia", listOf(new, old)), source(b, "ib", listOf(session("mid").copy(createdAt = 2), session("tie").copy(createdAt = 3))))
         assertEquals(listOf("old", "mid", "new", "tie"), MergedHerd.inOrder(mixed).map { it.session.id })
     }
+
+    @Test
+    fun `a session that two machines of one server have shows once, on the machine a screen opens`() {
+        val one = source(a, "ia", emptyList(), machine(s, id = "one"), machine(s, session("t"), id = "two"))
+        val rows = shown(one)
+        assertEquals(listOf(SessionKey(a, "s"), SessionKey(a, "t")), rows.map { it.key })
+        for (row in rows) assertEquals(one.feed.machineOf(row.session.id)?.host, row.machine?.host)
+    }
 }

@@ -53,6 +53,7 @@ fun ServersView(known: ServersState, model: SettingsViewModel, onSignIn: (String
                     connection != null -> ConnectionStatus(connection)
                     known.signedIn(profile.id) != null ->
                         StatusLine(stringResource(R.string.native_ios_server_disconnected), Palette.Muted)
+                    profile.id in known.unreadable -> StatusLine(stringResource(R.string.android_signin_unreadable), Palette.Red)
                     else -> StatusLine(stringResource(R.string.android_signin_expired), Palette.Red)
                 }
                 Detail(stringResource(R.string.native_welcome_remote_url_label), profile.address)

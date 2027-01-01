@@ -10853,5 +10853,7 @@
   "android_server_remove_body": "The sign-in is revoked and deleted from this phone, together with unsent drafts. Notifications from this server stop.",
   "android_remote_plan_decision": "Decide on the plan",
   "android_remote_actions_body": "This app can't do this for sessions on other machines yet. Open Shepherd on {machine} for it.",
-  "android_remote_sending_off": "You can send again as soon as {machine} is connected."
+  "android_remote_sending_off": "You can send again as soon as {machine} is connected.",
+  "android_server_never_revoked": "{server} was removed from this phone. Its saved sign-in couldn't be read, so the token wasn't revoked. It may still be valid until you revoke it under Settings → Access in the web app.",
+  "android_server_old_not_revoked": "You are signed in to {server} again, but it didn't confirm that the previous token was revoked. That token may still be valid until you revoke it under Settings → Access in the web app. {reason}"
 }

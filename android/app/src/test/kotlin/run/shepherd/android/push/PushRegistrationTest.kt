@@ -423,4 +423,39 @@ class PushRegistrationTest {
         relaying.end()
         assertEquals(emptyMap(), desk.direct.value)
     }
+
+    /** As after a restart or a disconnect: a new registration that only knows what was saved. */
+    private fun parked() =
+        PushRegistration(profile, shepherdApi(server.url, OkHttpClient()), phone, store, scope, 5.seconds, desk, identity) { expired = true }
+            .also { registration -> phone.onRegister = { _, _ -> registration.arrived(address("e1")) } }
+
+    @Test
+    fun `a disconnected server is told when another one no longer sends, also if it takes two attempts`() {
+        desk.sends(other, "other")
+        identity.value = Identity("me", relaysPush = true)
+        relaying()
+        nextSubscribe()
+        visible.value = false
+        val parked = parked()
+        val seen = MutableStateFlow(true)
+        parked.followParked(seen)
+        Thread.sleep(200)
+        // What it was told still holds.
+        assertTrue(server.requests().none { it.first == "POST /api/push/subscribe" })
+        server.on("POST /api/push/subscribe", 502)
+        desk.sends(other, null)
+        nextSubscribe()
+        server.acceptPush()
+        assertEquals(""","coveredInstances":[],"relayRemote":true}""", nextSubscribe())
+        runBlocking { withTimeout(5_000) { while (store.told(profile) != PushRelay(true, emptyList())) kotlinx.coroutines.delay(10) } }
+    }
+
+    @Test
+    fun `a disconnected server that never had this phone isn't registered`() {
+        identity.value = Identity("me", relaysPush = true)
+        parked().followParked(MutableStateFlow(true))
+        desk.sends(other, "other")
+        Thread.sleep(200)
+        assertTrue(server.requests().isEmpty())
+    }
 }

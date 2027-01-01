@@ -80,7 +80,10 @@ class MergedHerd(private val sources: List<HerdSource>, private val now: Long) {
             // A server that reaches the machine knows more than one that doesn't.
             .sortedBy { (source, machine) -> if (source.feed.live && !machine.disconnected) 0 else 1 }
             .flatMap { (source, machine) ->
-                machine.herd.sessions.filter { !listedDirectly(machine, it) && source.feed.machineOf(it.id) != null }.map { Listed(source, it, machine, now) }
+                machine.herd.sessions
+                    // A cloned machine has the same ids. A screen that opens one gets the machine [FeedState.machineOf] names.
+                    .filter { source.feed.machineOf(it.id)?.host?.instanceId == machine.host.instanceId && !listedDirectly(machine, it) }
+                    .map { Listed(source, it, machine, now) }
             }
             .distinctBy { Owned(it.machine!!.host.instanceId, it.session.id) }
 

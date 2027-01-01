@@ -8,10 +8,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
@@ -77,11 +79,8 @@ class PushRegistration(
     private val identity: StateFlow<Identity?> = MutableStateFlow(null),
     private val onSignInExpired: () -> Unit,
 ) {
-    /** What a server with connected machines is asked to pass on. */
-    private data class Relay(val on: Boolean, val covered: List<String>)
-
     /** [relay] is null when the server can't or hasn't said that it can: an older one takes no such fields. */
-    private data class Registered(val endpoint: String, val language: String, val relay: Relay?)
+    private data class Registered(val endpoint: String, val language: String, val relay: PushRelay?)
 
     private val mutableState = MutableStateFlow<PushState>(PushState.Registering)
     val state: StateFlow<PushState> = mutableState.asStateFlow()
@@ -120,8 +119,34 @@ class PushRegistration(
         }
     }
 
-    private fun relay(): Relay? =
-        identity.value?.takeIf { it.relaysPush == true }?.let { Relay(store.relays(server), desk.coveredFor(server, it.instance)) }
+    /**
+     * For a disconnected server, which still sends. It is registered again only when what it was told
+     * about the other servers no longer holds, since their notifications would be lost otherwise.
+     */
+    fun followParked(visible: Flow<Boolean>) {
+        scope.launch {
+            combine(visible, desk.direct) { visible, _ -> visible }.collectLatest { if (it) keepTold() }
+        }
+    }
+
+    private suspend fun keepTold() {
+        var pause = 2.seconds
+        while (isOutdated()) {
+            refresh()
+            synchronized(lock) { refreshing }?.join()
+            // Anything else isn't solved by trying again.
+            if (state.value !is PushState.Active && state.value !is PushState.Failed) return
+            if (!isOutdated()) return
+            delay(pause)
+            pause = (pause * 2).coerceAtMost(60.seconds)
+        }
+    }
+
+    /** One that never had this phone has nothing to correct. */
+    private fun isOutdated() = store.endpoints(server).isNotEmpty() && relay() != store.told(server)
+
+    private fun relay(): PushRelay? =
+        identity.value?.takeIf { it.relaysPush == true }?.let { PushRelay(store.relays(server), desk.coveredFor(server, it.instance)) }
 
     /** Registers again if the server was told something else than what holds now. */
     private suspend fun renew() {
@@ -194,6 +219,8 @@ class PushRegistration(
         store.save(server, older + address.endpoint)
         val keys = PushSubscriptionKeys(p256dh = address.publicKey, auth = address.auth)
         val relay = relay()
+        // Until it confirms, what it knows isn't certain.
+        store.saveTold(server, null)
         read {
             api.subscribePush(
                 PushSubscriptionRequest(
@@ -208,6 +235,7 @@ class PushRegistration(
         if (choice != null && (kept == null || address.endpoint !in before) && !post(address.endpoint, choice))
             throw ServerProblemException(ServerProblem.NotShepherd)
         synchronized(lock) { registered = Registered(address.endpoint, language, relay) }
+        store.saveTold(server, relay)
         identity.value?.let { desk.sends(server, it.instance) }
         for (endpoint in older) {
             read { api.unsubscribePush(PushEndpointRequest(endpoint)) }
@@ -342,13 +370,8 @@ class PushRegistration(
         synchronized(lock) {
             leaving = true
             registered = null
-            phone.unregister(server)
-            phone.clear(server)
+            desk.forget(server)
         }
-        store.save(server, emptySet())
-        store.save(server, categories = null)
-        store.saveRelays(server, null)
-        desk.sends(server, null)
     }
 
     private companion object {

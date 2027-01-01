@@ -74,4 +74,12 @@ class MemoryPush : PushStore {
     }
 
     override var delivered: List<Delivered> = emptyList()
+
+    private val told = ConcurrentHashMap<UUID, PushRelay>()
+
+    override fun told(server: UUID) = told[server]
+
+    override fun saveTold(server: UUID, relay: PushRelay?) {
+        if (relay == null) told.remove(server) else told[server] = relay
+    }
 }

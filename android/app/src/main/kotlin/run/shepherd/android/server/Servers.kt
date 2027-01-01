@@ -33,6 +33,12 @@ sealed interface ServersNotice {
 
     /** The token is gone from this phone, but it may still work. */
     data class NotRevoked(val reason: SignInProblem) : ServersNotice
+
+    /** Removed without revoking the token, which couldn't be read. */
+    data object NeverRevoked : ServersNotice
+
+    /** Signed in again, but the token from before may still work. */
+    data class OldNotRevoked(val reason: SignInProblem) : ServersNotice
 }
 
 /** [server] is null when it is about the saved list as a whole. It may be one that was just removed. */
@@ -47,6 +53,8 @@ data class ServersState(
     val connections: List<ServerConnection> = emptyList(),
     /** The signed-in ones the operator disconnected. They only take notifications. */
     val parked: List<ServerConnection> = emptyList(),
+    /** Those whose saved sign-in can't be read. */
+    val unreadable: Set<UUID> = emptySet(),
     /** At most one per server. */
     val notices: List<ServerNotice> = emptyList(),
     val removing: Set<UUID> = emptySet(),
@@ -122,7 +130,9 @@ class Servers(
                             try {
                                 credentials.load(profile.id)?.let { state.with(open(profile, it)) } ?: state
                             } catch (_: StorageException) {
-                                state.with(profile, ServersNotice.SignInUnreadable)
+                                // Its notifications can't be shown either, so another server may pass them on.
+                                desk.sends(profile.id, null)
+                                state.with(profile, ServersNotice.SignInUnreadable).copy(unreadable = state.unreadable + profile.id)
                             }
                         }
                     }
@@ -161,7 +171,7 @@ class Servers(
         val left = parked?.let { signIn.revoke(baseUrl, it.credential) }
         parked?.close()
         val connection = open(profile, checkNotNull(minted))
-        mutableState.update { it.with(connection).with(profile, left?.let(ServersNotice::NotRevoked)).with(null, null) }
+        mutableState.update { it.with(connection).with(profile, left?.let(ServersNotice::OldNotRevoked)).with(null, null).copy(unreadable = it.unreadable - profile.id) }
         null
     }
 
@@ -247,8 +257,9 @@ class Servers(
         }
         // A revoked token that couldn't be deleted is of no use to anyone.
         val gone = rewrite { all -> all.filter { it.id != profile.id } }
-        mutableState.update { it.with(profile, problem?.let(ServersNotice::NotRevoked)) }
-        connection?.let(::end)
+        val left = if (profile.id in state.value.unreadable) ServersNotice.NeverRevoked else problem?.let(ServersNotice::NotRevoked)
+        mutableState.update { it.with(profile, left).copy(unreadable = it.unreadable - profile.id) }
+        if (connection != null) end(connection) else desk.forget(profile.id)
         chats.forget(profile.id)
         drafts.forget(profile.id)
         return if (gone) null else SignInProblem.NotStored
@@ -261,7 +272,7 @@ class Servers(
         if (profile.connected) {
             connection.check()
             connection.follow(phase)
-        }
+        } else connection.followParked(phase)
         connection.scope.launch {
             connection.state.first { it == ServerState.SignInExpired }
             // In the outer scope: ending the connection ends this one.
@@ -281,9 +292,9 @@ class Servers(
     }
 
     /** Where that can't be saved, it is asked for again after the next start. */
-    private suspend fun identified(id: UUID, instance: String) {
-        if (state.value.profiles.any { it.id == id && it.instance != instance })
-            rewrite { all -> all.map { if (it.id == id) it.copy(instance = instance) else it } }
+    private suspend fun identified(id: UUID, identity: Identity) {
+        if (state.value.profiles.any { it.id == id && it.identity != identity })
+            rewrite { all -> all.map { if (it.id == id) it.copy(identity = identity) else it } }
     }
 
     /** The connection to the server of a push message, also to a disconnected one. Null when signed out there. */

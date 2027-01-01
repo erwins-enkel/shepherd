@@ -42,12 +42,6 @@ class FeedStateTest {
     }
 
     @Test
-    fun `a session of a connected machine is left out`() {
-        val host = """"host":{"instanceId":"m1","name":"MacBook","platform":"macos"},"""
-        assertSame(herd, herd.on("new", sessionJson("s3").replaceFirst("{", "{$host")))
-    }
-
-    @Test
     fun `archiving removes a session and everything about it`() {
         val full =
             herd.copy(

@@ -3,10 +3,14 @@ package run.shepherd.android.push
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import java.util.UUID
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import run.shepherd.android.api.models.PushCategories
 import run.shepherd.android.client.ShepherdJson
+
+/** What a server with connected machines is asked to pass on: nothing, or everything but what is about [covered]. */
+@Serializable data class PushRelay(val on: Boolean, val covered: List<String>)
 
 /** What must be known about push after a restart. */
 interface PushStore {
@@ -33,6 +37,11 @@ interface PushStore {
 
     /** Null forgets the choice. */
     fun saveRelays(server: UUID, on: Boolean?)
+
+    /** What [server] was last told to pass on. Null when nothing, or when that isn't certain. */
+    fun told(server: UUID): PushRelay?
+
+    fun saveTold(server: UUID, relay: PushRelay?)
 
     /** What was shown last. */
     var delivered: List<Delivered>
@@ -82,6 +91,17 @@ class SavedPush(private val preferences: SharedPreferences) : PushStore {
 
     override fun saveRelays(server: UUID, on: Boolean?) =
         preferences.edit { if (on == null) remove("$server.relays") else putBoolean("$server.relays", on) }
+
+    override fun told(server: UUID): PushRelay? =
+        try {
+            preferences.getString("$server.told", null)?.let { ShepherdJson.decodeFromString<PushRelay>(it) }
+        } catch (_: SerializationException) {
+            // It is told again.
+            null
+        }
+
+    override fun saveTold(server: UUID, relay: PushRelay?) =
+        preferences.edit { if (relay == null) remove("$server.told") else putString("$server.told", ShepherdJson.encodeToString(relay)) }
 
     override var delivered: List<Delivered>
         get() =

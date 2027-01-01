@@ -42,8 +42,9 @@ phone need it.
 
 ## What you can do
 
-- **Sessions:** a live list with filters and groups, and a command bar that finds sessions,
-  repositories and actions. Pull the list down to open it.
+- **Sessions:** a live list with groups and filters for repository, status and origin. Tap a number
+  at the top to see only those sessions. A command bar finds sessions, repositories and actions.
+  Pull the list down to open it.
 - **Chat:** read the conversation, reply with text, photos, files or your voice, and send saved
   steers.
 - **Questions and prompts:** answer an agent's questions and permission prompts with buttons.

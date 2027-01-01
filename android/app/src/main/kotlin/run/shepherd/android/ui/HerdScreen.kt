@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
@@ -64,7 +65,10 @@ import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.HerdStage
 import run.shepherd.android.herd.HerdStatus
 import run.shepherd.android.herd.SessionKey
+import run.shepherd.android.herd.SessionOrigin
+import run.shepherd.android.herd.words
 import run.shepherd.android.machines.Explanation
+import run.shepherd.android.queues.DoneRules
 import run.shepherd.android.server.ServerConnection
 
 /** Gives the rows of one server keys of their own: two servers may have the same session, task or repository. */
@@ -126,6 +130,7 @@ fun HerdScreen(
     val feeds = connections.associateWith { key(it) { it.feed.state.collectAsStateWithLifecycle().value } }
     // By server; without an entry the band decides itself.
     var bands by rememberSaveable { mutableStateOf(mapOf<UUID, Boolean>()) }
+    var foldedSuccesses by rememberSaveable { mutableStateOf(setOf<UUID>()) }
     val now = System.currentTimeMillis()
     val several = connections.size > 1
 
@@ -177,22 +182,32 @@ fun HerdScreen(
         }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // With a large font the buttons go below the name instead of squeezing it.
+            FlowRow(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     connections.singleOrNull()?.profile?.name ?: stringResource(R.string.login_title),
-                    Modifier.weight(1f).semantics {
+                    Modifier.semantics {
                         heading()
                         customActions = pulls
                     },
                     color = Palette.Bright,
                     style = MaterialTheme.typography.titleLarge,
                 )
-                TextButton({ onNew(null) }) { Text(stringResource(R.string.newtask_title)) }
-                TextButton(onSettings) { Text(stringResource(R.string.settings_title)) }
+                Row {
+                    TextButton({ onNew(null) }) { Text(stringResource(R.string.newtask_title)) }
+                    TextButton(onSettings) { Text(stringResource(R.string.settings_title)) }
+                }
             }
+            state.tallies?.let { HerdTalliesRow(it, state.controls.status.takeIf { lens.ofSessions }, model::tally, Modifier.padding(horizontal = 16.dp)) }
             Column(Modifier.padding(horizontal = 16.dp)) { notices() }
             // With one server the error screen says the same with more detail.
-            if (several || !lens.ofSessions || state.content !is HerdContent.Failed) ServerLines(state, model::dismiss)
+            if (several || !lens.ofSessions || state.content !is HerdContent.Failed) ServerLines(state, model::dismiss) { server ->
+                    connections.firstOrNull { it.profile.id == server }?.feed?.refresh()
+                }
             Column(Modifier.padding(horizontal = 16.dp)) {
                 for (connection in connections) key(connection) { UsageWarnings(connection.usage, connection.profile.name.takeIf { several }) }
             }
@@ -210,10 +225,20 @@ fun HerdScreen(
                             connections.sumOf { it.queues.readyPrs },
                             onLens = model::pick,
                             onRepo = { pickingRepo = true },
+                            onStatus = model::clearStatus,
                             onLayout = model::groupByRepo,
                         )
                     }
                     if (lens == HerdLens.Done) item("done kind") { DoneKinds(doneEpics) { doneEpics = it } }
+                    val origins =
+                        when {
+                            lens.ofSessions -> state.origins
+                            lens == HerdLens.Done && !history ->
+                                SessionOrigin.counts(connections.flatMap { at -> picked(at)?.let { DoneRules.finished(at.queues.finished.value, it, null) }.orEmpty() })
+                            else -> null
+                        }
+                    if (origins != null && SessionOrigin.offered(state.controls.origin, origins))
+                        item("origins") { OriginChips(origins, state.controls.origin, model::pickOrigin) }
                     for (connection in connections) {
                         val server = connection.profile.id
                         val paths = picked(connection) ?: continue
@@ -224,7 +249,18 @@ fun HerdScreen(
                             if (several && !lens.ofSessions) item("name") { Title(connection.profile.name) }
                             if (lens != HerdLens.Done && lens != HerdLens.Open)
                                 landingBand(
-                                    LandingRows(connection.epics.completed, feed, paths, now, bands[server], { bands = bands + (server to it) }, open),
+                                    LandingRows(
+                                        connection.epics.completed,
+                                        feed,
+                                        paths,
+                                        now,
+                                        bands[server],
+                                        { bands = bands + (server to it) },
+                                        succeededFolded = server in foldedSuccesses,
+                                        onFoldSucceeded = { foldedSuccesses = if (it) foldedSuccesses + server else foldedSuccesses - server },
+                                        onExplain = { explanation = it },
+                                        open,
+                                    ),
                                     connection.profile.name.takeIf { several },
                                 )
                             when (lens) {
@@ -247,7 +283,7 @@ fun HerdScreen(
                                     )
                                 HerdLens.Done ->
                                     if (history) epicHistory(connection.epics.completed, repo?.name, paths, feed.live, now)
-                                    else doneView(queues, repo?.name, paths, now) { onRecap(SessionKey(server, it)) }
+                                    else doneView(queues, repo?.name, paths, state.controls.origin, now) { onRecap(SessionKey(server, it)) }
                                 HerdLens.Open -> openView(queues, repo?.name, paths, now)
                                 HerdLens.All,
                                 HerdLens.Ready -> {
@@ -285,7 +321,7 @@ fun HerdScreen(
                             is HerdSection.Epic -> model.toggle(ServerEpic(section.server, section.group.key))
                             is HerdSection.Repo -> model.toggleRepo(section.name)
                         }
-                    }) { row ->
+                    }, onCount = model::count, onExplain = { explanation = it }) { row ->
                         val at = row.key
                         // It was disconnected a moment ago, and the list doesn't know yet.
                         val connection = connections.firstOrNull { it.profile.id == at.server } ?: return@content
@@ -371,11 +407,16 @@ fun HerdScreen(
 
 /** Says which servers aren't live. With several, each outage can be closed; the next one is said again. */
 @Composable
-private fun ServerLines(state: HerdUiState, onDismiss: (UUID) -> Unit) {
+private fun ServerLines(state: HerdUiState, onDismiss: (UUID) -> Unit, onRetry: (UUID) -> Unit) {
     for (line in state.servers)
         key(line.server) {
             if (line.incomplete)
                 Notice(listOfNotNull(line.name.takeIf { state.several }, stringResource(R.string.android_details_missing)).joinToString(": "))
+            if (line.setupPending)
+                Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), horizontalAlignment = Alignment.End) {
+                    Notice(listOfNotNull(line.name.takeIf { state.several }, stringResource(R.string.native_ios_first_run)).joinToString(": "))
+                    TextButton({ onRetry(line.server) }, enabled = !state.refreshing) { Text(stringResource(R.string.common_retry)) }
+                }
             if (!state.several) ConnectionLine(line.name, line.freshness)
             else if (line.freshness != Freshness.Live && !line.dismissed) ServerOutage(line) { onDismiss(line.server) }
         }
@@ -534,6 +575,7 @@ private fun Controls(
     readyPrs: Int,
     onLens: (HerdLens) -> Unit,
     onRepo: () -> Unit,
+    onStatus: () -> Unit,
     onLayout: (byRepo: Boolean) -> Unit,
 ) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -546,6 +588,10 @@ private fun Controls(
         val name = repo ?: stringResource(R.string.repos_sheet_all)
         Pick("$name ▾", repo != null, "$name, ${stringResource(R.string.repo_switcher_label)}", onClick = onRepo)
         if (!controls.lens.ofSessions) return@FlowRow
+        controls.status?.let {
+            val status = stringResource(it.label)
+            Pick("$status ✕", true, stringResource(R.string.herd_status_chip_aria, status), onClick = onStatus)
+        }
         val group = stringResource(R.string.herd_group_aria)
         for ((byRepo, label) in listOf(false to R.string.herd_group_stage, true to R.string.herd_group_repo)) {
             val text = stringResource(label)
@@ -595,6 +641,8 @@ private fun LazyListScope.content(
     clearMerged: @Composable () -> Unit,
     epicsOf: (UUID) -> EpicRows?,
     onToggle: (HerdSection) -> Unit,
+    onCount: (HerdStatus) -> Unit,
+    onExplain: (Explanation) -> Unit,
     card: @Composable (HerdRow) -> Unit,
 ) {
     when (val content = state.content) {
@@ -619,7 +667,16 @@ private fun LazyListScope.content(
                         is HerdSection.Epic -> continue
                     }
                 item(key, contentType = "heading") {
-                    SectionHeading(section) { onToggle(section) }
+                    val help = (section as? HerdSection.Stage)?.stage?.help
+                    val title = (section as? HerdSection.Stage)?.heading
+                    if (help != null && title != null)
+                        Explained(Explanation(title, words(help)), onExplain) { SectionHeading(section, Modifier.weight(1f)) { onToggle(section) } }
+                    else if (section is HerdSection.Repo)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                            SectionHeading(section, Modifier.widthIn(min = 48.dp)) { onToggle(section) }
+                            RepoCounts(section, state.controls.status, onCount)
+                        }
+                    else SectionHeading(section, Modifier.fillMaxWidth()) { onToggle(section) }
                     if ((section as? HerdSection.Stage)?.stage == HerdStage.Merged) clearMerged()
                 }
                 if (!section.collapsed)
@@ -629,7 +686,7 @@ private fun LazyListScope.content(
 }
 
 @Composable
-private fun SectionHeading(section: HerdSection, onToggle: () -> Unit) {
+private fun SectionHeading(section: HerdSection, modifier: Modifier, onToggle: () -> Unit) {
     val title =
         when (section) {
             is HerdSection.Stage -> section.heading?.let { text(it) } ?: return
@@ -638,50 +695,35 @@ private fun SectionHeading(section: HerdSection, onToggle: () -> Unit) {
         }
     val expanded =
         stringResource(if (section.collapsed) R.string.native_ios_group_collapsed else R.string.native_ios_group_expanded)
+    // All its sessions may be with their epics.
+    val folds = section.rows.isNotEmpty()
     Column(
-        Modifier.fillMaxWidth()
-            .clickable(onClick = onToggle)
+        modifier
+            .clickable(enabled = folds, onClick = onToggle)
             .semantics(mergeDescendants = true) {
                 heading()
-                stateDescription = expanded
+                if (folds) stateDescription = expanded
             }
             .heightIn(min = 48.dp)
             .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            "${if (section.collapsed) "▸" else "▾"} $title",
+            if (folds) "${if (section.collapsed) "▸" else "▾"} $title" else title,
             Modifier.semantics { contentDescription = title },
             color = Palette.Ink,
             fontWeight = FontWeight.Medium,
             style = MaterialTheme.typography.titleSmall,
         )
-        if (section is HerdSection.Repo)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (status in HerdStatus.entries) {
-                    val count = section.counts[status] ?: continue
-                    Text(
-                        "${stringResource(statusLabel(status))} $count",
-                        color = statusColor(status),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-            }
+        if (section is HerdSection.Repo && section.above > 0) Label(stringResource(R.string.herd_repo_in_groups_above, section.above.toString()))
     }
 }
 
-private fun statusLabel(status: HerdStatus): Int =
-    when (status) {
-        HerdStatus.Running -> R.string.topbar_working_label
-        HerdStatus.Idle -> R.string.topbar_idle_label
-        HerdStatus.Blocked -> R.string.topbar_blocked_label
-        HerdStatus.Merge -> R.string.topbar_merge_label
-    }
-
-private fun statusColor(status: HerdStatus) =
-    when (status) {
-        HerdStatus.Running -> Palette.Amber
-        HerdStatus.Idle -> Palette.Muted
-        HerdStatus.Blocked -> Palette.Red
-        HerdStatus.Merge -> Palette.Green
+@Composable
+private fun RepoCounts(section: HerdSection.Repo, picked: HerdStatus?, onPick: (HerdStatus) -> Unit) =
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (status in HerdStatus.entries) {
+            val count = section.counts[status] ?: continue
+            StatusCount(status, count, status == picked, section.name) { onPick(status) }
+        }
     }

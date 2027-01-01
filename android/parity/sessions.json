@@ -12,7 +12,7 @@
         "Sessions/IOSHerdRepoSections.swift"
       ],
       "status": "partial",
-      "reason": "No header tallies, status and origin filter, group help texts or first-run hint (#4841)."
+      "reason": "No count of owed steps on the Open view's button (#4858)."
     },
     {
       "id": "card",

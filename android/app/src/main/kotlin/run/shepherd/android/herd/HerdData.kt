@@ -73,6 +73,8 @@ data class HerdData(
     val dispatches: List<RemoteDispatch> = emptyList(),
     /** The last of them that was settled. */
     val settledDispatch: RemoteDispatch? = null,
+    /** Nobody has told the server yet where its repositories are. That is done in the browser. */
+    val setupPending: Boolean = false,
 ) {
     /** Every queue as it was just read. */
     fun withQueues(all: Map<String, BuildQueue>): HerdData =

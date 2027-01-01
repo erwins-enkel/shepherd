@@ -45,8 +45,7 @@
         "Sessions/IOSEpicOutcomeSections.swift",
         "Sessions/IOSEpicOutcomeViews.swift"
       ],
-      "status": "partial",
-      "reason": "No \"How it works\" help text (#4841)."
+      "status": "done"
     }
   ]
 }

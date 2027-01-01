@@ -74,6 +74,7 @@ private enum class Part(
         val installed: Install = { it.copy(herd = it.herd.copy(dispatches = waiting.filter(MachineWords::shown))) }
         installed
     }),
+    Settings(part({ getSettings() }) { copy(setupPending = it.firstRunPending) }),
 }
 
 /** @throws ServerProblemException or [SignInExpiredException] from the read it returns */

@@ -195,8 +195,25 @@ class ServerUpdateTest {
             if (reconnect) bench.live.value = true else bench.update.open()
             runCurrent()
             assertFalse(bench.update.gone, "$end")
-            if (reconnect && mode == Mode.Clean) bench.update.open()
             assertEquals(mode, bench.update.mode, "$end, reconnect $reconnect")
+        }
+    }
+
+    @Test
+    fun `a sheet opened during an update doesn't wait forever when the server returns`() = runTest {
+        for (end in listOf(deploy("idle"), deploy("done"))) {
+            val bench = Bench(this, Fake().apply { logs = listOf(deploy("running"), null) })
+            bench.live.value = true
+            runCurrent()
+            bench.update.open()
+            assertEquals(0, bench.server.probes)
+            bench.live.value = false
+            advanceTimeBy(190_000)
+            assertEquals(Mode.Failed, bench.update.mode)
+            bench.server.logs = listOf(end)
+            bench.live.value = true
+            runCurrent()
+            assertEquals(Mode.Clean, bench.update.mode, "$end")
         }
     }
 

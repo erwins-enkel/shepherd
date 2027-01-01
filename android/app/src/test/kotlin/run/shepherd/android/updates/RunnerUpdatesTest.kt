@@ -215,6 +215,31 @@ class RunnerUpdatesTest {
     }
 
     @Test
+    fun `a herdr action that never ran doesn't take over an old result`() = runTest {
+        val old = ""","result":{"ok":true,"from":"0.8.1","to":"0.8.2"}"""
+        val answers =
+            mapOf(
+                Written.Refused("runtime_changed", "changed") to Words.Plain("changed"),
+                Written.Offline to words(R.string.native_error_offline),
+            )
+        for ((answer, error) in answers) {
+            val hold = CompletableDeferred<Written<Unit>>()
+            val bench = Bench(this, Fake().apply { herdr = { ShepherdJson.decodeFromString(herdrJson(old)) }; applied = { hold.await() } })
+            bench.run(RunnerAction.UpdateHerdr)
+            // The server may publish its status just before it refuses.
+            bench.tell("herdr-update:status", herdrJson(old, revision = 2))
+            hold.complete(answer)
+            runCurrent()
+            assertEquals(RunnerProgress(error = error), bench.updates.herdrProgress)
+            bench.server.herdr = { ShepherdJson.decodeFromString(herdrJson(old, revision = 3)) }
+            bench.updates.refresh()
+            runCurrent()
+            bench.tell("herdr-update:status", herdrJson(old, revision = 4))
+            assertEquals(RunnerProgress(error = error), bench.updates.herdrProgress)
+        }
+    }
+
+    @Test
     fun `the output is bounded, and an unreadable announcement changes nothing`() = runTest {
         val bench = Bench(this)
         repeat(220) { bench.tell("codex-update:log", """{"line":"$it"}""") }

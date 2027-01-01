@@ -104,7 +104,7 @@ class RunnerUpdates(
     private var codexActionsSent = 0
     private var herdrRequest = false
 
-    /** Set while it isn't known whether the last herdr action ran at all. */
+    /** Set unless the last herdr action is known to have run. */
     private var doubt: Doubt? = null
 
     /** [result]: that of the action before. The server keeps it until a new one starts. */
@@ -207,9 +207,10 @@ class RunnerUpdates(
         scope.launch {
             val result = server.apply(action)
             herdrRequest = false
-            if (result != Written.Lost) doubt = null
-            if (result is Written.Done) loadHerdr()
-            else if (mine == herdrActionsSent) {
+            if (result is Written.Done) {
+                doubt = null
+                loadHerdr()
+            } else if (mine == herdrActionsSent) {
                 herdrProgress =
                     herdrProgress.copy(
                         busy = herdr?.phase.let { it != null && it != IDLE },

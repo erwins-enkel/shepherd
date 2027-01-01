@@ -148,6 +148,8 @@ class ServerUpdate(
         if (log.phase == "failed") return fail(log)
         deploy = null
         finished = log.phase == "done" && behind == 0L
+        // The sheet may be open without ever having read the changes.
+        if (!finished) probe()
     }
 
     private suspend fun fail(log: UpdateDeployState) {

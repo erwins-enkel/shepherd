@@ -5,6 +5,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import mockwebserver3.MockResponse
 import okhttp3.OkHttpClient
 import run.shepherd.android.api.models.PushCategories
 import run.shepherd.android.api.models.PushEndpointRequest
@@ -442,10 +444,13 @@ class PushRegistrationTest {
         Thread.sleep(200)
         // What it was told still holds.
         assertTrue(server.requests().none { it.first == "POST /api/push/subscribe" })
-        server.on("POST /api/push/subscribe", 502)
+        // Counted in the answer: a request can be seen here before it is answered.
+        val attempts = AtomicInteger()
+        server.on("POST /api/push/subscribe") {
+            if (attempts.incrementAndGet() == 1) MockResponse(code = 502) else MockResponse(code = 200, body = OK)
+        }
         desk.sends(other, null)
         nextSubscribe()
-        server.acceptPush()
         assertEquals(""","coveredInstances":[],"relayRemote":true}""", nextSubscribe())
         runBlocking { withTimeout(5_000) { while (store.told(profile) != PushRelay(true, emptyList())) kotlinx.coroutines.delay(10) } }
     }

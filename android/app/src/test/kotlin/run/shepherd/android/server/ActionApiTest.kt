@@ -16,6 +16,8 @@ import run.shepherd.android.api.models.MergeMethod
 import run.shepherd.android.api.models.PrReviewTrigger
 import run.shepherd.android.api.models.PrState
 import run.shepherd.android.api.models.RelaunchRequest
+import run.shepherd.android.api.models.SessionMoveRequest
+import run.shepherd.android.api.models.SessionMoveRequestTarget
 import run.shepherd.android.client.shepherdApi
 import run.shepherd.android.herd.sessionJson
 
@@ -120,6 +122,37 @@ class ActionApiTest {
         assertEquals(refused, fails("POST $s1/review-pr", plain) { review("s1") })
         assertEquals(Written.Lost, fails("POST $s1/git/close", plain) { close("s1") })
         assertEquals(Written.Lost, fails("POST $s1/interrupt", plain) { stop("s1") })
+    }
+
+    private val toMac = SessionMoveRequest(SessionMoveRequestTarget("mac"), model = "opus")
+
+    @Test
+    fun `a move names its machine, and is done when the session runs or waits there`() {
+        val route = "POST $s1/move"
+        server.on(route, 201, """{"session":${sessionJson("s2")},"archived":true}""")
+        assertEquals("s2", (call { move("s1", toMac) } as Written.Done).value.session?.id)
+        assertEquals("""{"target":{"instanceId":"mac"},"model":"opus"}""", body())
+        server.on(route, 200, """{"held":true,"id":"d1","count":1,"archived":false}""")
+        val held = (call { move("s1", toMac) } as Written.Done).value
+        assertEquals(listOf(true, false), listOf(held.held, held.archived))
+        server.on(route, 200, """{"archived":true}""")
+        assertEquals(Written.Lost, call { move("s1", toMac) }, "neither")
+    }
+
+    @Test
+    fun `a move is refused only where nothing can run on the other machine`() {
+        fun fails(status: Int, code: String): Written<*> {
+            server.on("POST $s1/move", status, """{"error":"x","code":"$code"}""")
+            return call { move("s1", toMac) }
+        }
+        for ((status, code) in listOf(409 to "move_merging", 422 to "move_no_branch", 502 to "handoff_push_failed", 502 to "handoff_commit_failed", 502 to "issue_unresolved"))
+            assertEquals(Written.Refused(code, "x"), fails(status, code))
+        for ((status, code) in listOf(422 to "remote_rejected", 502 to "remote_upload_failed", 502 to "remote_clone_failed"))
+            assertEquals(code, (fails(status, code) as Written.Refused).machine?.code)
+        for ((status, code) in listOf(504 to "move_target_unknown", 500 to "move_failed"))
+            assertEquals(Written.Lost, fails(status, code), code)
+        server.on("POST $s1/move", 500, refusal("boom"))
+        assertEquals(Written.Lost, call { move("s1", toMac) })
     }
 
     @Test

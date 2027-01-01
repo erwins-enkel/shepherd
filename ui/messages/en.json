@@ -10918,5 +10918,6 @@
   "android_chat_camera_missing": "No camera app could be opened.",
   "android_pr_check_no_result": "no result",
   "android_pr_created": "PR created.",
-  "android_pr_closed": "Pull request closed."
+  "android_pr_closed": "Pull request closed.",
+  "android_continue_machines_failed": "Couldn't check which machines are connected. You can still continue here."
 }

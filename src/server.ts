@@ -19016,13 +19016,16 @@ const READINESS_TIMEOUT_SEC: Record<string, number> = {
 
 /** Ending a session waits for the agent to stop, the recap hook (15 s) and the worktree removal;
  *  clearing the merged ones does that per session. Relaunch, replace and resume wait for an agent's
- *  boot, and a relaunch then ends the original. All of them go on when the socket is cut, so on the
- *  10s default the operator would see a failure for work that is done. 255 is Bun's maximum. */
+ *  boot, and a relaunch then ends the original. A move also pushes the branch first and waits for the
+ *  other machine. All of them go on when the socket is cut, so on the 10s default the operator would
+ *  see a failure for work that is done. 255 is Bun's maximum. */
 const isSessionLifecycleRoute = (method: string, pathname: string): boolean =>
   method === "DELETE"
     ? /^\/api\/sessions\/[^/]+\/?$/.test(pathname)
     : method === "POST" &&
-      /^\/api\/sessions\/(?:clear-merged|[^/]+\/(?:relaunch|replace|resume))\/?$/.test(pathname);
+      /^\/api\/sessions\/(?:clear-merged|[^/]+\/(?:move|relaunch|replace|resume))\/?$/.test(
+        pathname,
+      );
 
 const fixedTimeoutSec = (method: string, pathname: string): number | undefined =>
   READINESS_TIMEOUT_SEC[`${method} ${pathname}`] ??

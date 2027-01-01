@@ -15,6 +15,7 @@ import run.shepherd.android.api.models.Session
 import run.shepherd.android.herd.Words
 import run.shepherd.android.herd.words
 import run.shepherd.android.server.ActionServer
+import run.shepherd.android.server.MachineServer
 import run.shepherd.android.server.SendProblem
 import run.shepherd.android.server.ServerProblemException
 import run.shepherd.android.server.SessionFeed
@@ -64,10 +65,13 @@ sealed interface Departure {
 class SessionActions(
     private val id: String,
     private val server: ActionServer,
+    machines: MachineServer,
     private val current: () -> ActionSituation?,
     refresh: () -> Unit,
     /** Lists the replacement and tells about it there. */
-    private val replacedBy: suspend (Session, Feedback) -> Unit,
+    private val replacedBy: suspend (Session, Feedback?) -> Unit,
+    /** Tells about a session that is gone and waits for a machine. */
+    held: (Feedback) -> Unit,
     private val scope: CoroutineScope,
     newId: () -> String,
     pullRequest: () -> PrSituation?,
@@ -85,7 +89,7 @@ class SessionActions(
     var departure by mutableStateOf<Departure?>(null)
 
     val end = Decommission(id, server, lane) { depart(Departure.Ended) }
-    val continueWith = ContinueWith(id, server, lane, newId)
+    val continueWith = ContinueWith(id, server, lane, newId, machines, replacedBy, held, ::depart)
     val merge = PrMerge(id, server, lane, pullRequest) { depart(Departure.Ended) }
     val followUp = PrFollowUp(id, server, steer, lane, pullRequest)
     val panel = PullRequestPanel(id, server, lane, pullRequest, readGit)
@@ -344,6 +348,7 @@ class SessionActions(
 /** The actions on one server's sessions. */
 class ServerActions(
     private val server: ActionServer,
+    private val machines: MachineServer,
     private val feed: SessionFeed,
     serverName: () -> String,
     /** On the main thread. */
@@ -353,6 +358,7 @@ class ServerActions(
     private val steer: suspend (id: String, text: String) -> SendProblem?,
     /** From the machine that runs the session. */
     private val readGit: suspend (id: String) -> GitState?,
+    private val held: (Feedback) -> Unit,
 ) {
     private val sessions = mutableMapOf<String, SessionActions>()
 
@@ -363,12 +369,14 @@ class ServerActions(
             SessionActions(
                 id,
                 server,
+                machines,
                 { ActionSituation.of(feed.state.value, id, now()) },
                 feed::refresh,
                 { session, done ->
                     feed.add(session)
-                    of(session.id).say(done)
+                    done?.let(of(session.id)::say)
                 },
+                held,
                 scope,
                 newId,
                 { PrSituation.of(feed.state.value, id, now()) },

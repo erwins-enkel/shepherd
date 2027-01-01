@@ -38,6 +38,8 @@ import run.shepherd.android.api.models.ReviewFeedbackSendResult
 import run.shepherd.android.api.models.ReviewRequestBody
 import run.shepherd.android.api.models.SendReviewFeedbackRequest
 import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.SessionMoveRequest
+import run.shepherd.android.api.models.SessionMoveResponse
 import run.shepherd.android.api.models.SignoffProtectedPathsRequest
 import run.shepherd.android.api.models.SteerLogEntry
 import run.shepherd.android.api.models.WorktreeStatus
@@ -82,6 +84,9 @@ interface ActionServer {
     suspend fun relaunch(id: String, changes: RelaunchRequest): Written<RelaunchResult>
 
     suspend fun replace(id: String, choice: ComposeReplaceRequest): Written<Session>
+
+    /** Goes on with the session's work on another machine. After a refusal it is still where it was. */
+    suspend fun move(id: String, choice: SessionMoveRequest): Written<SessionMoveResponse>
 
     suspend fun autopilot(id: String, on: Boolean): Written<Unit>
 
@@ -189,6 +194,15 @@ internal constructor(
         // Any other failure may have come after the old agent was stopped.
         writing({ slow.replaceSessionAgent(id, choice) }, { e -> nothingDone(e).takeIf { e.code == "issue_unresolved" } })
             .map { it.session }
+
+    override suspend fun move(id: String, choice: SessionMoveRequest) =
+        writing(
+            { slow.moveSession(id, choice) },
+            // Any other failure may have come after the other machine started it.
+            { e -> nothingDone(e).takeIf { e.code in NOT_MOVED || e.placement != null } },
+        ) {
+            it.held == true || it.session != null
+        }
 
     override suspend fun autopilot(id: String, on: Boolean) =
         writing({ once.setSessionAutopilot(id, AutomationOverride(on)) }) { it.id == id }.map {}
@@ -333,10 +347,13 @@ internal constructor(
         errorBody()?.let { Response.error(it, raw()) } ?: Response.success(value(body()))
 
     /** For the calls whose contract says that a failure leaves the session as it was. */
-    private fun nothingDone(error: Refusal): Written.Refused = Written.Refused(error.code, error.error)
+    private fun nothingDone(error: Refusal): Written.Refused = Written.Refused(error.code, error.error, error.placement)
 
     private companion object {
         const val REVIEW_FAILED = "review_request_failed"
         const val OTHER_HEAD = "headSha is not the PR's current head"
+
+        /** The codes of a move that ended before the other machine was asked. */
+        val NOT_MOVED = setOf("handoff_push_failed", "handoff_commit_failed", "issue_unresolved")
     }
 }

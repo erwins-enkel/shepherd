@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { SessionStore } from "../src/store";
 import { SessionService } from "../src/service";
 import { EventHub } from "../src/events";
-import { serve, type AppDeps } from "../src/server";
+import { serve, slowRequestTimeoutSec, type AppDeps } from "../src/server";
 import { config } from "../src/config";
 import { AccessTokenService } from "../src/access-tokens";
 import { RemoteInstanceService } from "../src/remote-instances/service";
@@ -278,6 +278,11 @@ test("a machine's session moves here: the machine prepares and archives, this Sh
   expect(a.created[0]!.continuation?.branch).toBe("shepherd/mac-task");
   expect(a.created[0]!.continuation?.handoffMode).toBe("resume");
   expect(b.archived).toEqual([s.id]);
+});
+
+test("a move may take as long as a relaunch before its connection is cut", () => {
+  const url = new URL("http://shepherd/api/sessions/s1/move");
+  expect(slowRequestTimeoutSec(new Request(url, { method: "POST" }), url)).toBe(255);
 });
 
 test("moving to the machine the session already runs on is refused before anything happens", async () => {

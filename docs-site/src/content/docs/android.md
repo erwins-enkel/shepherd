@@ -52,6 +52,7 @@ phone need it.
 - **Pull requests:** see what CI and the reviews say, then merge. A session's PR tab lists every
   check; from there you create or close the pull request, change its draft state or request a review.
 - **Recaps:** open a session's recap with its visual blocks and changed files. Diagrams show as text.
+- **Continue with:** go on with another CLI or model, or move a session to a connected machine.
 - **New tasks:** start them with options and attachments, here or on a connected machine.
 - **Settings:** repository settings, usage, and updates of the server and its tools.
 

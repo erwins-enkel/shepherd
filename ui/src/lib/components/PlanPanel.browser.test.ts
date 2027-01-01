@@ -448,6 +448,22 @@ describe("PlanPanel: Go starts only the plan on screen (#4814)", () => {
     await expect.element(go()).toBeEnabled();
   });
 
+  it("says the text is the approved one when a seen edit can't be read again", async () => {
+    vi.mocked(getSessionPlan)
+      .mockResolvedValueOnce(live("# Unsettled edit"))
+      .mockRejectedValue(new Error("offline"));
+    const id = "go-lost-edit";
+    show(id);
+    await expect.element(heading("Unsettled edit")).toBeVisible();
+    // A review signal reads the file again. The gate doesn't know of the edit yet.
+    planGates.reviewing = { [id]: true };
+    await expect.element(heading("Execution plan")).toBeVisible();
+    planGates.reviewing = {};
+    await expect.element(page.getByText(m.planpanel_current_failed())).toBeVisible();
+    await expect.element(page.getByText(m.planpanel_plan_changed())).not.toBeInTheDocument();
+    await expect.element(go()).toBeDisabled();
+  });
+
   it("keeps the approved text while executing", async () => {
     show("go-executing", { livePlanHash: "edited" }, "executing");
     await expect.element(heading("Execution plan")).toBeVisible();

@@ -328,7 +328,7 @@
   );
 
   const goNote = $derived(
-    shown.live === "failed" && (edited || goRefusal === "plan_changed")
+    shown.live === "failed" && (edited || unreadVersion || goRefusal === "plan_changed")
       ? m.planpanel_current_failed()
       : unreadVersion || goRefusal === "plan_changed"
         ? m.planpanel_plan_changed()

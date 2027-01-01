@@ -127,7 +127,7 @@ class Attachments(
             return UploadProgress(current + 1, rows.size, percent)
         }
 
-    /** Returns how many were left out because a task takes only [MAX_FILES]. */
+    /** Returns how many were left out because only [MAX_FILES] go together. */
     fun add(files: List<PickedFile>): Int {
         val added = files.take(MAX_FILES - rows.size).map { AttachmentRow(Attachment(newId()), UploadState.Copying) to it }
         rows = rows + added.map { it.first }

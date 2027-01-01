@@ -8,14 +8,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
-import run.shepherd.android.api.models.AgentMessage
 import run.shepherd.android.api.models.SessionMessages
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.server.SendProblem
@@ -24,50 +21,7 @@ import run.shepherd.android.server.ServerProblemException
 
 /** The polling and sending cases of `IOSChatTests.swift`, and what Android adds to them. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class SessionChatTest {
-    private val status = MutableStateFlow(SessionStatus.idle)
-    private var reads = 0
-    private var answer: suspend () -> SessionMessages = { messages() }
-    private val replies = mutableListOf<String>()
-    private var outcome: suspend () -> SendProblem? = { null }
-    private var saved = SavedChat()
-    private var clock = 100_000L
-
-    private fun messages(vararg all: AgentMessage) = SessionMessages(all.toList(), false, null, null)
-
-    private fun TestScope.chat(from: SavedChat = SavedChat()) =
-        SessionChat(
-            read = {
-                reads++
-                answer()
-            },
-            reply = {
-                replies += it
-                outcome()
-            },
-            saved = from,
-            save = { saved = it },
-            scope = backgroundScope,
-            now = { clock },
-        )
-
-    /** One read, then the poll ends. */
-    private fun TestScope.read(chat: SessionChat, vararg all: AgentMessage) {
-        answer = { messages(*all) }
-        val poll = launch { chat.poll(status) }
-        runCurrent()
-        poll.cancel()
-        runCurrent()
-    }
-
-    private fun TestScope.send(chat: SessionChat, text: String) {
-        chat.edit(text)
-        chat.send()
-        runCurrent()
-    }
-
-    private fun SessionChat.waiting() = state.value.waiting.map { it.text }
-
+class SessionChatTest : ChatTestCase() {
     @Test
     fun `reads every 2 seconds while working, else every 8, and at once on a change`() = runTest {
         val poll = launch { chat().poll(status) }

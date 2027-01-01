@@ -9,6 +9,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.MemoryChats
+import run.shepherd.android.dictation.fakeVoice
 import run.shepherd.android.push.FakePhone
 import run.shepherd.android.push.MemoryPush
 import run.shepherd.android.task.MemoryDrafts
@@ -20,7 +21,7 @@ class ServerConnectionTest {
     @AfterTest fun stop() = server.close()
 
     private fun check(): ServerState = runBlocking {
-        val connection = ServerConnection(ServerProfile(server.url), StoredCredential(TOKEN, "tok_1"), http, MemoryChats(), MemoryDrafts(), FakePhone(), MemoryPush())
+        val connection = ServerConnection(ServerProfile(server.url), StoredCredential(TOKEN, "tok_1"), http, MemoryChats(), MemoryDrafts(), FakePhone(), MemoryPush(), fakeVoice())
         connection.check().join()
         connection.close()
         connection.state.value

@@ -6,6 +6,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import retrofit2.converter.scalars.ScalarsConverterFactory
 import run.shepherd.android.api.apis.DefaultApi
 
 /**
@@ -23,6 +24,8 @@ fun shepherdApi(baseUrl: HttpUrl, http: OkHttpClient): DefaultApi =
     Retrofit.Builder()
         .baseUrl(baseUrl)
         .client(http)
+        // Text parts of a form go out as they are; as JSON they would carry quotes.
+        .addConverterFactory(ScalarsConverterFactory.create())
         .addConverterFactory(ShepherdJson.asConverterFactory("application/json".toMediaType()))
         .build()
         .create(DefaultApi::class.java)

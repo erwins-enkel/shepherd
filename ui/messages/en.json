@@ -10818,5 +10818,14 @@
   "android_end_still_merging": "The merge is still running. The session wasn't decommissioned.",
   "android_end_pr_settled": "The pull request is already merged or closed. Only the session is left to decommission.",
   "android_repos_load_failed": "The repos couldn't be loaded.",
-  "android_end_not_held": "Not decommissioned: something is unfinished or couldn't be checked."
+  "android_end_not_held": "Not decommissioned: something is unfinished or couldn't be checked.",
+  "android_voice_first_title": "Before you dictate",
+  "android_voice_on_device": "Your phone turns what you say into text by itself.",
+  "android_voice_online": "Your phone can't recognize this language offline. Android's speech service, usually Google's, gets the recording and may process it on its own servers.",
+  "android_voice_also_server": "If your Shepherd server has the voice plugin, it gets the recording too and makes the final text.",
+  "android_voice_server_only": "Your phone has no speech recognition. The recording goes to your Shepherd server, which turns it into text if it has the voice plugin.",
+  "android_voice_never_sends": "Dictation only writes the text. You send it yourself.",
+  "android_voice_use_server": "Only my server",
+  "android_voice_download": "Download for offline use",
+  "android_voice_no_send": "Nothing is sent automatically"
 }

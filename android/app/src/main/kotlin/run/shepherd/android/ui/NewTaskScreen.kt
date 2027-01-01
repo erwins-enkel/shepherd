@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +51,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import run.shepherd.android.R
 import run.shepherd.android.api.models.SpawnPhase
+import run.shepherd.android.dictation.Dictation
+import run.shepherd.android.dictation.Dictations
 import run.shepherd.android.server.ServerConnection
 import run.shepherd.android.task.AttachmentRow
 import run.shepherd.android.task.Attachments
@@ -71,6 +74,7 @@ enum class NewTaskSheet {
 @Composable
 fun NewTaskScreen(connection: ServerConnection, onBack: () -> Unit, onStarted: (String) -> Unit) {
     val task = connection.newTask
+    val voice = remember(connection) { connection.dictations.of("", { task.draft.prompt }, task::write) }
     DisposableEffect(task) {
         task.enter()
         onDispose { task.leave() }
@@ -112,10 +116,10 @@ fun NewTaskScreen(connection: ServerConnection, onBack: () -> Unit, onStarted: (
                         Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Form(task) { sheet = it }
+                        Form(task, voice) { sheet = it }
                     }
                     HorizontalDivider()
-                    Footer(task)
+                    Footer(connection.dictations, voice, task)
                 }
             }
         }
@@ -132,19 +136,20 @@ private fun Ended(text: String, onClose: () -> Unit) =
     }
 
 @Composable
-private fun Form(task: NewTask, onSheet: (NewTaskSheet) -> Unit) {
+private fun Form(task: NewTask, voice: Dictation, onSheet: (NewTaskSheet) -> Unit) {
     val draft = task.draft
     val editable = task.starting == null
     if (task.restored)
         FlowRow(verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.newtask_draft_restored), color = Palette.Muted)
-            TextButton(task::discard, enabled = editable) { Text(stringResource(R.string.newtask_draft_discard)) }
+            TextButton(task::discard, enabled = editable && !voice.active) { Text(stringResource(R.string.newtask_draft_discard)) }
         }
     OutlinedTextField(
-        draft.prompt,
-        task::write,
+        voice.field.value,
+        voice.field::edit,
         Modifier.fillMaxWidth(),
         enabled = editable,
+        readOnly = voice.active,
         label = { Text(stringResource(R.string.newtask_prompt_label)) },
         placeholder = { Text(stringResource(R.string.newtask_prompt_placeholder)) },
         minLines = 5,
@@ -322,19 +327,21 @@ private fun FileRow(row: AttachmentRow, editable: Boolean, onRetry: () -> Unit, 
 
 /** What stands in the way, or how the start is going, next to the button. */
 @Composable
-private fun Footer(task: NewTask) =
+private fun Footer(dictations: Dictations, voice: Dictation, task: NewTask) =
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val starting = task.starting
         val blocker = task.blocker
+        val ready = blocker == null && !voice.active
         if (starting != null) Progress(starting)
         else {
+            DictationBar(dictations, voice, enabled = true)
             (task.outcome as? Outcome.Failed)?.let { StatusLine(problemText(it.problem), Palette.Red) }
             if (blocker != null) StatusLine(blockerText(blocker, task), Palette.Muted)
             // An unanswered attempt is only repeated as it was.
             if (task.holdLikely && task.draft.attempt == null) {
-                WideButton(stringResource(R.string.newtask_hold_for_reset), enabled = blocker == null) { task.start() }
-                WideButton(stringResource(R.string.newtask_submit_anyway), enabled = blocker == null) { task.start(force = true) }
-            } else WideButton(stringResource(R.string.native_compose_start), enabled = blocker == null) { task.start() }
+                WideButton(stringResource(R.string.newtask_hold_for_reset), enabled = ready) { task.start() }
+                WideButton(stringResource(R.string.newtask_submit_anyway), enabled = ready) { task.start(force = true) }
+            } else WideButton(stringResource(R.string.native_compose_start), enabled = ready) { task.start() }
         }
     }
 

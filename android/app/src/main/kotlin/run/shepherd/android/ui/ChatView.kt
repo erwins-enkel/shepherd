@@ -99,7 +99,7 @@ fun ChatView(connection: ServerConnection, session: Session, onOpen: (String) ->
                 PromptCardView(prompts.prompts, card, openInBrowser)
             }
             // A reply ends with Enter, which would answer an open dialog.
-            Composer(chat, state, openInBrowser, enabled = asks.isEmpty() && card?.takesKeys != true)
+            Composer(connection, session.id, chat, state, openInBrowser, enabled = asks.isEmpty() && card?.takesKeys != true)
         }
     }
 }
@@ -298,7 +298,16 @@ private fun steerLabel(steer: String?): Int =
     }
 
 @Composable
-private fun Composer(chat: SessionChat, state: ChatState, openInBrowser: () -> Unit, enabled: Boolean) =
+private fun Composer(
+    connection: ServerConnection,
+    session: String,
+    chat: SessionChat,
+    state: ChatState,
+    openInBrowser: () -> Unit,
+    enabled: Boolean,
+) {
+    val dictations = connection.dictations
+    val voice = remember(dictations, session) { dictations.of(session, { chat.draft }, chat::edit) }
     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.sendProblem?.let { problem ->
             StatusLine(problemText(problem), Palette.Red)
@@ -306,17 +315,17 @@ private fun Composer(chat: SessionChat, state: ChatState, openInBrowser: () -> U
             if (problem == SendProblem.NotSubmitted || problem == SendProblem.NotReached)
                 WideButton(stringResource(R.string.native_ios_epic_open_web), onClick = openInBrowser)
         }
-        Row(verticalAlignment = Alignment.Bottom) {
-            val label = stringResource(R.string.session_chat_input_label)
-            OutlinedTextField(
-                value = chat.draft,
-                onValueChange = chat::edit,
-                modifier = Modifier.weight(1f).semantics { contentDescription = label },
-                enabled = enabled,
-                readOnly = state.sending,
-                placeholder = { Text(stringResource(R.string.session_chat_placeholder)) },
-                maxLines = 5,
-            )
+        val label = stringResource(R.string.session_chat_input_label)
+        OutlinedTextField(
+            value = voice.field.value,
+            onValueChange = voice.field::edit,
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+            enabled = enabled,
+            readOnly = state.sending || voice.active,
+            placeholder = { Text(stringResource(R.string.session_chat_placeholder)) },
+            maxLines = 5,
+        )
+        DictationBar(dictations, voice, enabled = enabled && !state.sending) {
             if (state.sending) {
                 // Resuming a stopped session can take a while.
                 val sending = stringResource(R.string.settings_loading)
@@ -324,8 +333,13 @@ private fun Composer(chat: SessionChat, state: ChatState, openInBrowser: () -> U
                     CircularProgressIndicator(Modifier.size(24.dp).semantics { contentDescription = sending })
                 }
             } else
-                TextButton(chat::send, Modifier.heightIn(min = 56.dp), enabled = enabled && chat.draft.isNotBlank()) {
+                TextButton(
+                    chat::send,
+                    Modifier.heightIn(min = 56.dp),
+                    enabled = enabled && !voice.active && chat.draft.isNotBlank(),
+                ) {
                     Text(stringResource(R.string.assistant_chat_send))
                 }
         }
     }
+}

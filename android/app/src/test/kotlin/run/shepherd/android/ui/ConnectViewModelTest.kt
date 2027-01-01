@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.MemoryChats
+import run.shepherd.android.dictation.fakeVoice
 import run.shepherd.android.push.FakePhone
 import run.shepherd.android.push.MemoryPush
 import run.shepherd.android.task.MemoryDrafts
@@ -50,7 +51,7 @@ class ConnectViewModelTest {
             MemoryChats(),
             MemoryDrafts(),
             FakePhone(),
-            MemoryPush(),
+            MemoryPush(), fakeVoice(),
             SignIn(http, "Pixel 9"),
             http,
             scope,

@@ -366,7 +366,7 @@ fun UpNextSortSheet(picked: UpNextSort, onPick: (UpNextSort) -> Unit, onDismiss:
         }
     }
 
-private val scopes =
+val filterScopes =
     listOf(
         Triple(Scope.all, R.string.upnext_filter_scope_all, R.string.upnext_filter_scope_all_desc),
         Triple(
@@ -377,7 +377,7 @@ private val scopes =
         Triple(Scope.mine, R.string.upnext_filter_scope_mine, R.string.upnext_filter_scope_mine_desc),
     )
 
-private val forks =
+val filterForks =
     listOf(
         Triple(Forks.all, R.string.upnext_filter_forks_all, R.string.upnext_filter_forks_all_desc),
         Triple(Forks.own, R.string.upnext_filter_forks_own, R.string.upnext_filter_forks_own_desc),
@@ -406,12 +406,12 @@ fun UpNextFilterSheet(
                 LaneOutcome(queues.filtering)
             }
             Heading(stringResource(R.string.upnext_filter_scope_heading))
-            for ((scope, title, detail) in scopes)
+            for ((scope, title, detail) in filterScopes)
                 Choice(name(stringResource(title), counts?.scope?.get(scope.value)), stringResource(detail), filter.scope == scope) {
                     queues.filter(filter.copy(scope = scope))
                 }
             Heading(stringResource(R.string.upnext_filter_forks_heading))
-            for ((rule, title, detail) in forks)
+            for ((rule, title, detail) in filterForks)
                 Choice(name(stringResource(title), counts?.forks?.get(rule.value)), stringResource(detail), filter.forks == rule) {
                     queues.filter(filter.copy(forks = rule))
                 }

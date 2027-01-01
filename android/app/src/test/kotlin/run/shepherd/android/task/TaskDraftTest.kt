@@ -14,6 +14,7 @@ import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.Effort
 import run.shepherd.android.api.models.InstancePlatform
 import run.shepherd.android.api.models.IssueRef
+import run.shepherd.android.api.models.SandboxProfile
 import run.shepherd.android.api.models.SessionHost
 import run.shepherd.android.client.ShepherdJson
 
@@ -90,6 +91,15 @@ class TaskDraftTest {
         assertEquals("opus" to Effort.high, request.model to request.effort)
         assertEquals(false to true, request.planGateEnabled to request.autopilotEnabled)
         assertEquals(true, request.force)
+    }
+
+    @Test
+    fun `a sandbox is sent as far as the mode allows it`() {
+        val draft = TaskDraft(prompt = "x", sandboxProfile = SandboxProfile.autonomous)
+        assertEquals(SandboxProfile.autonomous, request(draft).sandboxProfile)
+        assertEquals(SandboxProfile.standard, request(draft.copy(mode = TaskMode.Research)).sandboxProfile)
+        assertEquals(Effort.low, request(draft, run.copy(executionEffort = "low")).executionEffort)
+        assertNull(request(draft, run.copy(executionEffort = "default")).executionEffort)
     }
 
     @Test
@@ -171,7 +181,7 @@ class TaskDraftTest {
             "request":{"repoPath":"/repos/a","baseBranch":"main","prompt":"half a thought"}}}"""
         val draft = ShepherdJson.decodeFromString<TaskDraft>(old)
         assertEquals("half a thought" to "k", draft.prompt to draft.attempt?.key)
-        assertEquals(listOf(null, null, null, null), draft.run { listOf(mode, target, requirements, versions) })
+        assertEquals(List(7) { null }, draft.run { listOf(mode, target, requirements, versions, sandboxProfile, executionEffort, command) })
     }
 
     @Test

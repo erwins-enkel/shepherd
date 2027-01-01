@@ -55,6 +55,7 @@ import run.shepherd.android.server.ServerConnection
 import run.shepherd.android.server.StartProblem
 import run.shepherd.android.task.Attachments
 import run.shepherd.android.task.Blocker
+import run.shepherd.android.task.Commands
 import run.shepherd.android.task.NewTask
 import run.shepherd.android.task.Outcome
 import run.shepherd.android.task.Starting
@@ -64,14 +65,17 @@ enum class NewTaskSheet {
     Repo,
     Branch,
     Issue,
+    Commands,
     Engine,
+    Sandbox,
     RunOn,
     Requirement,
 }
 
 /**
  * Writes and starts a task on [connection], one of [servers]. The repository decides which of them it is, and
- * [onServer] changes it. [onStarted] opens its session. [quickActions] may ask to start recording.
+ * [onServer] changes it. [onStarted] opens its session, [onHeld] the tasks the server holds
+ * back. [quickActions] may ask to start recording.
  */
 @Composable
 fun NewTaskScreen(
@@ -80,6 +84,7 @@ fun NewTaskScreen(
     quickActions: QuickActions,
     onServer: (UUID) -> Unit,
     onBack: () -> Unit,
+    onHeld: () -> Unit,
     onStarted: (String) -> Unit,
 ) {
     val task = connection.newTask
@@ -132,7 +137,15 @@ fun NewTaskScreen(
             }
             when (outcome) {
                 is Outcome.Started -> Loading()
-                is Outcome.Held -> Ended(text(MachineWords.held(outcome.task)), close)
+                is Outcome.Held ->
+                    Ended(text(MachineWords.held(outcome.task)), close) {
+                        // Another machine keeps its own list.
+                        if (outcome.task.host == null)
+                            WideButton(stringResource(R.string.android_newtask_held_open)) {
+                                task.close()
+                                onHeld()
+                            }
+                    }
                 is Outcome.Elsewhere -> Ended(stringResource(R.string.android_newtask_elsewhere, outcome.machine), close)
                 is Outcome.Failed,
                 null -> {
@@ -148,7 +161,7 @@ fun NewTaskScreen(
             }
         }
     }
-    sheet?.let { NewTaskSheet(it, task, places, request) { sheet = null } }
+    sheet?.let { NewTaskSheet(it, task, voice.field, connection.queues, places, request) { sheet = null } }
     replacing?.let { to ->
         Confirmation(
             stringResource(R.string.android_next_replace_draft),
@@ -164,9 +177,10 @@ fun NewTaskScreen(
 
 /** The task is on its way, but there is no session to open. */
 @Composable
-private fun Ended(text: String, onClose: () -> Unit) =
+private fun Ended(text: String, onClose: () -> Unit, more: @Composable () -> Unit = {}) =
     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         StatusLine(text, Palette.Amber)
+        more()
         WideButton(stringResource(R.string.common_close), onClick = onClose)
     }
 
@@ -195,7 +209,11 @@ private fun Form(
     }
     OutlinedTextField(
         voice.field.value,
-        voice.field::edit,
+        { next ->
+            val typed = Commands.typed(voice.field.value.text, next.text, next.selection.end)
+            voice.field.edit(next)
+            if (typed != null && draft.repo != null) onSheet(if (typed.symbol == '#') NewTaskSheet.Issue else NewTaskSheet.Commands)
+        },
         Modifier.fillMaxWidth(),
         enabled = editable,
         readOnly = voice.active,
@@ -205,7 +223,7 @@ private fun Form(
         maxLines = 12,
     )
     ShapeSection(task, editable && !voice.active, onEngine = { onSheet(NewTaskSheet.Engine) }, onExplain)
-    Files(task, editable)
+    Files(task, editable, onCommands = { onSheet(NewTaskSheet.Commands) }.takeIf { draft.repo != null && !voice.active })
     val repo = task.repos.value.orEmpty().firstOrNull { it.path == draft.repo }?.name ?: draft.repo?.substringAfterLast('/') ?: "–"
     Setting(
         stringResource(R.string.newtask_repo_label),
@@ -244,6 +262,7 @@ private fun Form(
         TaskMode.Epic -> Text(stringResource(R.string.newtask_guards_none_epic), color = Palette.Muted)
         TaskMode.Plain -> Text(stringResource(R.string.newtask_guards_none_plain), color = Palette.Muted)
     }
+    Setting(stringResource(R.string.newtask_sandbox_label), sandboxText(task), editable) { onSheet(NewTaskSheet.Sandbox) }
 }
 
 private fun modeLabel(mode: TaskMode): Int =
@@ -331,8 +350,7 @@ fun Guard(label: String, on: Boolean?, inherited: Boolean, enabled: Boolean, onP
     }
 
 @Composable
-private fun Files(task: NewTask, editable: Boolean) {
-    val pick = rememberFilePickers(task::attach)
+private fun Files(task: NewTask, editable: Boolean, onCommands: (() -> Unit)?) {
     for (row in task.attachments.rows) FileRow(row, editable, { task.attachments.retry(row.id) }) { task.detach(row.id) }
     if (task.leftOut > 0)
         StatusLine(
@@ -344,12 +362,10 @@ private fun Files(task: NewTask, editable: Boolean) {
             Palette.Amber,
         )
     val room = editable && task.attachments.rows.size < Attachments.MAX_FILES
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(pick.photos, enabled = room) {
-            Text("+ ${stringResource(R.string.native_compose_photos)}")
-        }
-        TextButton(pick.files, enabled = room) {
-            Text("+ ${stringResource(R.string.native_compose_files)}")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        AttachMenu(room, task::attach)
+        TextButton({ onCommands?.invoke() }, enabled = editable && onCommands != null) {
+            Text("/ ${stringResource(R.string.promptsources_commands_tab)}")
         }
     }
 }
@@ -362,14 +378,16 @@ private fun Footer(dictations: Dictations, voice: Dictation, task: NewTask, quic
         val blocker = task.blocker
         val ready = blocker == null && !voice.active
         if (starting != null) {
-            Progress(starting, task.draft.repo.orEmpty())
+            Progress(starting, task.draft.repo.orEmpty(), task::cancel)
             // Should the start fail, nobody expects a recording anymore.
             if (quickActions.dictationRequested) LaunchedEffect(Unit) { quickActions.closed() }
         }
         else {
             DictationBar(dictations, voice, enabled = true, quickActions.dictationRequested, quickActions::consumeDictation)
             val failed = task.outcome as? Outcome.Failed
-            if (failed != null) StatusLine(problemText(failed.problem, failed.machine), Palette.Red)
+            if (failed != null)
+                // Giving up was the operator's own wish.
+                StatusLine(problemText(failed.problem, failed.machine), if (failed.problem == StartProblem.Canceled) Palette.Amber else Palette.Red)
             // The refused start has just said what the machine lacks.
             if ((failed?.problem as? StartProblem.Refused)?.machine == null) Placed(task, onExplain)
             if (blocker != null) StatusLine(blockerText(blocker, task), Palette.Muted)
@@ -382,7 +400,7 @@ private fun Footer(dictations: Dictations, voice: Dictation, task: NewTask, quic
     }
 
 @Composable
-private fun Progress(starting: Starting, repo: String) {
+private fun Progress(starting: Starting, repo: String, onCancel: () -> Unit) {
     val seconds by
         produceState(0L, starting.since) {
             while (true) {
@@ -406,6 +424,13 @@ private fun Progress(starting: Starting, repo: String) {
         seconds >= 45 -> StatusLine(stringResource(R.string.newtask_spawn_stale), Palette.Amber)
         seconds >= 10 -> StatusLine(stringResource(R.string.newtask_spawn_slow), Palette.Muted)
     }
+    starting.cancelProblem?.let { StatusLine(messageText(message(it)), Palette.Red) }
+    if (starting.machine == null)
+        WideButton(
+            stringResource(if (starting.canceling) R.string.newtask_spawn_canceling else R.string.newtask_spawn_cancel),
+            starting.cancelable,
+            onClick = onCancel,
+        )
 }
 
 private fun phaseLabel(phase: SpawnPhase?): Int =

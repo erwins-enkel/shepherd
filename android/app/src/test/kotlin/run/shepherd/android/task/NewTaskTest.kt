@@ -27,7 +27,10 @@ import run.shepherd.android.api.models.CodexSpeed
 import run.shepherd.android.api.models.CodexSpeedOptions
 import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.DefaultCodexSpeed
+import run.shepherd.android.api.models.DiagnosticsSnapshot
 import run.shepherd.android.api.models.Effort
+import run.shepherd.android.api.models.EpicListing
+import run.shepherd.android.api.models.EpicSummary
 import run.shepherd.android.api.models.HeldReason
 import run.shepherd.android.api.models.HeldTask
 import run.shepherd.android.api.models.InstancePlatform
@@ -40,9 +43,11 @@ import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.RepoConfig
 import run.shepherd.android.api.models.RequirementsDerivation
 import run.shepherd.android.api.models.RequirementsDeriveRequest
+import run.shepherd.android.api.models.SandboxProfile
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionHost
 import run.shepherd.android.api.models.Settings
+import run.shepherd.android.api.models.SlashCommand
 import run.shepherd.android.api.models.SpawnPhase
 import run.shepherd.android.api.models.SpawnProgressEvent
 import run.shepherd.android.api.models.UsageLimits
@@ -80,10 +85,13 @@ class NewTaskTest {
         var global: Settings = globalSettings()
         var onSettings: suspend () -> Settings = { global }
         var usage: UsageLimits = usageLimits(null, null)
+        var onDiagnostics: suspend () -> DiagnosticsSnapshot = { diagnosticsOf(codex = null) }
         var config: suspend (String) -> RepoConfig = { repoConfig() }
         var branches: suspend (String) -> BranchListing = { branchListing("main", "dev") }
         var status = BranchStatus(0, 0, false, false, false)
         var issues = IssueListing(null, null, emptyList(), null)
+        var onEpics: suspend () -> EpicListing = { EpicListing(emptyList(), emptyList()) }
+        var onCommands: suspend (String, AgentProvider) -> List<SlashCommand> = { _, _ -> emptyList() }
         var firstCommit: suspend () -> Unit = {}
         var upload: suspend () -> String = { "/s/${++uploads}" }
         var uploads = 0
@@ -96,6 +104,8 @@ class NewTaskTest {
 
         override suspend fun limits() = usage
 
+        override suspend fun diagnostics() = onDiagnostics()
+
         override suspend fun repoConfig(repo: String) = config(repo)
 
         override suspend fun branches(repo: String) = this.branches.invoke(repo)
@@ -104,12 +114,24 @@ class NewTaskTest {
 
         override suspend fun issues(repo: String) = this.issues
 
+        override suspend fun epics(repo: String) = onEpics()
+
+        override suspend fun commands(repo: String, provider: AgentProvider) = onCommands(repo, provider)
+
         override suspend fun createFirstCommit(repo: String, branch: String) = firstCommit()
 
         override suspend fun create(request: CreateSessionRequest, spawnId: String, key: String): StartResult {
             creates += Create(request, spawnId, key)
             assertEquals(key, disk.attempt?.key, "on the disk before it is sent")
             return answer()
+        }
+
+        val cancels = mutableListOf<String>()
+        var onCancel: suspend () -> Boolean = { true }
+
+        override suspend fun cancel(spawnId: String): Boolean {
+            cancels += spawnId
+            return onCancel()
         }
 
         override suspend fun upload(file: File, name: String, type: String?, onProgress: (Long) -> Unit) = upload()
@@ -269,6 +291,184 @@ class NewTaskTest {
         assertEquals(TaskDraft(repo = "/repos/a") to TaskDraft(repo = "/repos/a"), task.draft to disk)
         assertEquals(emptyList(), task.attachments.rows)
         assertEquals(emptyList(), File(folder.root, "files").list().orEmpty().toList())
+    }
+
+    @Test
+    fun `an effort after the plan is sent only for code with a plan gate`() = runTest {
+        server.global = globalSettings(effort = "max", execution = "medium")
+        server.answer = failed(StartProblem.Refused("no"))
+        val task = task()
+        task.write("do it")
+        fun sent(): Effort? {
+            start(task)
+            return server.creates.last().request.executionEffort
+        }
+        assertNull(sent())
+        task.pickPlanGate(true)
+        assertEquals(Effort.medium, sent())
+        assertEquals(Effort.max, server.creates.last().request.effort)
+        task.pickExecutionEffort("default")
+        assertNull(sent())
+        task.pickExecutionEffort("low")
+        assertEquals(Effort.low, sent())
+        task.pickMode(TaskMode.Research)
+        assertNull(sent())
+    }
+
+    @Test
+    fun `a sandbox is sent only when it was picked`() = runTest {
+        server.config = { repoConfig(sandbox = "autonomous") }
+        server.answer = failed(StartProblem.Refused("no"))
+        val task = task()
+        task.write("do it")
+        assertEquals(SandboxProfile.autonomous to null, task.inheritedSandbox to task.sandbox)
+        start(task)
+        assertNull(server.creates.last().request.sandboxProfile)
+        task.pickSandbox(SandboxProfile.trusted)
+        start(task)
+        assertEquals(SandboxProfile.trusted, server.creates.last().request.sandboxProfile)
+        task.pickSandbox(SandboxProfile.autonomous)
+        task.pickMode(TaskMode.Research)
+        assertEquals(SandboxProfile.standard to SandboxProfile.standard, task.inheritedSandbox to task.sandbox)
+        start(task)
+        assertEquals(SandboxProfile.standard, server.creates.last().request.sandboxProfile)
+    }
+
+    @Test
+    fun `Codex stands in for a Claude that would be held back`() = runTest {
+        server.onDiagnostics = { diagnosticsOf() }
+        server.global = globalSettings(hold = true)
+        server.usage = usageLimits(90.0, null)
+        val task = task()
+        assertEquals(AgentProvider.codex to true, task.run.provider to task.providerSuggested)
+        assertFalse(task.holdLikely)
+        // Not where the operator wants a sandbox: Codex would run without one.
+        assertTrue(task.unconfined)
+        task.pickSandbox(SandboxProfile.standard)
+        assertEquals(AgentProvider.claude to false, task.run.provider to task.unconfined)
+        task.pickSandbox(null)
+        assertEquals(AgentProvider.codex, task.run.provider)
+        task.pickProvider(AgentProvider.claude)
+        assertEquals(AgentProvider.claude to false, task.run.provider to task.providerSuggested)
+        assertTrue(task.holdLikely)
+    }
+
+    @Test
+    fun `a suggestion gives way to a model, to the repo's CLI and to what isn't known`() = runTest {
+        server.onDiagnostics = { diagnosticsOf() }
+        server.global = globalSettings(hold = true)
+        server.usage = usageLimits(90.0, null)
+        val model = task(TaskDraft(repo = "/repos/a", model = "sonnet"))
+        assertEquals(AgentProvider.claude to "sonnet", model.run.provider to model.run.model)
+        server.config = { repoConfig("claude") }
+        val pinned = task()
+        assertEquals(AgentProvider.claude to false, pinned.run.provider to pinned.providerSuggested)
+        assertTrue(pinned.providerPinned)
+        server.config = { repoConfig() }
+        server.onDiagnostics = { throw ServerProblemException(ServerProblem.Unreachable) }
+        val unread = task()
+        assertEquals(AgentProvider.claude to false, unread.run.provider to unread.providerSuggested)
+    }
+
+    @Test
+    fun `commands are read once for each CLI and repo`() = runTest {
+        val reads = mutableListOf<Pair<String, AgentProvider>>()
+        var fails = true
+        server.onCommands = { repo, provider ->
+            reads += repo to provider
+            if (fails) throw ServerProblemException(ServerProblem.Unreachable)
+            listOf(command(repo.last() + provider.value))
+        }
+        val task = task()
+        fun load(provider: AgentProvider): List<String>? {
+            task.loadCommands(provider)
+            runCurrent()
+            return task.commands(provider).value?.map { it.name }
+        }
+        assertNull(load(AgentProvider.claude))
+        assertEquals(ServerProblem.Unreachable, task.commands(AgentProvider.claude).problem)
+        fails = false
+        repeat(2) { assertEquals(listOf("aclaude"), load(AgentProvider.claude)) }
+        assertEquals(listOf("acodex"), load(AgentProvider.codex))
+        assertEquals(3, reads.size)
+        task.pickRepo("/repos/b")
+        assertTrue(task.commands(AgentProvider.claude).loading)
+        assertEquals(listOf("bclaude"), load(AgentProvider.claude))
+    }
+
+    @Test
+    fun `commands of the repo before don't come late`() = runTest {
+        val slow = CompletableDeferred<Unit>()
+        server.onCommands = { repo, _ -> if (repo == "/repos/a") slow.await().let { listOf(command("old")) } else listOf(command("new")) }
+        val task = task()
+        task.loadCommands(AgentProvider.claude)
+        runCurrent()
+        task.pickRepo("/repos/b")
+        task.loadCommands(AgentProvider.claude)
+        slow.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("new"), task.commands(AgentProvider.claude).value?.map { it.name })
+    }
+
+    @Test
+    fun `a command brings its CLI, and keeps it while it is in the prompt`() = runTest {
+        val task = task()
+        task.pickProvider(AgentProvider.codex)
+        task.pickModel("gpt-5.5")
+        task.insert(Commands.Insertion("/ship it", 6, AgentProvider.claude, CommandPin("/ship", AgentProvider.claude)))
+        assertEquals("/ship it" to RunSelection(AgentProvider.claude, "opus", "high"), task.draft.prompt to task.run)
+        assertFalse(task.allows(AgentProvider.codex))
+        task.pickProvider(AgentProvider.codex)
+        assertEquals(AgentProvider.claude, task.run.provider)
+        task.write("do it")
+        assertTrue(task.allows(AgentProvider.codex))
+        task.pickProvider(AgentProvider.codex)
+        assertEquals(AgentProvider.codex, task.run.provider)
+    }
+
+    @Test
+    fun `a cancelled start keeps the draft, and the next one is a new one`() = runTest {
+        val answer = CompletableDeferred<StartResult>()
+        server.answer = { answer.await() }
+        val task = task()
+        task.cancel()
+        task.write("do it")
+        task.attach(listOf(Picked("photo.jpg")))
+        runCurrent()
+        start(task)
+        repeat(2) { task.cancel() }
+        runCurrent()
+        assertEquals(listOf(server.creates.single().spawnId), server.cancels)
+        // The answer to the cancel settles nothing.
+        assertEquals(true, task.starting?.canceling)
+        answer.complete(StartResult.Failed(StartProblem.Canceled))
+        runCurrent()
+        assertEquals(null to StartProblem.Canceled, task.starting to task.problem())
+        assertEquals("do it" to 1, task.draft.prompt to task.attachments.rows.size)
+        server.answer = { StartResult.Started(session("new")) }
+        start(task)
+        assertEquals(2, server.creates.map { it.key }.toSet().size)
+        assertEquals(Outcome.Started("new"), task.outcome)
+    }
+
+    @Test
+    fun `a start that can't be cancelled any more goes on`() = runTest {
+        val answer = CompletableDeferred<StartResult>()
+        server.answer = { answer.await() }
+        server.onCancel = { false }
+        val task = task()
+        task.write("do it")
+        start(task)
+        task.cancel()
+        runCurrent()
+        assertEquals(false to null, task.starting?.canceling to task.starting?.cancelProblem)
+        server.onCancel = { throw ServerProblemException(ServerProblem.Unreachable) }
+        task.cancel()
+        runCurrent()
+        assertEquals(false to ServerProblem.Unreachable, task.starting?.canceling to task.starting?.cancelProblem)
+        answer.complete(StartResult.Started(session("new")))
+        runCurrent()
+        assertEquals(Outcome.Started("new"), task.outcome)
     }
 
     @Test
@@ -602,7 +802,7 @@ class NewTaskTest {
         task.loadIssues()
         runCurrent()
         assertFalse(task.issuesFailed)
-        assertEquals(listOf(issue), task.issues.value)
+        assertEquals(listOf(issue), task.issues.value?.issues)
     }
 
     @Test

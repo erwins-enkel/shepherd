@@ -1,6 +1,8 @@
 package run.shepherd.android.task
 
 import run.shepherd.android.api.models.AgentProvider
+import run.shepherd.android.api.models.DiagnosticState
+import run.shepherd.android.api.models.DiagnosticsSnapshot
 import run.shepherd.android.api.models.RepoConfig
 import run.shepherd.android.api.models.Settings
 
@@ -12,15 +14,28 @@ data class RunDefaults(
     val effort: String = "default",
     /** Whether the server's Claude account can run Mythos. */
     val mythosAvailable: Boolean = false,
+    /** From the go-ahead for the plan on; "default" goes on with [effort]. */
+    val executionEffort: String = "default",
 ) {
     fun model(provider: AgentProvider) = if (provider == AgentProvider.codex) codexModel else claudeModel
 }
 
 /** The operator's own choices; null follows the defaults. */
-data class RunPicks(val provider: AgentProvider? = null, val model: String? = null, val effort: String? = null)
+data class RunPicks(
+    val provider: AgentProvider? = null,
+    val model: String? = null,
+    val effort: String? = null,
+    val executionEffort: String? = null,
+)
 
 /** What the task is sent with. Null is unknown, and the server decides. */
-data class RunSelection(val provider: AgentProvider?, val model: String?, val effort: String?)
+data class RunSelection(
+    val provider: AgentProvider?,
+    val model: String?,
+    val effort: String?,
+    /** "default" stays with [effort]. */
+    val executionEffort: String = "default",
+)
 
 /** Which models and efforts exist and which one is preselected (`ComposeRunConfig.swift`, `run-config.ts`). */
 object RunConfig {
@@ -117,6 +132,17 @@ object RunConfig {
             else -> null
         }
 
+    /**
+     * The CLI to go on with instead of [global]: Codex while the server would hold a task for Claude back, if both
+     * are ready there.
+     */
+    fun suggestedProvider(global: AgentProvider, diagnostics: DiagnosticsSnapshot?, claudeHeld: Boolean): AgentProvider {
+        fun ready(provider: AgentProvider) =
+            diagnostics?.checks.orEmpty().any { it.id == provider.value && it.state == DiagnosticState.ok }
+        val both = ready(AgentProvider.claude) && ready(AgentProvider.codex)
+        return if (global == AgentProvider.claude && claudeHeld && both) AgentProvider.codex else global
+    }
+
     /** The repo's own settings where it has valid ones, else the global ones. */
     fun defaults(settings: Settings, repo: RepoConfig): RunDefaults {
         fun model(provider: AgentProvider, global: String) =
@@ -131,16 +157,23 @@ object RunConfig {
             codexModel = model(AgentProvider.codex, settings.defaultCodexModel ?: base.codexModel),
             effort = repo.defaultEffort.takeIf { it != "inherit" } ?: settings.defaultEffort,
             mythosAvailable = settings.mythosAvailable ?: false,
+            executionEffort =
+                repo.defaultExecutionEffort?.takeIf { it != "inherit" } ?: settings.defaultExecutionEffort ?: base.executionEffort,
         )
     }
 
     /** [picks] over [defaults]. A model or effort the CLI doesn't have gives way to its default. */
     fun resolve(defaults: RunDefaults?, picks: RunPicks): RunSelection {
-        if (defaults == null) return RunSelection(picks.provider, picks.model, picks.effort)
+        if (defaults == null) return RunSelection(picks.provider, picks.model, picks.effort, picks.executionEffort ?: "default")
         val provider = picks.provider ?: defaults.provider
         fun valid(model: String?) = model?.takeIf { available(it, provider, defaults.mythosAvailable) }
         val model = valid(picks.model) ?: valid(defaults.model(provider)) ?: "default"
-        val effort = (picks.effort ?: defaults.effort).takeIf { it in efforts(provider, model) } ?: "default"
-        return RunSelection(provider, model, effort)
+        fun tier(effort: String) = effort.takeIf { it in efforts(provider, model) } ?: "default"
+        return RunSelection(
+            provider,
+            model,
+            tier(picks.effort ?: defaults.effort),
+            tier(picks.executionEffort ?: defaults.executionEffort),
+        )
     }
 }

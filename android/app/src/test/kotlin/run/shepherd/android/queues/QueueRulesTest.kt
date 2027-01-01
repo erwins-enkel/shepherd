@@ -105,6 +105,10 @@ class QueueRulesTest {
             IssueFilterSettingsPatch(scope = IssueFilterSettingsPatch.Scope.all),
             IssueFilterRules.patch(before, before.copy(scope = Scope.all)),
         )
+        assertEquals(
+            IssueFilterSettingsPatch(hideActive = true, hideSubIssues = true, hideBlocked = true),
+            IssueFilterRules.patch(before, before.copy(hideActive = true, hideSubIssues = true, hideBlocked = true)),
+        )
         val reset = IssueFilterRules.reset(before)
         assertEquals(filter(Scope.mine_unassigned), reset)
         assertEquals(

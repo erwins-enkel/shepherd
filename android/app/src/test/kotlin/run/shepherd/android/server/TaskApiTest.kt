@@ -15,6 +15,7 @@ import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
+import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.client.shepherdApi
 import run.shepherd.android.herd.sessionJson
@@ -97,6 +98,33 @@ class TaskApiTest {
         }
         server.close()
         assertEquals(StartResult.Failed(StartProblem.NotReached(ServerProblem.Unreachable)), create())
+    }
+
+    @Test
+    fun `a cancelled start is no refusal`() {
+        assertEquals(StartProblem.Canceled, failure(409, """{"error":"spawn canceled","code":"spawn_canceled"}"""))
+    }
+
+    @Test
+    fun `only the server can say that there was something to cancel`() {
+        fun cancel(code: Int, body: String): Boolean {
+            server.on("POST /api/spawns/spawn-1/cancel", code, body)
+            return runBlocking { api().cancel("spawn-1") }
+        }
+        assertEquals(true, cancel(200, """{"canceled":true}"""))
+        assertEquals(false, cancel(200, """{"canceled":false}"""))
+        assertEquals(false, cancel(404, refusal("no such spawn in flight")))
+        for ((code, body) in listOf(404 to "<html>hotel wifi</html>", 502 to "bad gateway"))
+            assertFailsWith<ServerProblemException>("$code") { cancel(code, body) }
+    }
+
+    @Test
+    fun `commands are asked for by CLI`() {
+        server.on("GET /api/commands", 200, """{"commands":[{"name":"ship","description":"","scope":"project","invocations":{"codex":"${'$'}ship"}}]}""")
+        val commands = runBlocking { api().commands("/repos/a", AgentProvider.codex) }
+        assertEquals("\$ship", commands.single().invocations?.get("codex"))
+        val asked = server.requests().single().second.url
+        assertEquals("/repos/a" to "codex", asked.queryParameter("repo") to asked.queryParameter("provider"))
     }
 
     private fun file(size: Int): File = folder.newFile().apply { writeBytes(ByteArray(size) { 7 }) }

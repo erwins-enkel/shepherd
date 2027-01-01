@@ -1016,6 +1016,9 @@ components:
         codexLaunchId:
           type: string
           description: Id Shepherd gave the Codex launch; empty or absent when it launched without one.
+        manualStepsAckedAt:
+          type: integer
+          description: When the operator acknowledged the manual steps that are due before the merge; null while nobody has.
       required:
         - id
         - desig

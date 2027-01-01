@@ -40,13 +40,15 @@ class SessionFeedTest {
     private val feed = connection.feed
 
     private val maps =
-        listOf("git", "activity", "reviews", "working-blocked", "blocks", "plan-gates", "recaps", "queues").map { "GET /api/$it" }
+        listOf("git", "activity", "reviews", "working-blocked", "blocks", "plan-gates", "recaps", "queues", "claude-alive", "review-feedback/pending")
+            .map { "GET /api/$it" }
 
     @BeforeTest
     fun setUp() {
         server.acceptEvents()
         sessions("s1", "s2")
         for (route in maps) server.on(route, 200, "{}")
+        for (route in listOf("automerge", "manual-steps/outstanding")) server.on("GET /api/$route", 200, "[]")
         for (route in listOf("reviews", "plan-gates")) server.on("GET /api/$route/inflight", 200, "[]")
     }
 
@@ -265,6 +267,50 @@ class SessionFeedTest {
         server.on("GET /api/blocks", 200, """{"s1":{"shape":"menu","options":[],"tail":[]}}""")
         socket.send("held:changed", """{"count":1}""")
         await("blocked") { "s1" in it.herd.blocks }
+    }
+
+    private val comment =
+        """{"id":"c1","kind":"ic","author":"r1","isBot":false,"body":"","createdAt":1,"status":"pending","sentAt":null,"sentBy":null}"""
+
+    @Test
+    fun `comments that were sent during a read don't come back with its answer`() {
+        val (socket, _) = live()
+        val (asked, go) =
+            stall("GET /api/review-feedback/pending", 200, """{"s1":{"items":[$comment],"autoPaused":false}}""")
+        feed.refresh()
+        asked.arrive()
+        socket.send("session:review-feedback", """{"id":"s1","pending":[],"autoPaused":false}""")
+        // Proof that the frame is through.
+        socket.send("session:status", """{"id":"s1","status":"blocked"}""")
+        await("blocked") { it.herd.sessions.first().status == SessionStatus.blocked }
+        go.countDown()
+        assertEquals(emptyMap(), await("read") { !it.refreshing }.herd.reviewComments)
+    }
+
+    @Test
+    fun `comments stay when reading them fails, and are unknown until it works once`() {
+        server.on("GET /api/review-feedback/pending", 500)
+        val (_, first) = live()
+        assertNull(first.herd.reviewComments)
+        assertFalse(first.incomplete, "the list doesn't show them")
+        server.on("GET /api/review-feedback/pending", 200, """{"s1":{"items":[$comment],"autoPaused":false}}""")
+        feed.refresh()
+        await("comments") { it.herd.reviewComments?.size == 1 && !it.refreshing }
+        server.on("GET /api/review-feedback/pending", 500)
+        feed.refresh()
+        await("refreshing") { it.refreshing }
+        assertEquals(setOf("s1"), await("done") { !it.refreshing }.herd.reviewComments?.keys)
+    }
+
+    @Test
+    fun `owed steps are read again when one was ticked`() {
+        val (socket, _) = live()
+        val record =
+            """{"sessionId":"s1","desig":"T","repoPath":"/a","prNumber":7,"prTitle":"Ship","steps":[],"trackingIssueUrl":null,
+                "trackingIssueNumber":null,"createdAt":1,"updatedAt":1,"clearedAt":null}"""
+        server.on("GET /api/manual-steps/outstanding", 200, "[$record]")
+        socket.send("post-merge-steps:changed", "{}")
+        await("owed") { it.herd.owedSteps?.keys == setOf("s1") }
     }
 
     @Test

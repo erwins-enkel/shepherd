@@ -170,6 +170,18 @@ class DecommissionTest {
     }
 
     @Test
+    fun `a merge that failed without saying when is read again like a lost one`() = runTest {
+        val bench =
+            asked(openPr()) {
+                server.merged = Written.Done(MergeStep.Unclear("boom"))
+                server.gitAfter = { server.git = git(PrState.merged) }
+            }
+        confirm(bench, PrChoice.Merge)
+        assertEquals(listOf("merge"), bench.server.calls)
+        assertTrue(bench.end.settled)
+    }
+
+    @Test
     fun `an unconfirmed step with an unreadable pull request offers only to keep it, until it is read`() = runTest {
         val bench =
             asked(openPr()) {

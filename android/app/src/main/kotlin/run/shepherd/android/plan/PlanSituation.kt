@@ -6,8 +6,7 @@ import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.herd.PlanGateChip
 import run.shepherd.android.herd.Reviewer
-import run.shepherd.android.prompts.PromptCard
-import run.shepherd.android.prompts.requests
+import run.shepherd.android.prompts.takesEnter
 import run.shepherd.android.server.FeedState
 
 /** What the session list says about one session's plan and queue right now. */
@@ -33,13 +32,12 @@ data class PlanSituation(
         fun of(feed: FeedState, id: String): PlanSituation? {
             val herd = feed.herd
             val session = herd.sessions.firstOrNull { it.id == id } ?: return null
-            val block = herd.blocks[id]
             return PlanSituation(
                 session,
                 herd.planGates[id],
                 herd.planReviewRunning[id],
                 writable = feed.live && session.archivedAt == null && session.status != SessionStatus.archived,
-                prompting = block.requests().isNotEmpty() || PromptCard.of(block)?.takesKeys == true,
+                prompting = herd.blocks[id].takesEnter(),
                 herd.queues?.get(id),
                 herd.queueNews[id] ?: 0,
             )

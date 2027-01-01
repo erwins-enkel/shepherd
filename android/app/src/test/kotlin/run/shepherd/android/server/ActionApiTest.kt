@@ -12,6 +12,8 @@ import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import run.shepherd.android.api.models.ComposeReplaceRequest
 import run.shepherd.android.api.models.MergeConfirmation
+import run.shepherd.android.api.models.MergeMethod
+import run.shepherd.android.api.models.PrReviewTrigger
 import run.shepherd.android.api.models.PrState
 import run.shepherd.android.api.models.RelaunchRequest
 import run.shepherd.android.client.shepherdApi
@@ -99,7 +101,12 @@ class ActionApiTest {
                 Written.Done(MergeStep.InProgress),
                 fails(merge, """{"error":"x","code":"$code"}""") { merge("s1", MergeConfirmation()) },
             )
-        assertEquals(Written.Lost, fails(merge, plain) { merge("s1", MergeConfirmation()) })
+        assertEquals(
+            Written.Done(MergeStep.Unclear("boom")),
+            fails(merge, plain) { merge("s1", MergeConfirmation()) },
+        )
+        assertEquals(Written.Lost, fails(merge, "<html/>") { merge("s1", MergeConfirmation()) })
+        assertEquals(refused, fails("POST $s1/review-pr", plain) { review("s1") })
         assertEquals(Written.Lost, fails("POST $s1/git/close", plain) { close("s1") })
         assertEquals(Written.Lost, fails("POST $s1/interrupt", plain) { stop("s1") })
     }
@@ -111,6 +118,54 @@ class ActionApiTest {
         assertEquals("""{"deleteBranch":true,"confirm":{"headSha":"h"}}""", body())
         server.on("POST $s1/git/merge", 409, """{"error":"x","code":"merge_confirm_stale"}""")
         assertEquals(Written.Refused("merge_confirm_stale", "x"), call { merge("s1", MergeConfirmation()) })
+        call { merge("s1", MergeConfirmation(), MergeMethod.squash, deleteBranch = false) }
+        assertEquals("""{"method":"squash","deleteBranch":false,"confirm":{}}""", body())
+    }
+
+    @Test
+    fun `review comments are refused in their own way`() {
+        val send = "POST $s1/review-feedback/send"
+        server.on(send, 200, """{"sent":true}""")
+        assertEquals(Written.Done(Unit), call { sendComments("s1", listOf("a")) })
+        assertEquals("""{"ids":["a"]}""", body())
+        server.on(send, 409, """{"sent":false,"reason":"busy"}""")
+        assertEquals(Written.Refused("busy"), call { sendComments("s1", listOf("a")) })
+        server.on(send, 409, refusal("remote_unsupported"))
+        assertEquals(Written.Refused(null, "remote_unsupported"), call { sendComments("s1", listOf("a")) })
+        server.on(send, 409, "<html/>")
+        assertEquals(Written.Lost, call { sendComments("s1", listOf("a")) })
+        server.on("POST $s1/review-feedback/dismiss", 200, """{"ok":true}""")
+        assertEquals(Written.Done(Unit), call { dismissComments("s1", listOf("a", "b")) })
+        assertEquals("""{"ids":["a","b"]}""", body())
+    }
+
+    @Test
+    fun `a sign-off names its head, and is told when that is an old one`() {
+        val route = "POST $s1/signoff-protected-paths"
+        server.on(route, 200, """{"ok":true}""")
+        assertEquals(Written.Done(Unit), call { signOff("s1", "h") })
+        assertEquals("""{"headSha":"h"}""", body())
+        val old = "headSha is not the PR's current head"
+        server.on(route, 409, refusal(old))
+        assertEquals(Written.Refused(HEAD_MOVED, old), call { signOff("s1", "h") })
+        server.on(route, 404, refusal("session not found"))
+        assertEquals(Written.Refused(null, "session not found"), call { signOff("s1", "h") })
+    }
+
+    @Test
+    fun `reviews, steps and artifacts`() {
+        server.on("POST $s1/review-pr", 202, """{"ok":true,"status":"skipped"}""")
+        assertEquals(Written.Done(PrReviewTrigger.skipped), call { review("s1") })
+        server.on("POST $s1/ack-manual-steps", 200, """{"ok":true}""")
+        assertEquals(Written.Done(Unit), call { acknowledgeSteps("s1") })
+        val record =
+            """{"sessionId":"s1","desig":"T","repoPath":"/a","prNumber":7,"prTitle":"Ship","steps":[],"trackingIssueUrl":null,
+                "trackingIssueNumber":null,"createdAt":1,"updatedAt":1,"clearedAt":null}"""
+        server.on("POST /api/manual-steps/s1/steps/one", 200, record)
+        assertEquals(Written.Done(Unit), call { tickStep("s1", "one", true) })
+        assertEquals("""{"done":true}""", body())
+        server.on("PUT $s1/artifacts/hidden", 200, """{"id":"s1","artifacts":[],"hiddenAt":1}""")
+        assertEquals(Written.Done(Unit), call { hideArtifacts("s1") })
     }
 
     @Test

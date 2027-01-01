@@ -14,6 +14,7 @@ import run.shepherd.android.api.models.Session
 import run.shepherd.android.herd.Words
 import run.shepherd.android.herd.words
 import run.shepherd.android.server.ActionServer
+import run.shepherd.android.server.SendProblem
 import run.shepherd.android.server.ServerProblemException
 import run.shepherd.android.server.SessionFeed
 import run.shepherd.android.server.Written
@@ -68,6 +69,9 @@ class SessionActions(
     private val replacedBy: suspend (Session, Feedback) -> Unit,
     private val scope: CoroutineScope,
     newId: () -> String,
+    pullRequest: () -> PrSituation?,
+    /** Types into the agent's prompt. See [PrFollowUp] for when the server starts the agent for it. */
+    steer: suspend (text: String) -> SendProblem?,
 ) {
     private val lane = ActionLane(current, refresh, scope)
 
@@ -79,6 +83,8 @@ class SessionActions(
 
     val end = Decommission(id, server, lane) { depart(Departure.Ended) }
     val continueWith = ContinueWith(id, server, lane, newId)
+    val merge = PrMerge(id, server, lane, pullRequest) { depart(Departure.Ended) }
+    val followUp = PrFollowUp(id, server, steer, lane, pullRequest)
 
     val busy: Boolean
         get() = lane.busy
@@ -122,6 +128,7 @@ class SessionActions(
         departure = null
         lane.leave()
         end.leave()
+        merge.leave()
     }
 
     fun dismissFeedback() {
@@ -198,7 +205,10 @@ class SessionActions(
                 ActionSheet.Relaunch -> lane.ready(SessionAction.Relaunch) != null && relaunch?.valid == true
                 ActionSheet.RelaunchTrusted -> lane.ready(SessionAction.RelaunchTrusted) != null
                 ActionSheet.ContinueWith -> lane.ready(SessionAction.ContinueWith) != null
+                // These have their own rules.
                 ActionSheet.End,
+                ActionSheet.Merge,
+                ActionSheet.Comments,
                 null -> false
             }
 
@@ -217,6 +227,8 @@ class SessionActions(
             ActionSheet.RelaunchTrusted -> relaunch(RelaunchRequest(sandboxProfile = SandboxProfile.trusted))
             ActionSheet.ContinueWith -> continueWith.confirm()
             ActionSheet.End,
+            ActionSheet.Merge,
+            ActionSheet.Comments,
             null -> Unit
         }
     }
@@ -321,6 +333,7 @@ class ServerActions(
     private val scope: CoroutineScope,
     private val now: () -> Long,
     private val newId: () -> String,
+    private val steer: suspend (id: String, text: String) -> SendProblem?,
 ) {
     private val sessions = mutableMapOf<String, SessionActions>()
 
@@ -339,6 +352,8 @@ class ServerActions(
                 },
                 scope,
                 newId,
+                { PrSituation.of(feed.state.value, id, now()) },
+                { steer(id, it) },
             )
         }
 }

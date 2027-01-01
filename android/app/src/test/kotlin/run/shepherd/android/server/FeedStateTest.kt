@@ -163,6 +163,69 @@ class FeedStateTest {
     }
 
     @Test
+    fun `an acknowledgement of the manual steps comes with its event, and goes when steps are added`() {
+        val acked = patched("manual-steps", """"manualSteps":[{"text":"x"}],"manualStepsAckedAt":5""")
+        assertEquals(5, acked.manualStepsAckedAt)
+        assertEquals(5, patched("manual-steps", """"manualSteps":[]""", acked).manualStepsAckedAt)
+        assertNull(patched("manual-steps", """"manualSteps":[],"manualStepsAckedAt":null""", acked).manualStepsAckedAt)
+    }
+
+    @Test
+    fun `artifacts are replaced as a whole`() {
+        val artifact =
+            """{"url":"https://claude.ai/artifact/a","title":"A","versions":1,"firstSeenAt":1,"updatedAt":1,"toolUseId":null}"""
+        val shown = patched("artifacts", """"artifacts":[$artifact]""")
+        assertEquals(listOf("A"), shown.artifacts?.map { it.title })
+        assertEquals(emptyList(), patched("artifacts", """"artifacts":[]""", shown).artifacts)
+    }
+
+    private fun comment(id: String) =
+        """{"id":"$id","kind":"ic","author":"r1","isBot":false,"body":"","createdAt":1,"status":"pending","sentAt":null,"sentBy":null}"""
+
+    private fun HerdData.comments(ids: List<String>, paused: Boolean) =
+        on("review-feedback", """{"id":"s1","pending":${ids.map(::comment)},"autoPaused":$paused}""")
+
+    @Test
+    fun `review comments are replaced as a whole, and a pause stays without one`() {
+        val read = herd.copy(reviewComments = emptyMap())
+        val two = read.comments(listOf("a", "b"), false)
+        assertEquals(listOf("a", "b"), two.reviewComments?.get("s1")?.items?.map { it.id })
+        assertEquals(listOf("b"), two.comments(listOf("b"), false).reviewComments?.get("s1")?.items?.map { it.id })
+        assertEquals(emptyMap(), two.comments(emptyList(), false).reviewComments)
+        assertEquals(true, two.comments(emptyList(), true).reviewComments?.get("s1")?.autoPaused)
+    }
+
+    @Test
+    fun `what was never read doesn't look read because of one event`() {
+        assertNull(herd.comments(listOf("a"), false).reviewComments)
+        assertNull(herd.on("claude-alive", """{"id":"s1","claudeAlive":true}""").agentAlive)
+        assertNull(herd.after(autoMerge("[]")).autoMerge)
+    }
+
+    private fun autoMerge(waiting: String) =
+        StreamEvent.Frame(
+            "automerge:status",
+            ShepherdJson.parseToJsonElement(
+                """{"repoPath":"/repos/a","enabled":true,"state":null,"detail":null,"sessionId":null,"waiting":$waiting}"""
+            ),
+        )
+
+    @Test
+    fun `the server's own merging is known by repository`() {
+        val wait = """{"sessionId":"s1","code":"protected_paths","files":["a.yml"],"headSha":"h"}"""
+        val waiting = herd.copy(autoMerge = emptyMap()).after(autoMerge("[$wait]"))
+        assertEquals("h", waiting.autoMerge?.get("/repos/a")?.waiting?.single()?.headSha)
+        assertEquals(emptyList(), waiting.after(autoMerge("[]")).autoMerge?.get("/repos/a")?.waiting)
+        assertEquals(setOf("/repos/a"), waiting.pruned().autoMerge?.keys)
+    }
+
+    @Test
+    fun `an agent's process follows its event`() {
+        val gone = herd.copy(agentAlive = mapOf("s1" to true)).on("claude-alive", """{"id":"s1","claudeAlive":false,"liveness":"husk"}""")
+        assertEquals(mapOf("s1" to false), gone.agentAlive)
+    }
+
+    @Test
     fun `unknown sessions and events change nothing`() {
         assertSame(herd, herd.on("status", """{"id":"gone","status":"running"}"""))
         assertSame(herd, herd.on("from-the-future", """{"id":"s1"}"""))

@@ -29,7 +29,11 @@ import run.shepherd.android.herd.Reviewer
 private typealias Install = (HerdData) -> HerdData
 
 /** One of the reads that together make up the list. */
-private enum class Part(val read: suspend (DefaultApi) -> Install) {
+private enum class Part(
+    val read: suspend (DefaultApi) -> Install,
+    /** The list needs it, not only the session's own screen. */
+    val listed: Boolean = true,
+) {
     /** Without those of connected machines, which come with their host: the list doesn't show them yet. */
     Sessions(part({ listSessions() }) { all -> copy(sessions = all.filter { it.host == null }) }),
     Git(part({ gitStates() }) { copy(git = it) }),
@@ -46,6 +50,13 @@ private enum class Part(val read: suspend (DefaultApi) -> Install) {
     ),
     Recaps(part({ listRecaps() }) { copy(recaps = it) }),
     Queues(part({ listBuildQueues() }) { withQueues(it) }),
+    ReviewComments(part({ listPendingReviewFeedback() }) { copy(reviewComments = it) }, listed = false),
+    AutoMerge(part({ listAutomerge() }) { all -> copy(autoMerge = all.associateBy { it.repoPath }) }, listed = false),
+    AgentAlive(part({ claudeAliveStates() }) { copy(agentAlive = it) }, listed = false),
+    OwedSteps(
+        part({ listOutstandingManualSteps() }) { all -> copy(owedSteps = all.associateBy { it.sessionId }) },
+        listed = false,
+    ),
 }
 
 /** @throws ServerProblemException or [SignInExpiredException] from the read it returns */
@@ -190,10 +201,7 @@ internal constructor(
         // Left over from a connection that was given up; the next one reads everything again.
         if (!connected) return
         when (frame.name) {
-            in REREAD -> {
-                read(Part.WorkingBlocked)
-                read(Part.Blocks)
-            }
+            in REREAD -> REREAD.getValue(frame.name).forEach(::read)
             "spawn:progress" -> progress(frame)?.let(mutableSpawns::tryEmit)
             else -> apply(frame)
         }
@@ -264,7 +272,7 @@ internal constructor(
                 loaded = true,
                 live = live,
                 problem = if (live) null else before.problem,
-                incomplete = everRead.size < Part.entries.size,
+                incomplete = Part.entries.any { it.listed && it !in everRead },
                 refreshing = before.refreshing && !settled,
             )
     }
@@ -288,7 +296,14 @@ internal constructor(
     }
 
     private companion object {
-        /** They only say that something about blocked sessions changed. */
-        val REREAD = setOf("session:hold", "held:changed")
+        /** They only say that something changed. */
+        val REREAD =
+            setOf(Part.WorkingBlocked, Part.Blocks).let { blocked ->
+                mapOf(
+                    "session:hold" to blocked,
+                    "held:changed" to blocked,
+                    "post-merge-steps:changed" to setOf(Part.OwedSteps),
+                )
+            }
     }
 }

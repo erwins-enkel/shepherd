@@ -28,6 +28,7 @@ import run.shepherd.android.prompts.ServerPrompts
 import run.shepherd.android.push.PushPhone
 import run.shepherd.android.push.PushRegistration
 import run.shepherd.android.push.PushStore
+import run.shepherd.android.queues.ServerQueues
 import run.shepherd.android.steers.ServerSteers
 import run.shepherd.android.task.DraftStore
 import run.shepherd.android.task.NewTask
@@ -129,16 +130,29 @@ class ServerConnection(
     /** Used from the main thread only. */
     val plans by lazy { ServerPlans(PlanApi(api, once) { signInExpired() }, sessions, feed, mainScope) }
 
+    private val actionApi = ActionApi(api, once, slow) { signInExpired() }
+
     /** Used from the main thread only. */
     val actions by lazy {
         ServerActions(
-            ActionApi(api, once, slow) { signInExpired() },
+            actionApi,
             feed,
             profile.name,
             mainScope,
             System::currentTimeMillis,
             newId = { UUID.randomUUID().toString() },
             steer = { id, text -> sessions.reply(id, text, resume = false) },
+        )
+    }
+
+    /** Used from the main thread only. */
+    val queues by lazy {
+        ServerQueues(
+            QueueApi(api, once, slow, actionApi) { signInExpired() },
+            feed.state.map { it.live },
+            feed.news,
+            list = feed::add,
+            scope = mainScope,
         )
     }
 

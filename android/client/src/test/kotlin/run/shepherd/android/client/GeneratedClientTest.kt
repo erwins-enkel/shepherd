@@ -113,6 +113,19 @@ class GeneratedClientTest {
         assertFailsWith<SerializationException> { runBlocking { api.createSessionResult(request) } }
     }
 
+    @Test
+    fun `recommendations that were never computed are an answer without a body`() = runBlocking<Unit> {
+        answer(200, "null")
+        val never = api.peekUpNext()
+        assertEquals(200 to null, never.code() to never.body())
+
+        answer(200, """{"generatedAt":5,"sections":[],"repoCount":1,"fallback":null,"failedRepoCount":0}""")
+        assertEquals(5, api.peekUpNext().body()?.generatedAt)
+
+        answer(200, "<html>")
+        assertFailsWith<SerializationException> { runBlocking { api.peekUpNext() } }
+    }
+
     private fun sessionJson(status: String) =
         """
         {"id":"s1","desig":"TASK-01","name":"session","prompt":"do the thing",

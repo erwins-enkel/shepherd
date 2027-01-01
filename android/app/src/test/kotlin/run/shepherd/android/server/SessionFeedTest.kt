@@ -131,6 +131,17 @@ class SessionFeedTest {
     }
 
     @Test
+    fun `what changed outside the list is counted`() = runBlocking {
+        val (socket, _) = live()
+        assertEquals(emptyMap(), feed.news.value)
+        repeat(2) { socket.send("upnext:changed", """{"version":"a","computedAt":1}""") }
+        socket.send("session:status", """{"id":"s1","status":"blocked"}""")
+        socket.send("session:archived", """{"id":"s1"}""")
+        val news = withTimeout(5_000) { feed.news.first { SessionFeed.SESSION_ARCHIVED in it } }
+        assertEquals(mapOf("upnext:changed" to 2L, "session:archived" to 1L), news)
+    }
+
+    @Test
     fun `the socket opens before anything is read`() {
         live()
         assertEquals("GET /events", server.requests().first().first)

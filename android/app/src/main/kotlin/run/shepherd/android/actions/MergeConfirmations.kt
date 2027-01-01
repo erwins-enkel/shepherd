@@ -5,6 +5,7 @@ import run.shepherd.android.api.models.ChecksState
 import run.shepherd.android.api.models.ForgeKind
 import run.shepherd.android.api.models.GitState
 import run.shepherd.android.api.models.MergeConfirmation
+import run.shepherd.android.api.models.MergeResponsibility
 import run.shepherd.android.api.models.MergeStateStatus
 import run.shepherd.android.api.models.PrHandoff
 import run.shepherd.android.api.models.PrState
@@ -14,20 +15,23 @@ import run.shepherd.android.herd.words
 
 /** Whether a pull request can be merged, and what the operator confirms (`MergeConfirmationRules.swift`). */
 object MergeConfirmations {
-    fun payload(git: GitState) =
+    fun payload(git: GitState) = payload(git.headSha, git.baseRefName, git.mergeGate)
+
+    /** [gate] says whose turn it is; null when it is the operator's own. */
+    fun payload(headSha: String?, baseRefName: String?, gate: MergeResponsibility?) =
         MergeConfirmation(
-            headSha = git.headSha,
-            baseRefName = git.baseRefName,
+            headSha = headSha,
+            baseRefName = baseRefName,
             handoff =
-                when (git.mergeGate?.handoff) {
+                when (gate?.handoff) {
                     PrHandoff.reviewer -> MergeConfirmation.Handoff.reviewer
                     PrHandoff.merger -> MergeConfirmation.Handoff.merger
                     // The server compares it with its own and refuses what doesn't match.
                     PrHandoff.unknown_default_open_api,
                     null -> null
                 },
-            handoffWho = git.mergeGate?.handoffWho,
-            reviewBlockBy = git.mergeGate?.reviewBlockBy,
+            handoffWho = gate?.handoffWho,
+            reviewBlockBy = gate?.reviewBlockBy,
         )
 
     fun available(git: GitState?): Boolean {
@@ -44,8 +48,10 @@ object MergeConfirmations {
     fun isTakeover(git: GitState?): Boolean = git?.mergeGate?.handoff != null || git?.mergeGate?.reviewBlockBy != null
 
     /** Whose turn it is. */
-    fun notices(git: GitState?): List<Words> {
-        val gate = git?.mergeGate ?: return emptyList()
+    fun notices(git: GitState?): List<Words> = notices(git?.mergeGate)
+
+    fun notices(gate: MergeResponsibility?): List<Words> {
+        if (gate == null) return emptyList()
         val who = gate.handoffWho
         return listOfNotNull(
             when {

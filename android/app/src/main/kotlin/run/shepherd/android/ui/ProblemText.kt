@@ -117,6 +117,7 @@ fun problemText(problem: StartProblem, machine: String? = null): String =
             if (machine != null) stringResource(R.string.newtask_runon_unknown, machine)
             else stringResource(R.string.android_newtask_may_have_started)
         StartProblem.Interrupted -> stringResource(R.string.android_newtask_interrupted)
+        StartProblem.Canceled -> stringResource(R.string.newtask_spawn_canceled)
         StartProblem.SignInExpired -> stringResource(R.string.android_signin_expired)
     }
 

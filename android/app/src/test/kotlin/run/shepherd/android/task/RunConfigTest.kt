@@ -35,6 +35,36 @@ class RunConfigTest {
     }
 
     @Test
+    fun `the effort after the plan comes from the repo, else from the server`() {
+        fun effort(own: String?, global: String?, picks: RunPicks = RunPicks()) =
+            selected(RunConfig.defaults(globalSettings(execution = global), repoConfig(execution = own)), picks).executionEffort
+        assertEquals("low", effort("low", "high"))
+        assertEquals("high", effort("inherit", "high"))
+        assertEquals("high", effort(null, "high"))
+        assertEquals("default", effort("default", "high"))
+        // An older server.
+        assertEquals("default", effort(null, null))
+        // A pick stays when the defaults come.
+        assertEquals("xhigh", effort("low", null, RunPicks(executionEffort = "xhigh")))
+        // Claude has no such tier.
+        assertEquals("ultra", effort(null, null, RunPicks(codex, "gpt-6-astra", executionEffort = "ultra")))
+        assertEquals("default", effort(null, null, RunPicks(claude, executionEffort = "ultra")))
+    }
+
+    @Test
+    fun `Codex is suggested while Claude would be held back and both are ready`() {
+        assertEquals(codex, RunConfig.suggestedProvider(claude, diagnosticsOf(), claudeHeld = true))
+        assertEquals(claude, RunConfig.suggestedProvider(claude, diagnosticsOf(), claudeHeld = false))
+        assertEquals(codex, RunConfig.suggestedProvider(codex, diagnosticsOf(), claudeHeld = true))
+        assertEquals(codex, RunConfig.suggestedProvider(codex, null, claudeHeld = false))
+        assertEquals(claude, RunConfig.suggestedProvider(claude, null, claudeHeld = true))
+        for (state in listOf(null, "optional", "warning", "error", "from the future")) {
+            assertEquals(claude, RunConfig.suggestedProvider(claude, diagnosticsOf(claude = state), claudeHeld = true), state)
+            assertEquals(claude, RunConfig.suggestedProvider(claude, diagnosticsOf(codex = state), claudeHeld = true), state)
+        }
+    }
+
+    @Test
     fun `only claude and codex pin a repo`() {
         assertNull(RunConfig.pinnedProvider("inherit"))
         assertNull(RunConfig.pinnedProvider(null))

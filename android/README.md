@@ -197,7 +197,21 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   text asks to check the list first.
 - **`StartProblem`** separates "refused", "not reached", "may have started" and "interrupted" (it may
   be running, but its key is used up). All of them keep the
-  prompt and the attachments. A held task isn't a failure and isn't a session.
+  prompt and the attachments. A held task isn't a failure and isn't a session; it waits in the Next view, and
+  the form leads there.
+- **Cancelling** only asks the server. The answer to the start says what became of it: `Canceled` (nothing runs,
+  its key is used up), or a session if the agent came first. Starts on another machine can't be cancelled here.
+- **What isn't picked follows the repo.** `RunConfig` resolves CLI, model and both efforts, and what it resolves is
+  sent, picked or not: the server has no default of its own for the effort after the plan. Sandbox, plan gate and
+  autopilot are sent only when picked (the last two are off without planned code); `Sandbox` resolves the profile only
+  to show it. The effort after the plan counts only for code with a plan gate. While the server would hold Claude back
+  and both CLIs are ready, Codex replaces the global default, never a pick or the repo's CLI, and never where the
+  operator picked a sandbox: the server runs Codex without one, and the form says so.
+- **Commands** (`Commands`): typing `/` or `$` lists those of Claude or Codex, `#` the issues. Claude's command
+  goes to the front of the prompt, Codex's to the cursor. Unlike on the iPhone, one picked from the button keeps
+  what is written. A command only one CLI knows holds that CLI while it is in the prompt, before any pick.
+- **The issue list** applies the operator's saved filter itself (`IssueFilter`), with the server's rules.
+  `ServerQueues` owns the filter for this and the Next view. Author and labels aren't saved.
 - **Attachments are copied at once** into `noBackupFilesDir`, because access to a picked file ends with
   the process. Start stays blocked until every upload is done.
 - **Drafts** are stored per server (`SavedDrafts`) until the task starts, the draft is discarded or the

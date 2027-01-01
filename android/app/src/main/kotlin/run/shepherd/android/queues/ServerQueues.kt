@@ -111,7 +111,11 @@ class ServerQueues(
     /** How many screens show each of them: beside the finished sessions, one of them may be open. */
     private val showing = mutableMapOf<HerdLens, Int>()
 
-    private fun shown(): List<Shown<*>> = showing.keys.flatMap(::sources).distinct()
+    /** How many screens show only the filter. */
+    private var showingFilter = 0
+
+    private fun shown(): List<Shown<*>> =
+        (showing.keys.flatMap(::sources) + listOf(savedFilter).filter { showingFilter > 0 }).distinct()
 
     /** Nothing is sent without a connection: what is on the screen may be out of date. */
     var live by mutableStateOf(false)
@@ -160,6 +164,17 @@ class ServerQueues(
         if (lens == HerdLens.Open) onward = null
         if (lens == HerdLens.Next) compute = false
         (sources(lens) - shown().toSet()).forEach { it.rest() }
+    }
+
+    /** A screen uses the filter by itself. It calls [hideFilter] when it goes. */
+    fun showFilter() {
+        showingFilter++
+        savedFilter.read()
+    }
+
+    fun hideFilter() {
+        showingFilter--
+        if (savedFilter !in shown()) savedFilter.rest()
     }
 
     /** What the operator asks for by pulling the list down. */
@@ -473,6 +488,14 @@ class ServerQueues(
 
     val filter: IssueFilterSettings?
         get() = wantedFilter ?: savedFilter.value
+
+    /** Nothing was heard of it yet, neither the filter nor a problem. */
+    val filterLoading: Boolean
+        get() = !savedFilter.loaded && savedFilter.problem == null
+
+    /** It couldn't be read, so it isn't known what it hides. */
+    val filterUnread: Boolean
+        get() = !savedFilter.loaded && savedFilter.problem != null
 
     fun filter(to: IssueFilterSettings) {
         val from = savedFilter.value ?: return

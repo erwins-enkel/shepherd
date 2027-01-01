@@ -10930,5 +10930,9 @@
   "android_held_issue_dropped": "Ein anderes Repo löst die Verknüpfung mit Issue #{number}.",
   "android_owed_pasted": "Die Schritte stehen im Eingabefeld von {desig}, wurden aber nicht abgeschickt. Öffne die Session und sende sie ab.",
   "android_owed_sent": "Die offenen Schritte sind bei {desig}. Der Autopilot der Session ist aus: Vor riskanten Schritten fragt sie dich.",
-  "android_held_changed": "Diese Aufgabe wurde inzwischen anderswo geändert. Mit dem Speichern ersetzt du das durch deine Eingaben hier."
+  "android_held_changed": "Diese Aufgabe wurde inzwischen anderswo geändert. Mit dem Speichern ersetzt du das durch deine Eingaben hier.",
+  "android_newtask_filter_unread": "Dein Issue-Filter konnte nicht geladen werden. Es werden alle offenen Issues angezeigt.",
+  "android_newtask_command_cli": "Nur {cli} kennt {command}. Entferne es aus dem Prompt, um eine andere Coding-CLI zu wählen.",
+  "android_newtask_held_open": "Zurückgehaltene Aufgaben anzeigen",
+  "android_newtask_filter_repo_exception": "Die Ausnahme für dieses Repo in deinem Standardfilter blendet seine Issues aus. Ändern kannst du sie in der Ansicht „Nächstes“ unter Filter › Ausnahmen pro Repo."
 }

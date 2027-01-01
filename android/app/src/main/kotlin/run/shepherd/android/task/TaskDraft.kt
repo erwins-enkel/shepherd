@@ -12,6 +12,7 @@ import run.shepherd.android.api.models.CreateSessionRequest
 import run.shepherd.android.api.models.Effort
 import run.shepherd.android.api.models.Issue
 import run.shepherd.android.api.models.IssueRef
+import run.shepherd.android.api.models.SandboxProfile
 import run.shepherd.android.api.models.SessionHost
 import run.shepherd.android.api.models.TaskTarget
 import run.shepherd.android.client.ShepherdJson
@@ -74,6 +75,10 @@ data class TaskDraft(
     /** Null leaves it to the server to read them from the task. */
     val requirements: List<Capability>? = null,
     val versions: PromptVersions? = null,
+    val sandboxProfile: SandboxProfile? = null,
+    val executionEffort: String? = null,
+    /** The last command picked, if only one CLI knows it. */
+    val command: CommandPin? = null,
 ) {
     /** Whether there is something to lose. */
     val hasContent: Boolean
@@ -82,12 +87,24 @@ data class TaskDraft(
     /** Without the issue, and without the prompt if that only came from it. */
     fun unlinked(): TaskDraft = copy(issue = null, prompt = prompt.takeIf { it != issue?.prompt }.orEmpty())
 
+    /**
+     * A model belongs to a CLI, so picking one settles that too. Codex runs unconfined, so it never stands in where the
+     * operator picked a sandbox.
+     */
+    val followsProvider: Boolean
+        get() = provider == null && model == null && (sandboxProfile == null || sandboxProfile == SandboxProfile.trusted)
+
+    /** The only CLI that knows the command in the prompt. */
+    val commandProvider: AgentProvider?
+        get() = command?.takeIf { it.token in prompt.split(Regex("""\s+""")) }?.provider
+
     val taskMode: TaskMode
         get() = mode ?: TaskMode.of(prompt)
 
     /**
      * Plan gate and autopilot are sent only when picked: the server knows the repo's own setting. Without planned
-     * code there is nothing for them to guard. [machine] is null for Automatic.
+     * code there is nothing for them to guard. The sandbox follows the same rule, as far as the mode allows it.
+     * [machine] is null for Automatic.
      */
     fun request(
         repo: String,
@@ -104,6 +121,8 @@ data class TaskDraft(
             agentProvider = run.provider,
             model = run.model?.takeIf { it != "default" },
             effort = Effort.entries.firstOrNull { it.value == run.effort },
+            executionEffort = Effort.entries.firstOrNull { it.value == run.executionEffort },
+            sandboxProfile = Sandbox.picked(sandboxProfile, taskMode),
             images = attachments.mapNotNull { it.path }.ifEmpty { null },
             attachmentNames = attachments.filter { it.path != null }.map { it.name }.ifEmpty { null },
             planGateEnabled = if (taskMode.guarded) planGate else false,

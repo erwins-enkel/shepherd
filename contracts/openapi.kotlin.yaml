@@ -662,6 +662,9 @@ components:
           nullable: true
         providerFailover:
           $ref: "#/components/schemas/ProviderFailoverStatus"
+        defaultExecutionEffort:
+          type: string
+          description: "default | an effort tier: the tier a plan-gated session switches to at Go. The iPhone app reads it from additionalProperties."
     ProviderFailoverStatus:
       type: object
       required:

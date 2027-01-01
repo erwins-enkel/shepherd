@@ -7,6 +7,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import run.shepherd.android.api.models.AgentProvider
@@ -14,16 +15,23 @@ import run.shepherd.android.api.models.BranchListing
 import run.shepherd.android.api.models.BranchStatus
 import run.shepherd.android.api.models.Capability
 import run.shepherd.android.api.models.CodexSpeed
+import run.shepherd.android.api.models.DiagnosticsSnapshot
+import run.shepherd.android.api.models.EpicListing
 import run.shepherd.android.api.models.HeldTask
 import run.shepherd.android.api.models.Issue
+import run.shepherd.android.api.models.IssueFilterSettings
+import run.shepherd.android.api.models.IssueListing
 import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.RepoConfig
+import run.shepherd.android.api.models.SandboxProfile
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionHost
 import run.shepherd.android.api.models.Settings
+import run.shepherd.android.api.models.SlashCommand
 import run.shepherd.android.api.models.SpawnPhase
 import run.shepherd.android.api.models.SpawnProgressEvent
 import run.shepherd.android.api.models.UsageLimits
+import run.shepherd.android.queues.IssueFilterRules
 import run.shepherd.android.server.MachineServer
 import run.shepherd.android.server.RefusedException
 import run.shepherd.android.server.ServerProblem
@@ -51,7 +59,15 @@ data class Starting(
     val machine: String? = null,
     /** That one has to clone the project first. */
     val clones: Boolean = false,
-)
+    /** The operator asked to give it up. */
+    val canceling: Boolean = false,
+    /** Why the server couldn't be asked to. */
+    val cancelProblem: ServerProblem? = null,
+) {
+    /** Another machine can't be asked. */
+    val cancelable: Boolean
+        get() = machine == null && !canceling
+}
 
 /** How the last start ended. */
 sealed interface Outcome {
@@ -119,14 +135,20 @@ class NewTask(
         private set
 
     /** The open issues of the repo. */
-    var issues by mutableStateOf(Read<List<Issue>>())
+    var issues by mutableStateOf(Read<IssueListing>())
         private set
+
+    private var epics by mutableStateOf<EpicListing?>(null)
 
     /** GitHub didn't deliver them, so an empty list says nothing. */
-    var issuesFailed by mutableStateOf(false)
-        private set
+    val issuesFailed: Boolean
+        get() = issues.value?.error != null
+
+    /** Read when they are first looked at. */
+    private var commands by mutableStateOf(mapOf<AgentProvider, Read<List<SlashCommand>>>())
 
     private var limits by mutableStateOf<UsageLimits?>(null)
+    private var diagnostics by mutableStateOf<DiagnosticsSnapshot?>(null)
     private var baseStatus by mutableStateOf<BranchStatus?>(null)
 
     var repairing by mutableStateOf(false)
@@ -157,6 +179,7 @@ class NewTask(
     private var loading: Job? = null
     private var repoLoading: Job? = null
     private var issuesLoading: Job? = null
+    private val commandsLoading = mutableMapOf<AgentProvider, Job>()
 
     init {
         scope.launch {
@@ -168,11 +191,48 @@ class NewTask(
 
     // What the screen shows and the request says.
 
+    /** With the CLI that isn't held back in place of the global one. Another machine has limits of its own. */
+    private val global: Settings?
+        get() = settings.value?.let {
+            val claudeHeld = runOn.elsewhere == null && Readiness.holdLikely(it, limits, AgentProvider.claude)
+            it.copy(defaultAgentProvider = RunConfig.suggestedProvider(it.defaultAgentProvider, diagnostics, claudeHeld))
+        }
+
     private val defaults: RunDefaults?
-        get() = settings.value?.let { global -> config.value?.let { RunConfig.defaults(global, it) } }
+        get() = (if (draft.followsProvider) global else settings.value)?.let { global ->
+            config.value?.let { RunConfig.defaults(global, it) }
+        }
 
     val run: RunSelection
-        get() = RunConfig.resolve(defaults, RunPicks(draft.provider, draft.model, draft.effort))
+        get() {
+            // The command may have come back after another CLI was picked.
+            val picks = RunPicks(draft.commandProvider ?: draft.provider, draft.model, draft.effort, draft.executionEffort)
+            return RunConfig.resolve(defaults, picks).let { if (planned) it else it.copy(executionEffort = "default") }
+        }
+
+    /** The repo names the CLI, and the operator didn't. */
+    val providerPinned: Boolean
+        get() = draft.provider == null && RunConfig.pinnedProvider(config.value?.agentProvider) != null
+
+    /** Codex stands in for Claude, which the server would hold back. */
+    val providerSuggested: Boolean
+        get() =
+            draft.followsProvider && !providerPinned && config.value != null && global?.defaultAgentProvider != settings.value?.defaultAgentProvider
+
+    /** The task stops for its plan, so it can go on with another effort. */
+    val planned: Boolean
+        get() = mode.guarded && planGate == true
+
+    /** What the task runs in unless the operator picks something else. Null while that is unknown. */
+    val inheritedSandbox: SandboxProfile?
+        get() = Sandbox.inherited(config.value, mode)
+
+    val sandbox: SandboxProfile?
+        get() = Sandbox.picked(draft.sandboxProfile, mode)
+
+    /** The server runs Codex without a sandbox, whatever the repo or the operator says. */
+    val unconfined: Boolean
+        get() = run.provider == AgentProvider.codex
 
     val mythosAvailable: Boolean
         get() = settings.value?.mythosAvailable == true
@@ -293,6 +353,8 @@ class NewTask(
                 }
                 // Only decides whether to offer the choice to wait; without it the server still holds.
                 launch { limits = read { server.limits() }.value }
+                // Likewise for suggesting another CLI.
+                launch { diagnostics = read { server.diagnostics() }.value }
                 repos = read(repos.value) { server.repos() }
                 chooseFirstRepo()
             }
@@ -342,7 +404,9 @@ class NewTask(
         change { unlinked().copy(repo = repo, repoPicked = picked, baseBranch = null) }
         issuesLoading?.cancel()
         issues = Read()
-        issuesFailed = false
+        epics = null
+        commandsLoading.values.forEach { it.cancel() }
+        commands = emptyMap()
         config = Read()
         branches = Read()
         repairing = false
@@ -371,14 +435,41 @@ class NewTask(
     fun loadIssues() {
         val repo = draft.repo ?: return
         issuesLoading?.cancel()
-        issues = Read(issues.value)
-        issuesFailed = false
+        issues = Read(issues.value?.takeIf { it.error == null })
         issuesLoading =
             scope.launch {
+                // Without them no issue is known to belong to an epic, and all are shown.
+                val epics = async { read { server.epics(repo) }.value }
                 val listing = read { server.issues(repo) }
-                issuesFailed = listing.value?.error != null
-                issues = Read(listing.value?.issues, listing.problem)
+                // Together, so that no issue shows up only to disappear.
+                this@NewTask.epics = epics.await()
+                issues = listing
             }
+    }
+
+    /** What the filter needs to know about the repo. */
+    fun aboutIssues(filter: IssueFilterSettings?): IssueFilter.About {
+        val repo = repos.value?.firstOrNull { it.path == draft.repo }
+        return IssueFilter.About(
+            viewer = issues.value?.viewer,
+            fork = repo?.isFork == true,
+            exception = if (repo == null || filter == null) null else IssueFilterRules.override(filter, repo),
+            epics = epics?.epics.orEmpty().map { it.parentIssueNumber }.toSet(),
+            subIssues = epics?.subIssues.orEmpty().toSet(),
+        )
+    }
+
+    fun commands(provider: AgentProvider): Read<List<SlashCommand>> = commands[provider] ?: Read()
+
+    /** Reads them once for each repo, again only after a failure. */
+    fun loadCommands(provider: AgentProvider) {
+        val repo = draft.repo ?: return
+        if (commands[provider]?.problem == null && commands[provider] != null) return
+        commands = commands + (provider to Read())
+        commandsLoading[provider] = scope.launch {
+            val read = read { server.commands(repo, provider) }
+            commands = commands + (provider to read)
+        }
     }
 
     /** Makes the first commit of an empty repo, so a task has something to start from. */
@@ -492,13 +583,29 @@ class NewTask(
     fun unlink() = change { unlinked() }
 
     /** Another CLI has other models, so its default comes with it. */
-    fun pickProvider(provider: AgentProvider) = change {
+    fun pickProvider(provider: AgentProvider) = change { if (allows(provider)) with(provider) else this }
+
+    private fun TaskDraft.with(provider: AgentProvider) =
         if (provider == run.provider) copy(provider = provider) else copy(provider = provider, model = null)
+
+    /** Whether it knows the command in the prompt. */
+    fun allows(provider: AgentProvider): Boolean = draft.commandProvider.let { it == null || it == provider }
+
+    /** Puts a command into the prompt and goes on with the CLI it is for. One that is there already still holds its CLI. */
+    fun insert(command: Commands.Insertion) = change {
+        val pin = command.pin ?: this.command?.takeIf { it.provider == command.provider }
+        with(command.provider).copy(prompt = command.prompt, command = pin)
     }
 
-    fun pickModel(model: String) = change { copy(model = model) }
+    /** It belongs to the CLI on the screen, which may only be a suggestion so far. */
+    fun pickModel(model: String) = change { copy(provider = provider ?: run.provider, model = model) }
 
     fun pickEffort(effort: String) = change { copy(effort = effort) }
+
+    fun pickExecutionEffort(effort: String) = change { copy(executionEffort = effort) }
+
+    /** Null follows the repo. */
+    fun pickSandbox(profile: SandboxProfile?) = change { copy(sandboxProfile = profile) }
 
     fun pickPlanGate(on: Boolean) = change { copy(planGate = on) }
 
@@ -544,7 +651,7 @@ class NewTask(
     private fun change(edit: TaskDraft.() -> TaskDraft) {
         if (starting != null) return
         draft = draft.edit().copy(attempt = null)
-        if ((outcome as? Outcome.Failed)?.problem is StartProblem.Refused) outcome = null
+        if ((outcome as? Outcome.Failed)?.problem.let { it is StartProblem.Refused || it == StartProblem.Canceled }) outcome = null
         save(draft)
         follow()
     }
@@ -580,6 +687,18 @@ class NewTask(
         }
     }
 
+    /** Asks the server to give the start up. Whether it did is for the answer to the start to say. */
+    fun cancel() {
+        val current = starting?.takeIf { it.cancelable } ?: return
+        starting = current.copy(canceling = true, cancelProblem = null)
+        scope.launch {
+            val asked = read { server.cancel(current.spawnId) }
+            // It wasn't given up, so it can be asked again.
+            if (asked.value != true)
+                starting?.let { if (it.spawnId == current.spawnId) starting = it.copy(canceling = false, cancelProblem = asked.problem) }
+        }
+    }
+
     /** Null when old uploads have to be repeated first; [blocker] then says so. */
     private fun newAttempt(force: Boolean): Attempt? {
         if (attachments.renewStale()) return null
@@ -607,7 +726,12 @@ class NewTask(
             }
             is StartResult.Failed -> {
                 // These are final for their key. Any other attempt may still be answered.
-                if (result.problem is StartProblem.Refused || result.problem == StartProblem.Interrupted) change { this }
+                when (result.problem) {
+                    is StartProblem.Refused,
+                    StartProblem.Interrupted,
+                    StartProblem.Canceled -> change { this }
+                    else -> Unit
+                }
                 // The server may have lost the files.
                 if (result.problem is StartProblem.Refused && result.problem.invalid) attachments.renewAll()
                 outcome = Outcome.Failed(result.problem, machine)

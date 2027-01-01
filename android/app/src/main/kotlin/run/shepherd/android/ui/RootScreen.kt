@@ -29,6 +29,7 @@ import run.shepherd.android.R
 import run.shepherd.android.commands.CommandAction
 import run.shepherd.android.commands.CommandAvailability
 import run.shepherd.android.commands.CommandPins
+import run.shepherd.android.herd.HerdLens
 import run.shepherd.android.herd.SessionKey
 import run.shepherd.android.push.PushStore
 import run.shepherd.android.server.ServerNotice
@@ -289,7 +290,18 @@ private fun Connected(
         // The app icon's menu opens it over anything, and closing it leads back there.
         task != null ->
             key(task) {
-                NewTaskScreen(task, known.connections, quickActions, { newTaskOn = it }, { newTaskOn = null }) {
+                val showHeld = {
+                    newTaskOn = null
+                    inSettings = false
+                    places = emptyList()
+                    sessions = emptyList()
+                    recap = null
+                    epic = null
+                    // Above what could start next, whatever repository was picked.
+                    herd.pick(HerdLens.Next)
+                    herd.pick(repo = null)
+                }
+                NewTaskScreen(task, known.connections, quickActions, { newTaskOn = it }, { newTaskOn = null }, showHeld) {
                     newTaskOn = null
                     inSettings = false
                     places = emptyList()

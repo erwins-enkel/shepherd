@@ -24,7 +24,8 @@ enum class RepoOverride(val stored: String, @StringRes val label: Int) {
 
 /**
  * The operator's own filter for what could start next (`IssueFilter.swift`, `IOSUpNextFilter.swift`). The server
- * keeps and applies it; this only describes and changes it.
+ * keeps it and applies it to what could start next; this only describes and changes it. For the issues of one repo
+ * `IssueFilter` applies it.
  */
 object IssueFilterRules {
     /** One for each rule that hides something. */
@@ -76,6 +77,9 @@ object IssueFilterRules {
             forks = IssueFilterSettingsPatch.Forks.entries.firstOrNull { to.forks != from.forks && it.value == to.forks.value },
             hiddenLabels = to.hiddenLabels.takeIf { it != from.hiddenLabels },
             repoOverrides = to.repoOverrides.takeIf { it != from.repoOverrides },
+            hideActive = to.hideActive.takeIf { it != from.hideActive },
+            hideSubIssues = to.hideSubIssues.takeIf { it != from.hideSubIssues },
+            hideBlocked = to.hideBlocked.takeIf { it != from.hideBlocked },
         )
 
     /** How many issues it hides among those shown. */

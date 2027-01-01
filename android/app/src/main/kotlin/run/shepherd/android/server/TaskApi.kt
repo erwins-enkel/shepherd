@@ -15,9 +15,12 @@ import okio.source
 import retrofit2.HttpException
 import retrofit2.Response
 import run.shepherd.android.api.apis.DefaultApi
+import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.BranchListing
 import run.shepherd.android.api.models.BranchStatus
 import run.shepherd.android.api.models.CreateSessionRequest
+import run.shepherd.android.api.models.DiagnosticsSnapshot
+import run.shepherd.android.api.models.EpicListing
 import run.shepherd.android.api.models.HeldTask
 import run.shepherd.android.api.models.InitEmptyCommitRequest
 import run.shepherd.android.api.models.IssueListing
@@ -25,6 +28,7 @@ import run.shepherd.android.api.models.Repo
 import run.shepherd.android.api.models.RepoConfig
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.Settings
+import run.shepherd.android.api.models.SlashCommand
 import run.shepherd.android.api.models.UsageLimits
 import run.shepherd.android.client.CreateSessionResult
 import run.shepherd.android.client.createSessionResult
@@ -57,6 +61,9 @@ sealed interface StartProblem {
     /** The start was cut off and its key is used up. The task may be running, and another start is a second one. */
     data object Interrupted : StartProblem
 
+    /** The operator cancelled it in time. Nothing runs, and its key is used up. */
+    data object Canceled : StartProblem
+
     /** The server doesn't accept the token any more. */
     data object SignInExpired : StartProblem
 }
@@ -86,6 +93,9 @@ interface TaskServer {
 
     suspend fun limits(): UsageLimits
 
+    /** What the server last found out about itself. */
+    suspend fun diagnostics(): DiagnosticsSnapshot
+
     suspend fun repoConfig(repo: String): RepoConfig
 
     suspend fun branches(repo: String): BranchListing
@@ -95,11 +105,23 @@ interface TaskServer {
     /** A listing with an `error` is a failure too. */
     suspend fun issues(repo: String): IssueListing
 
+    /** Which issues are epics, and which belong to one. */
+    suspend fun epics(repo: String): EpicListing
+
+    /** What [provider] knows in the repo. */
+    suspend fun commands(repo: String, provider: AgentProvider): List<SlashCommand>
+
     /** Creates the first commit of an empty repo. @throws ServerProblemException or [RefusedException] */
     suspend fun createFirstCommit(repo: String, branch: String)
 
     /** Starts at most one task per [key], however often it is sent. */
     suspend fun create(request: CreateSessionRequest, spawnId: String, key: String): StartResult
+
+    /**
+     * Asks to give up the start [spawnId]. False when there is nothing left to give up: the agent came first, or the
+     * server doesn't know the start. Only the answer of [create] tells what became of it.
+     */
+    suspend fun cancel(spawnId: String): Boolean
 
     /** Returns the file's path on the server. [onProgress] gets the bytes sent so far. @throws UploadException */
     suspend fun upload(file: File, name: String, type: String?, onProgress: (Long) -> Unit): String
@@ -128,6 +150,8 @@ internal constructor(
 
     override suspend fun limits() = reading { api.getUsageLimits() }.limits
 
+    override suspend fun diagnostics() = reading { api.getDiagnostics() }
+
     override suspend fun repoConfig(repo: String) = reading { api.getRepoConfig(repo) }
 
     override suspend fun branches(repo: String) = reading { api.listBranches(repo) }
@@ -135,6 +159,10 @@ internal constructor(
     override suspend fun branchStatus(repo: String, branch: String) = reading { api.getBranchStatus(repo, branch) }
 
     override suspend fun issues(repo: String) = reading { api.listIssues(repo) }
+
+    override suspend fun epics(repo: String) = reading { api.listEpics(repo) }
+
+    override suspend fun commands(repo: String, provider: AgentProvider) = reading { api.listCommands(repo, provider) }.commands
 
     override suspend fun createFirstCommit(repo: String, branch: String) {
         val response = answer { api.initEmptyCommit(InitEmptyCommitRequest(repo, branch)) }
@@ -162,6 +190,12 @@ internal constructor(
         return StartResult.Failed(problem)
     }
 
+    override suspend fun cancel(spawnId: String): Boolean {
+        val response = answer { api.cancelSpawn(spawnId) }
+        if (response.code() == 404 && response.shepherdError() != null) return false
+        return reading { response }.canceled
+    }
+
     private fun problem(e: HttpException): StartProblem {
         val refusal = e.response()?.refusal()
         return when {
@@ -171,6 +205,7 @@ internal constructor(
             refusal.code == "remote_dispatch_unknown" -> StartProblem.MayHaveStarted
             refusal.code == "dispatch_interrupted" || refusal.code == "remote_dispatch_cancel_pending" ->
                 StartProblem.Interrupted
+            refusal.code == "spawn_canceled" -> StartProblem.Canceled
             e.code() == 401 -> {
                 onSignInExpired()
                 StartProblem.SignInExpired

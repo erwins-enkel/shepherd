@@ -802,6 +802,23 @@ class ServerQueuesTest {
     }
 
     @Test
+    fun `the filter alone is read while a screen uses it`() = test { queues ->
+        server.filter = filter
+        assertTrue(queues.filterLoading)
+        queues.showFilter()
+        runCurrent()
+        assertEquals(listOf("filter"), server.reads)
+        assertEquals(filter to false, queues.filter to queues.filterLoading)
+        server.reads.clear()
+        announce("settings:issue-filter")
+        assertEquals(listOf("filter"), server.reads)
+        server.reads.clear()
+        queues.hideFilter()
+        announce("settings:issue-filter")
+        assertEquals(emptyList(), server.reads)
+    }
+
+    @Test
     fun `a server without the filter offers none`() = test { queues ->
         show(queues, HerdLens.Next)
         assertNull(queues.filter)

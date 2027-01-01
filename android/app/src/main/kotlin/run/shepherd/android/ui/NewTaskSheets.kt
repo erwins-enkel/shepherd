@@ -15,7 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,7 +22,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -31,23 +29,42 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import run.shepherd.android.R
 import run.shepherd.android.api.models.AgentProvider
+import run.shepherd.android.api.models.SandboxProfile
+import run.shepherd.android.dictation.WritingField
+import run.shepherd.android.queues.ServerQueues
 import run.shepherd.android.server.StartProblem
+import run.shepherd.android.task.Commands
 import run.shepherd.android.task.NewTask
 import run.shepherd.android.task.RepoChoice
 import run.shepherd.android.task.RepoChoices
 import run.shepherd.android.task.RunConfig
+import run.shepherd.android.task.Sandbox
 import run.shepherd.android.task.modelName
 
-/** Changes one choice of the new task. [onMove]: it belongs to another server. */
+/**
+ * Changes one choice of the new task. [field] is its prompt, [trigger] the symbol in it that opened the sheet, if one
+ * did. [onMove]: it belongs to another server.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewTaskSheet(sheet: NewTaskSheet, task: NewTask, places: TaskServers, onMove: (TaskMove) -> Unit, onDismiss: () -> Unit) =
+fun NewTaskSheet(
+    sheet: NewTaskSheet,
+    task: NewTask,
+    field: WritingField,
+    trigger: Commands.Trigger?,
+    queues: ServerQueues,
+    places: TaskServers,
+    onMove: (TaskMove) -> Unit,
+    onDismiss: () -> Unit,
+) =
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Palette.Panel) {
         when (sheet) {
             NewTaskSheet.Repo -> RepoSheet(task, places, onMove, onDismiss)
             NewTaskSheet.Branch -> BranchSheet(task, onDismiss)
-            NewTaskSheet.Issue -> IssueSheet(task, onDismiss)
+            NewTaskSheet.Issue -> IssueSheet(task, field, trigger, queues, onDismiss)
+            NewTaskSheet.Commands -> CommandSheet(task, field, trigger, onDismiss)
             NewTaskSheet.Engine -> EngineSheet(task)
+            NewTaskSheet.Sandbox -> SandboxSheet(task, onDismiss)
             NewTaskSheet.RunOn -> RunOnSheet(task, places, onMove, onDismiss)
             NewTaskSheet.Requirement -> RequirementSheet(task, onDismiss)
         }
@@ -124,52 +141,19 @@ fun BranchChoices(branches: List<String>, selected: String?, onPick: (String) ->
     }
 
 @Composable
-private fun IssueSheet(task: NewTask, onDismiss: () -> Unit) {
-    LaunchedEffect(task.draft.repo) { task.loadIssues() }
-    val resources = LocalResources.current
-    val problem = task.issues.problem
-    val issues = task.issues.value
-    Searchable(stringResource(R.string.tasktip_issue)) { search ->
-        when {
-            problem != null -> item("failed") { Failure(problem, Modifier.padding(20.dp), retry = task::loadIssues) }
-            task.issuesFailed ->
-                item("failed") {
-                    Column(Modifier.padding(20.dp)) {
-                        StatusLine(stringResource(R.string.common_issues_load_failed), Palette.Red)
-                        TextButton(task::loadIssues) { Text(stringResource(R.string.common_retry)) }
-                    }
-                }
-            issues == null -> item("loading") { Loading() }
-            else -> {
-                val wanted = search.trim().removePrefix("#")
-                val found =
-                    issues.filter { it.title.contains(wanted, ignoreCase = true) || it.number.toString().startsWith(wanted) }
-                items(found, key = { it.number }) { issue ->
-                    Choice("#${issue.number} ${issue.title}", null, issue.number == task.draft.issue?.ref?.number) {
-                        val prompt =
-                            resources.getString(R.string.newtask_issue_prompt_template, issue.number.toString(), issue.title)
-                        task.link(issue, prompt)
-                        onDismiss()
-                    }
-                }
-                if (found.isEmpty())
-                    item("none") {
-                        Hint(
-                            stringResource(
-                                if (issues.isEmpty()) R.string.android_newtask_no_issues else R.string.commandbar_no_matches
-                            )
-                        )
-                    }
-            }
-        }
-    }
-}
-
-@Composable
 private fun EngineSheet(task: NewTask) {
     val run = task.run
     val speed = task.defaultSpeedShown
     LaunchedEffect(speed, task.settings.value?.defaultCodexModel) { speed?.load() }
+    val pin = task.draft.command?.takeIf { it.provider == task.draft.commandProvider }
+    val reason =
+        when {
+            pin != null -> stringResource(R.string.android_newtask_command_cli, stringResource(providerLabel(pin.provider)), pin.token)
+            task.providerSuggested -> stringResource(R.string.newtask_agent_provider_codex_suggested_for_hold)
+            task.providerPinned -> stringResource(R.string.newtask_agent_provider_repo_default)
+            else -> null
+        }
+    val notes = listOfNotNull(reason, if (task.unconfined) stringResource(R.string.newtask_agent_provider_codex_note) else null)
     LazyColumn {
         engine(
             run.provider,
@@ -179,12 +163,58 @@ private fun EngineSheet(task: NewTask) {
             task::pickProvider,
             task::pickModel,
             task::pickEffort,
+            providerNotes = notes,
+            execution = run.executionEffort.takeIf { task.planned },
+            onExecution = task::pickExecutionEffort,
+            allows = task::allows,
         )
         if (speed != null) item("speed") { DefaultSpeedSection(speed, task::pickDefaultSpeed) }
     }
 }
 
-/** Which CLI works, with which model and effort. */
+@Composable
+private fun SandboxSheet(task: NewTask, onDismiss: () -> Unit) {
+    fun pick(profile: SandboxProfile?) {
+        task.pickSandbox(profile)
+        onDismiss()
+    }
+    LazyColumn {
+        item("heading") { Heading(stringResource(R.string.newtask_sandbox_label)) }
+        val confinable = !task.unconfined
+        val current = if (confinable) task.sandbox else SandboxProfile.trusted
+        item("inherited") { Choice(inheritedSandboxText(task), null, current == null, confinable) { pick(null) } }
+        items(Sandbox.profiles, key = { it.value }) { profile ->
+            val enabled = confinable && Sandbox.offers(profile, task.mode)
+            Choice(stringResource(sandboxLabel(profile)), null, current == profile, enabled) { pick(profile) }
+        }
+        if (!confinable) item("codex") { Note(stringResource(R.string.newtask_agent_provider_codex_note)) }
+        item("hint") { Hint(stringResource(R.string.newtask_sandbox_hint)) }
+    }
+}
+
+@Composable
+fun sandboxText(task: NewTask): String {
+    val profile = if (task.unconfined) SandboxProfile.trusted else task.sandbox
+    return profile?.let { stringResource(sandboxLabel(it)) } ?: inheritedSandboxText(task)
+}
+
+@Composable
+private fun inheritedSandboxText(task: NewTask): String {
+    val profile = task.inheritedSandbox ?: return stringResource(R.string.newtask_sandbox_default)
+    return stringResource(R.string.native_compose_sandbox_default_resolved, stringResource(sandboxLabel(profile)))
+}
+
+private fun sandboxLabel(profile: SandboxProfile): Int =
+    when (profile) {
+        SandboxProfile.trusted -> R.string.sandbox_profile_trusted
+        SandboxProfile.autonomous -> R.string.sandbox_profile_autonomous
+        else -> R.string.sandbox_profile_standard
+    }
+
+/**
+ * Which CLI works, with which model and effort. [providerNotes] say why that CLI and what it means. [execution] is the effort after
+ * the plan, null where there is none.
+ */
 fun LazyListScope.engine(
     provider: AgentProvider?,
     model: String,
@@ -194,15 +224,20 @@ fun LazyListScope.engine(
     onModel: (String) -> Unit,
     onEffort: (String) -> Unit,
     providers: List<AgentProvider> = listOf(AgentProvider.claude, AgentProvider.codex),
+    providerNotes: List<String> = emptyList(),
+    execution: String? = null,
+    onExecution: (String) -> Unit = {},
+    allows: (AgentProvider) -> Boolean = { true },
 ) {
     item("providers") {
         FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (option in providers) {
                 val label = stringResource(providerLabel(option))
-                Pick(label, provider == option, label) { onProvider(option) }
+                Pick(label, provider == option, label, allows(option)) { onProvider(option) }
             }
         }
     }
+    items(providerNotes) { Note(it) }
     // Without a CLI there is no telling which models it has.
     if (provider == null) return
     item("efforts") {
@@ -214,6 +249,18 @@ fun LazyListScope.engine(
             }
         }
     }
+    if (execution != null)
+        item("execution effort") {
+            Heading(stringResource(R.string.newtask_execution_effort_label))
+            FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (option in listOf("default") + RunConfig.efforts(provider, model)) {
+                    val label = if (option == "default") stringResource(R.string.execution_effort_same_as_planning) else effortText(option)
+                    Pick(label, execution == option, label) { onExecution(option) }
+                }
+            }
+            Note(stringResource(R.string.tooltip_execution_effort_summary))
+            Note(stringResource(R.string.tooltip_execution_effort_fail_body))
+        }
     item("models") { Heading(stringResource(R.string.newtask_model_label)) }
     items(listOf("default") + RunConfig.pickerModels(provider, model, mythosAvailable), key = { it }) { option ->
         Choice(modelText(option, details = true), null, model == option) { onModel(option) }
@@ -242,6 +289,15 @@ fun Heading(text: String) =
         Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() },
         color = Palette.Bright,
         style = MaterialTheme.typography.titleMedium,
+    )
+
+@Composable
+private fun Note(text: String) =
+    Text(
+        text,
+        Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        color = Palette.Muted,
+        style = MaterialTheme.typography.bodySmall,
     )
 
 @Composable fun Hint(text: String) = Text(text, Modifier.padding(20.dp), color = Palette.Muted)

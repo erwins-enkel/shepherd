@@ -397,6 +397,10 @@ components:
           authMode,
           operatorLanguage,
         ]
+      x-shepherd-kotlin-properties:
+        defaultExecutionEffort:
+          type: string
+          description: "default | an effort tier: the tier a plan-gated session switches to at Go. The iPhone app reads it from additionalProperties."
       properties:
         repoRoot: { type: string }
         repoRootDisplay: { type: string }

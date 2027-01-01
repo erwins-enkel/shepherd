@@ -50,14 +50,20 @@ private enum class Camera {
     Unavailable,
 }
 
-private fun Context.mayUseCamera() =
+internal fun Context.mayUseCamera() =
     ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+internal fun Context.hasCamera() = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+
+/** Android's settings for this app, where a denied permission can be granted. */
+internal fun Context.openAppSettings() =
+    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
 /** Scans one QR code and hands over its text, whatever it says. */
 @Composable
 fun ScanScreen(onCode: (String) -> Unit, onCancel: () -> Unit) {
     val context = LocalContext.current
-    val hasCamera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
+    val hasCamera = remember { context.hasCamera() }
     var camera by remember { mutableStateOf(if (hasCamera) Camera.Checking else Camera.Unavailable) }
     val permission =
         rememberLauncherForActivityResult(RequestPermission()) { granted ->
@@ -81,10 +87,7 @@ fun ScanScreen(onCode: (String) -> Unit, onCancel: () -> Unit) {
             }
             Camera.Denied -> {
                 Text(stringResource(R.string.native_pairing_camera_denied))
-                WideButton(stringResource(R.string.native_pairing_open_settings)) {
-                    val app = Uri.fromParts("package", context.packageName, null)
-                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
-                }
+                WideButton(stringResource(R.string.native_pairing_open_settings), onClick = context::openAppSettings)
             }
             Camera.Unavailable -> Text(stringResource(R.string.native_pairing_unavailable))
         }

@@ -44,7 +44,8 @@ phone need it.
 
 - **Sessions:** a live list with filters and groups, and a command bar that finds sessions,
   repositories and actions. Pull the list down to open it.
-- **Chat:** read the conversation, reply with text, files or your voice, and send saved steers.
+- **Chat:** read the conversation, reply with text, photos, files or your voice, and send saved
+  steers.
 - **Questions and prompts:** answer an agent's questions and permission prompts with buttons.
 - **Plans and epics:** review and approve plans, edit the build queue, start and steer epics.
 - **Pull requests:** see what CI and the reviews say, then merge.

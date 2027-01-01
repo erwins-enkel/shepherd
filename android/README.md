@@ -165,7 +165,10 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   message that shows up in the transcript after all takes its notice and draft away.
 - **Saved steers** (`steers/`, rules ported from `SteerLibrary.swift`) go the same way as a reply, one at a
   time, and never touch the draft. The server takes only the whole list, so every change is applied to a
-  freshly read one.
+  freshly read one. Showing only their icons in the bar is a setting of the phone, the same for every server.
+- **A new photo** comes from the phone's camera app, which writes it into `cacheDir/camera` through a
+  `FileProvider`. The app must hold the camera permission for that, because it declares it for scanning.
+  `CameraPhoto` removes where the photo was taken before it is copied; a photo that keeps it isn't sent.
 - **Attached files** are copied to the app, uploaded into the session's worktree and named in the message by
   their path in backticks (`ReplyText`), as on the web: Claude Code turns a bare image path into a chip and
   can lose the Enter. A file that isn't uploaded holds the reply back. Files of sessions that are gone are

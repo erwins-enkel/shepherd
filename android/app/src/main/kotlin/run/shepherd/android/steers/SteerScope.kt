@@ -32,3 +32,6 @@ object SteerScope {
 /** How a steer is called on a button. */
 val ComposeSteer.title: String
     get() = listOfNotNull(emoji?.takeIf { it.isNotEmpty() }, label).joinToString(" ")
+
+/** The emoji alone with [iconsOnly], so that more fit next to each other. Without an emoji it stays the [title]. */
+fun ComposeSteer.title(iconsOnly: Boolean): String = emoji?.takeIf { iconsOnly && it.isNotEmpty() } ?: title

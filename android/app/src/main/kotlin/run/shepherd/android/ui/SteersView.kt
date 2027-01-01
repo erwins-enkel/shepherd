@@ -1,5 +1,6 @@
 package run.shepherd.android.ui
 
+import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -40,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -59,6 +62,9 @@ fun SteerBar(steers: ServerSteers, dictations: Dictations, session: Session, sen
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(steers, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { steers.load() } }
     var open by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("steers", Context.MODE_PRIVATE) }
+    var iconsOnly by remember(preferences) { mutableStateOf(preferences.getBoolean(ICONS_ONLY, false)) }
     val bar = steers.barSteers(session)
     // The panel says it too, but without steers there is little reason to open it.
     if (steers.steers == null) LoadProblem(steers)
@@ -67,18 +73,27 @@ fun SteerBar(steers: ServerSteers, dictations: Dictations, session: Session, sen
             Modifier.weight(1f).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            for (steer in bar) SteerChip(steer, send?.phase?.takeIf { send.id == steer.id }, enabled) { onSend(steer) }
+            for (steer in bar) SteerChip(steer, iconsOnly, send?.phase?.takeIf { send.id == steer.id }, enabled) { onSend(steer) }
         }
         val all = stringResource(R.string.native_ios_steers_all)
         TextButton({ open = true }, Modifier.heightIn(min = 48.dp)) {
             Text(if (bar.isEmpty()) all else "⋯", Modifier.semantics { contentDescription = all })
         }
     }
-    if (open) SteerPanel(steers, dictations, bar, send, enabled, onSend) { open = false }
+    if (open) {
+        val onIconsOnly = { on: Boolean ->
+            iconsOnly = on
+            preferences.edit { putBoolean(ICONS_ONLY, on) }
+        }
+        SteerPanel(steers, dictations, bar, send, enabled, onSend, iconsOnly, onIconsOnly) { open = false }
+    }
 }
 
+/** How this phone shows the bar, whatever the server. */
+private const val ICONS_ONLY = "iconsOnly"
+
 @Composable
-private fun SteerChip(steer: ComposeSteer, phase: Phase?, enabled: Boolean, onClick: () -> Unit) {
+private fun SteerChip(steer: ComposeSteer, iconsOnly: Boolean, phase: Phase?, enabled: Boolean, onClick: () -> Unit) {
     val sent = phase == Phase.Sent
     val description = stringResource(if (sent) R.string.native_ios_steers_sent else R.string.steerbar_send_aria, steer.label)
     val mark =
@@ -96,7 +111,7 @@ private fun SteerChip(steer: ComposeSteer, phase: Phase?, enabled: Boolean, onCl
         }
     AssistChip(
         onClick,
-        { Text(mark + steer.title, maxLines = 1) },
+        { Text(mark + steer.title(iconsOnly), maxLines = 1) },
         Modifier.semantics {
             contentDescription = description
             if (sent) liveRegion = LiveRegionMode.Polite
@@ -122,6 +137,8 @@ private fun SteerPanel(
     send: SteerSend?,
     enabled: Boolean,
     onSend: (ComposeSteer) -> Unit,
+    iconsOnly: Boolean,
+    onIconsOnly: (Boolean) -> Unit,
     onClose: () -> Unit,
 ) {
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -153,6 +170,8 @@ private fun SteerPanel(
                     }
                     if (editing) SteerTools(steers, steer, bar.getOrNull(index - 1), bar.getOrNull(index + 1))
                 }
+                if (editing)
+                    Guard(stringResource(R.string.native_ios_steers_icon_only), iconsOnly, inherited = false, enabled = true, onIconsOnly)
                 if (steers.steers != null) {
                     if (editing || bar.isEmpty())
                         WideButton(stringResource(R.string.native_ios_steers_add), !steers.saving) { steers.write(null) }

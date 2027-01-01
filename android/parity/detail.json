@@ -18,8 +18,7 @@
       "id": "reply-attachments",
       "feature": "Attach photos to a reply",
       "ios": ["Terminal/IOSReplyAttachments.swift"],
-      "status": "partial",
-      "reason": "Photos, videos, files and a copied image work. Taking a new photo from the chat is missing (#4845)."
+      "status": "done"
     },
     {
       "id": "activity",

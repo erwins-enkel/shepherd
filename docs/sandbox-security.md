@@ -612,8 +612,8 @@ and the hba pin and the login guard still decide which databases it opens. With
 it, the role may also create `BYPASSRLS` roles; the login guard confines those
 like any role the session created. Every adoption run (`adoptScript`: on
 request, every idle tick while the server runs, reconcile and before a drop)
-resets roles adopted by `r_<repo>` to `NOBYPASSRLS`, so a shared app role
-doesn't stay bypassing RLS and switching the setting off leaves no shared
+resets every role `r_<repo>` administers, directly or through other roles, to
+`NOBYPASSRLS`, so a shared app role doesn't stay bypassing RLS and switching the setting off leaves no shared
 residue. **Accepted:** between two adoption runs (about a minute while the
 server runs) a bypass session that inherits ADMIN through `r_<repo>` can
 `ALTER ROLE <shared> BYPASSRLS`, and a role it created keeps `BYPASSRLS` until

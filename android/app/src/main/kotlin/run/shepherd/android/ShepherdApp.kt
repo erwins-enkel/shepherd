@@ -17,6 +17,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.SavedChats
+import run.shepherd.android.dictation.AndroidMicrophone
+import run.shepherd.android.dictation.AndroidSpeech
+import run.shepherd.android.dictation.SavedVoiceChoices
+import run.shepherd.android.dictation.VoicePhone
 import run.shepherd.android.push.AndroidPushPhone
 import run.shepherd.android.push.PushRegistration
 import run.shepherd.android.push.PushStore
@@ -60,6 +64,14 @@ class ShepherdApp : Application() {
                 drafts = SavedDrafts(getSharedPreferences("drafts", MODE_PRIVATE), File(noBackupFilesDir, "attachments")),
                 phone = AndroidPushPhone(this),
                 pushes = pushes,
+                voice =
+                    VoicePhone(
+                        AndroidMicrophone(this),
+                        AndroidSpeech(this),
+                        SavedVoiceChoices(getSharedPreferences("voice", MODE_PRIVATE)) {
+                            if (resources.configuration.locales[0].language == "de") "de-DE" else "en-US"
+                        },
+                    ),
                 signIn = SignIn(http, deviceName()),
                 http = http,
                 scope = scope,

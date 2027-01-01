@@ -21,6 +21,8 @@ import run.shepherd.android.actions.ServerActions
 import run.shepherd.android.chat.ChatStore
 import run.shepherd.android.chat.SessionChats
 import run.shepherd.android.client.shepherdApi
+import run.shepherd.android.dictation.Dictations
+import run.shepherd.android.dictation.VoicePhone
 import run.shepherd.android.plan.ServerPlans
 import run.shepherd.android.prompts.ServerPrompts
 import run.shepherd.android.push.PushPhone
@@ -54,6 +56,7 @@ class ServerConnection(
     draftStore: DraftStore,
     phone: PushPhone,
     pushStore: PushStore,
+    voice: VoicePhone,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     internal val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -104,6 +107,11 @@ class ServerConnection(
             now = System::currentTimeMillis,
             newId = { UUID.randomUUID().toString() },
         )
+    }
+
+    /** Used from the main thread only. */
+    val dictations by lazy {
+        Dictations(voice, VoiceApi(api, shepherdApi(profile.baseUrl, signedIn.sendingOnce(TRANSCRIBE_LIMIT))) { signInExpired() }, mainScope)
     }
 
     /** Used from the main thread only. */

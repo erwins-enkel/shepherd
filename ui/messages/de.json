@@ -10812,5 +10812,14 @@
   "android_end_still_merging": "Der Merge läuft noch. Die Session wurde nicht stillgelegt.",
   "android_end_pr_settled": "Der Pull Request ist schon gemergt oder geschlossen. Nur die Session ist noch stillzulegen.",
   "android_repos_load_failed": "Die Repos konnten nicht geladen werden.",
-  "android_end_not_held": "Nicht stillgelegt: Etwas ist unfertig oder konnte nicht geprüft werden."
+  "android_end_not_held": "Nicht stillgelegt: Etwas ist unfertig oder konnte nicht geprüft werden.",
+  "android_voice_first_title": "Bevor du diktierst",
+  "android_voice_on_device": "Dein Telefon wandelt deine Worte selbst in Text um.",
+  "android_voice_online": "Dein Telefon kann diese Sprache nicht offline erkennen. Der Sprachdienst von Android, meist der von Google, erhält die Aufnahme und verarbeitet sie eventuell auf eigenen Servern.",
+  "android_voice_also_server": "Hat dein Shepherd-Server das Sprach-Plugin, erhält auch er die Aufnahme und erstellt den endgültigen Text.",
+  "android_voice_server_only": "Dein Telefon hat keine Spracherkennung. Die Aufnahme geht an deinen Shepherd-Server. Er wandelt sie in Text um, wenn er das Sprach-Plugin hat.",
+  "android_voice_never_sends": "Das Diktat schreibt nur den Text. Abschicken musst du ihn selbst.",
+  "android_voice_use_server": "Nur mein Server",
+  "android_voice_download": "Für Offline-Nutzung laden",
+  "android_voice_no_send": "Es wird nichts automatisch gesendet"
 }

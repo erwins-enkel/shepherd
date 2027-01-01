@@ -13,13 +13,13 @@
         "Compose/IOSDictationServices.swift",
         "Compose/AudioCapture.swift"
       ],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "speech-engine",
       "feature": "Choose between on-device and server speech recognition",
       "ios": ["Compose/AppleLiveSpeech.swift", "Compose/SpeechEngineChoice.swift"],
-      "status": "missing"
+      "status": "done"
     }
   ]
 }

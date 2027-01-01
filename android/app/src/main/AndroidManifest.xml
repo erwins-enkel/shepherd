@@ -49,7 +49,18 @@
                     android:host="pair"
                     android:scheme="shepherd" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+        <!-- Not exported: no other app may start a recording. In a task of its own: a shortcut clears the task it starts in. -->
+        <activity
+            android:name=".ShortcutActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
         <service
             android:name=".push.PushReceiver"
             android:exported="false">

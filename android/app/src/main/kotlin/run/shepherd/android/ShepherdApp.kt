@@ -41,6 +41,8 @@ class ShepherdApp : Application() {
     lateinit var pushes: PushStore
         private set
 
+    val quickActions = QuickActions()
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     // One after the other, so a newer notification isn't replaced by an older one.

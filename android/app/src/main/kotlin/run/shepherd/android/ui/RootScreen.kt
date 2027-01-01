@@ -9,10 +9,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -21,14 +23,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.UUID
+import run.shepherd.android.QuickActions
 import run.shepherd.android.R
+import run.shepherd.android.commands.CommandAction
+import run.shepherd.android.commands.CommandAvailability
+import run.shepherd.android.commands.CommandPins
 import run.shepherd.android.herd.SessionKey
 import run.shepherd.android.push.PushStore
 import run.shepherd.android.server.ServerNotice
 import run.shepherd.android.server.Servers
 import run.shepherd.android.server.ServersState
 
-/** No server connected: the form or the scanner. Else the session list of all of them, and over it whatever was opened. */
+/**
+ * No server connected: the form or the scanner. Else the session list of all of them, and over it whatever was
+ * opened. [onCommandBar] gets what opens the command bar, and null while it can't be.
+ */
 @Composable
 fun RootScreen(
     servers: Servers,
@@ -37,6 +46,9 @@ fun RootScreen(
     connect: ConnectViewModel,
     herd: HerdViewModel,
     settings: SettingsViewModel,
+    quickActions: QuickActions,
+    pins: CommandPins,
+    onCommandBar: ((() -> Unit)?) -> Unit,
 ) {
     val known by servers.state.collectAsStateWithLifecycle()
     val form by connect.state.collectAsStateWithLifecycle()
@@ -56,6 +68,17 @@ fun RootScreen(
             if (lost) noteTarget.target.value = null
             else if (target.session != null) {
                 // [Connected] opens the session, and it isn't there while one of these is.
+                adding = false
+                connect.closeScanner()
+            }
+        }
+    val chosen = quickActions.pending
+    if (known.restored && chosen != null)
+        LaunchedEffect(chosen) {
+            // Without a server there is nowhere to start a task: the app opens on the form.
+            if (known.connections.isEmpty()) quickActions.reset()
+            else {
+                // [Connected] opens New Task, and it isn't there while one of these is.
                 adding = false
                 connect.closeScanner()
             }
@@ -83,7 +106,7 @@ fun RootScreen(
         }
         else -> {
             NotificationPermission(known.connections, pushes)
-            Connected(known, noteTarget, herd, settings, notices, add)
+            Connected(known, noteTarget, herd, settings, quickActions, pins, onCommandBar, notices, add)
             // A link was opened although the form isn't on the screen.
             form.problem?.let { problem ->
                 AlertDialog(
@@ -114,6 +137,9 @@ private fun Connected(
     noteTarget: NoteTargetViewModel,
     herd: HerdViewModel,
     settings: SettingsViewModel,
+    quickActions: QuickActions,
+    pins: CommandPins,
+    onCommandBar: ((() -> Unit)?) -> Unit,
     notices: @Composable () -> Unit,
     onAdd: (String?) -> Unit,
 ) {
@@ -124,10 +150,11 @@ private fun Connected(
     var sessions by rememberSaveable { mutableStateOf(listOf<SessionKey>()) }
     // The finished session whose recap is open.
     var recap by rememberSaveable { mutableStateOf<SessionKey?>(null) }
-    // A session or a new task opened from it covers it.
+    // A session opened from it covers it.
     var epic by rememberSaveable { mutableStateOf<ServerEpic?>(null) }
-    // The open screen of the repository settings last. They cover everything else.
+    // The open screen of the repository settings last. They cover everything but a new task.
     var places by rememberSaveable { mutableStateOf(listOf<RepoPlace>()) }
+    var searching by rememberSaveable { mutableStateOf(false) }
     val connected = known.connections.map { it.profile.id }
     LaunchedEffect(connected) {
         sessions = sessions.filter { it.server in connected }
@@ -154,15 +181,40 @@ private fun Connected(
         newTaskOn = null
         recap = null
         epic = null
+        searching = false
         sessions = listOf(at)
     }
+    LaunchedEffect(quickActions.pending, connected) {
+        if (quickActions.pending == null) return@LaunchedEffect
+        searching = false
+        // One that is open already goes on.
+        if (newTaskOn == null) newTaskOn = herd.taskServer(known.connections)
+        quickActions.opened()
+    }
+    LaunchedEffect(newTaskOn == null) { if (newTaskOn == null) quickActions.closed() }
     // In one step with the effect above: a screen never gets a connection that is closed.
     val session = sessions.lastOrNull()?.takeIf { it.server in connected }
     val task = newTaskOn?.let(known::connection)
     val epicServer = epic?.let { known.connection(it.server) }
     val recapServer = recap?.let { known.connection(it.server) }
     val place = places.lastOrNull { it.server == null || it.server in connected }
+    val searchable = task == null && place == null && !inSettings
+    DisposableEffect(searchable) {
+        onCommandBar(if (searchable) ({ searching = true }) else null)
+        onDispose { onCommandBar(null) }
+    }
     when {
+        // The app icon's menu opens it over anything, and closing it leads back there.
+        task != null ->
+            key(task) {
+                NewTaskScreen(task, known.connections, quickActions, { newTaskOn = it }, { newTaskOn = null }) {
+                    newTaskOn = null
+                    inSettings = false
+                    places = emptyList()
+                    herd.startedOn(task.profile.id)
+                    sessions = listOf(SessionKey(task.profile.id, it))
+                }
+            }
         place != null -> {
             val back = {
                 places = places.dropLast(1)
@@ -195,14 +247,6 @@ private fun Connected(
                 }
             }
         }
-        task != null ->
-            key(task) {
-                NewTaskScreen(task, known.connections, { newTaskOn = it }, { newTaskOn = null }) {
-                    newTaskOn = null
-                    herd.startedOn(task.profile.id)
-                    sessions = listOf(SessionKey(task.profile.id, it))
-                }
-            }
         epicServer != null ->
             epic?.let { at ->
                 val back = {
@@ -230,8 +274,43 @@ private fun Connected(
                     onNew = { newTaskOn = it ?: herd.taskServer(known.connections) },
                     onSettings = { inSettings = true },
                     onRepo = { places = listOf(it) },
+                    onSearch = { searching = true },
                 )
             }
+    }
+    if (searching && searchable) {
+        val state by herd.state.collectAsStateWithLifecycle()
+        // Kept while the bar is open: another one would end a recording.
+        val speaker = remember { herd.taskServer(known.connections) }
+        val list = {
+            sessions = emptyList()
+            recap = null
+            epic = null
+        }
+        CommandBarSheet(
+            state,
+            pins,
+            CommandAvailability(newTask = true, selected = session),
+            speaker?.let(known::connection)?.dictations,
+            onRun = { action ->
+                searching = false
+                when (action) {
+                    is CommandAction.Open -> sessions = listOf(action.session)
+                    is CommandAction.NextNeedsYou -> sessions = listOf(action.session)
+                    is CommandAction.PickRepo -> {
+                        herd.find(action.name)
+                        list()
+                    }
+                    is CommandAction.PickLens -> {
+                        herd.pick(action.lens)
+                        list()
+                    }
+                    CommandAction.NewTask -> newTaskOn = herd.taskServer(known.connections)
+                    CommandAction.ManageServers -> inSettings = true
+                }
+            },
+            onDismiss = { searching = false },
+        )
     }
 }
 

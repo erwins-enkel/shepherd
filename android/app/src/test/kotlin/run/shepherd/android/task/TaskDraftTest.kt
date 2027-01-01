@@ -15,8 +15,8 @@ import run.shepherd.android.api.models.Effort
 import run.shepherd.android.api.models.IssueRef
 import run.shepherd.android.client.ShepherdJson
 
-/** Only strings, which is all [SavedDrafts] keeps. */
-private class FakePreferences : SharedPreferences {
+/** Only strings. */
+class FakePreferences : SharedPreferences {
     val values = mutableMapOf<String, String>()
 
     override fun getAll() = values

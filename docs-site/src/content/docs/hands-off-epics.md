@@ -141,9 +141,10 @@ in-flight work running and resumes on its own — and only a few are **terminal*
 - **Epic base-branch divergence** — a child PR retargeted off the epic integration branch; the epic
   is blocked until it's pointed back at the integration branch.
 - **A child's machine can't take it** — the next child belongs on another machine (it is labelled
-  `requires-macos`, or the epic names a machine) and that machine is out of reach, lacks Xcode or
-  can't take tasks. The run shows **Halted** with the machine; nothing starts here in its place.
-  Reconnect the machine, or pick another one under **Machine** in the run settings.
+  `requires-macos` or `requires-android-sdk`, or the epic names a machine) and that machine is out of
+  reach, lacks Xcode or the Android SDK, or can't take tasks. The run shows **Halted** with the
+  machine; nothing starts here in its place. Reconnect the machine, or pick another one under
+  **Machine** in the run settings.
 - **An orphaned claim on the next child** — the child carries the drain's `shepherd:active` label,
   but no session or PR holds it (typically a crash between claiming the issue and starting its
   session). The run shows **Paused** with the child's number. **Release claim** on the epic's halt
@@ -179,7 +180,8 @@ epic's card.
 4. Confirm the epic is in **auto** mode and press **Start**.
 5. With another machine connected, check **Machine** in the run settings. **Automatic** sends each
    child labelled `requires-macos` (or every child of an epic labelled so) to a connected Mac with
-   Xcode and keeps the rest here; a named machine takes every child. See
+   Xcode, one labelled `requires-android-sdk` to a machine with the Android SDK, and keeps the rest
+   here; a named machine takes every child. See
    [Epic children on another machine](/machines/#epic-children-on-another-machine).
 
 Shepherd spawns the first ready child immediately, then drains the rest as their dependencies

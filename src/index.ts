@@ -3779,8 +3779,9 @@ const drain = new DrainService({
   // a current open-PR snapshot can answer it without a per-head lookup.
   prFreshness,
   openPrSnapshot,
-  // A spawn whose labels call for a capability this machine lacks (`requires-macos`), or whose
-  // epic names another machine, goes to that machine (src/drain-placement.ts).
+  // A spawn whose labels call for a capability this machine lacks (`requires-macos`,
+  // `requires-android-sdk`), or whose epic names another machine, goes to that machine
+  // (src/drain-placement.ts).
   machines: drainMachinePort({
     store,
     decide: {

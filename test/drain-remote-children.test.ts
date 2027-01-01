@@ -533,6 +533,47 @@ describe("unchanged without a reason to leave this machine", () => {
   });
 });
 
+describe("a child that needs the Android SDK", () => {
+  const LABELS = ["android-app", "requires-android-sdk"];
+  const nowhere = (): PlacementDecision => ({
+    ok: false,
+    refusal: { code: "no_suitable_machine", missing: ["android-sdk"], together: false },
+  });
+
+  test("goes to a machine that has it", async () => {
+    const port = fakePort({});
+    const h = makeHarness({ children: [sub(3731, LABELS)], port });
+    await h.drain.pump(REPO);
+    expect(port.decided).toEqual([{ requirements: ["android-sdk"], override: null }]);
+    expect(port.submitted.map((s) => s.issue)).toEqual([3731]);
+    expect(h.creates).toHaveLength(0);
+  });
+
+  // `active: false`: no other machine is registered, so only this one is asked.
+  test.each([true, false])("no machine has it: holds and says so (others: %p)", async (active) => {
+    const port = fakePort({ active, decision: nowhere });
+    const h = makeHarness({ children: [sub(3731, LABELS)], port });
+    await h.drain.pump(REPO);
+    expect(h.creates).toHaveLength(0);
+    expect(port.submitted).toHaveLength(0);
+    expect(h.added).toEqual([]);
+    expect(lastStatus(h)).toMatchObject({ reason: "no_suitable_machine", detail: "android-sdk" });
+  });
+
+  test("this machine has it: starts here, also as the only one", async () => {
+    for (const active of [true, false]) {
+      const port = fakePort({
+        active,
+        decision: () => ({ ok: true, placement: placed(selfHost, ["android-sdk"]) }),
+      });
+      const h = makeHarness({ children: [sub(3731, LABELS)], port });
+      await h.drain.pump(REPO);
+      expect(h.creates.map((c) => c.issueRef?.number)).toEqual([3731]);
+      expect(port.submitted).toHaveLength(0);
+    }
+  });
+});
+
 describe("the epic names a machine", () => {
   test("another machine: every child goes there, labels or not", async () => {
     const port = fakePort({});

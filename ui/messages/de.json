@@ -10836,5 +10836,11 @@
   "android_merge_step_not_sent": "Nicht gesendet. Der Agent läuft nicht oder war nicht eingabebereit.",
   "android_merge_steps_due": "Vor dem Merge zu erledigen:",
   "android_merge_step_unreadable": "Ein Schritt, der hier nicht angezeigt werden kann. Sieh im Pull Request nach.",
-  "android_merge_details_missing": "Einige Details konnten nicht geladen werden. Review-Kommentare, eine Freigabe oder manuelle Schritte fehlen hier eventuell."
+  "android_merge_details_missing": "Einige Details konnten nicht geladen werden. Review-Kommentare, eine Freigabe oder manuelle Schritte fehlen hier eventuell.",
+  "android_chat_too_many_files": "Eine Nachricht nimmt höchstens {limit} Dateien an. Nicht angehängt: {count}.",
+  "android_steer_not_reached": "Steer nicht gesendet. Der Agent läuft nicht oder war nicht bereit für eine Eingabe. Sieh dir den Prompt des Agenten an, bevor du es erneut versuchst.",
+  "android_steer_unconfirmed": "Der Server hat den Steer nicht bestätigt. Er kann angekommen sein: Sieh in der Unterhaltung nach, bevor du ihn noch einmal sendest.",
+  "android_steers_unconfirmed": "Der Server hat die Änderung nicht bestätigt. Sieh bei deinen Steers nach und versuche es erneut, falls sie fehlt. Doppelt gespeichert wird nichts.",
+  "android_steers_move_up": "{label} nach oben",
+  "android_steers_move_down": "{label} nach unten"
 }

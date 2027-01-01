@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import run.shepherd.android.chat.ChatFiles
 import run.shepherd.android.chat.SavedChats
 import run.shepherd.android.dictation.AndroidMicrophone
 import run.shepherd.android.dictation.AndroidSpeech
@@ -60,7 +61,7 @@ class ShepherdApp : Application() {
             Servers(
                 profiles = ProfileStore(File(dir, "profiles.json")),
                 credentials = EncryptedCredentialStore(dir, KeystoreKey::get),
-                chats = SavedChats(getSharedPreferences("chats", MODE_PRIVATE)),
+                chats = SavedChats(getSharedPreferences("chats", MODE_PRIVATE), ChatFiles(File(noBackupFilesDir, "chat-attachments"))),
                 drafts = SavedDrafts(getSharedPreferences("drafts", MODE_PRIVATE), File(noBackupFilesDir, "attachments")),
                 phone = AndroidPushPhone(this),
                 pushes = pushes,

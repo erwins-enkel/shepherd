@@ -28,7 +28,7 @@
         "Terminal/IOSTerminalSuggestion.swift"
       ],
       "status": "omitted",
-      "reason": "The epic is chat only: the terminal opens in the browser."
+      "reason": "The epic is chat only: the terminal opens in the browser. The iPhone app reads the prompt suggestion from the terminal's screen; the server doesn't offer it as data."
     }
   ]
 }

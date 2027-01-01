@@ -13,13 +13,14 @@
       "feature": "Read the conversation and reply",
       "ios": ["Sessions/IOSChatModel.swift", "Sessions/IOSChatView.swift"],
       "status": "partial",
-      "reason": "Saved steers and the jump from an activity entry into the chat are missing."
+      "reason": "The jump from an activity entry into the chat is missing."
     },
     {
       "id": "reply-attachments",
       "feature": "Attach photos to a reply",
       "ios": ["Terminal/IOSReplyAttachments.swift"],
-      "status": "missing"
+      "status": "partial",
+      "reason": "Photos, videos, files and a copied image work. Taking a new photo from the chat is missing."
     },
     {
       "id": "activity",

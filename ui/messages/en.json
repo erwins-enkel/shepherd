@@ -10836,5 +10836,11 @@
   "android_merge_step_not_sent": "Not sent. The agent isn't running or wasn't ready for input.",
   "android_merge_steps_due": "Do these before the merge:",
   "android_merge_step_unreadable": "A step that can't be shown here. Look at the pull request.",
-  "android_merge_details_missing": "Some details couldn't be loaded. Review comments, a sign-off or manual steps may be missing here."
+  "android_merge_details_missing": "Some details couldn't be loaded. Review comments, a sign-off or manual steps may be missing here.",
+  "android_chat_too_many_files": "A message takes at most {limit} files. Not attached: {count}.",
+  "android_steer_not_reached": "Steer not sent. The agent isn't running or wasn't ready for input. Check the agent's prompt before you try again.",
+  "android_steer_unconfirmed": "The server didn't confirm the steer. It may have arrived: check the conversation before you send it again.",
+  "android_steers_unconfirmed": "The server didn't confirm the change. Check your steers and try again if it's missing. Nothing is saved twice.",
+  "android_steers_move_up": "Move {label} up",
+  "android_steers_move_down": "Move {label} down"
 }

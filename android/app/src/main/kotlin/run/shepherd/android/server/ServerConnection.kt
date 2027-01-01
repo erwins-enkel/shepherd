@@ -28,6 +28,7 @@ import run.shepherd.android.prompts.ServerPrompts
 import run.shepherd.android.push.PushPhone
 import run.shepherd.android.push.PushRegistration
 import run.shepherd.android.push.PushStore
+import run.shepherd.android.steers.ServerSteers
 import run.shepherd.android.task.DraftStore
 import run.shepherd.android.task.NewTask
 
@@ -75,26 +76,34 @@ class ServerConnection(
     /** For those that start or end an agent. */
     private val slow = shepherdApi(profile.baseUrl, signedIn.sendingOnce(CREATE_LIMIT))
 
-    val sessions = SessionApi(api, once) { signInExpired() }
+    private val uploads = shepherdApi(profile.baseUrl, signedIn.forUploads())
+
+    val sessions = SessionApi(api, once, uploads) { signInExpired() }
 
     val push = PushRegistration(profile.id, api, phone, pushStore, scope) { signInExpired() }
 
     private val mainScope by lazy { CoroutineScope(scope.coroutineContext + Dispatchers.Main.immediate) }
 
     /** Used from the main thread only. */
-    val chats by lazy { SessionChats(profile.id, sessions, chatStore, mainScope) }
+    val chats by lazy {
+        SessionChats(
+            server = profile.id,
+            api = sessions,
+            store = chatStore,
+            listed = { feed.state.first { it.live }.herd.sessions.map { it.id } },
+            scope = mainScope,
+            io = Dispatchers.IO,
+        )
+    }
+
+    /** Used from the main thread only. */
+    val steers by lazy { ServerSteers(SteerApi(api, once) { signInExpired() }, mainScope) { UUID.randomUUID().toString() } }
 
     /** The task being written. Used from the main thread only. */
     val newTask by lazy {
         NewTask(
             server =
-                TaskApi(
-                    api,
-                    slow,
-                    shepherdApi(profile.baseUrl, signedIn.forUploads()),
-                ) {
-                    signInExpired()
-                },
+                TaskApi(api, slow, uploads) { signInExpired() },
             saved = draftStore.load(profile.id),
             save = { draftStore.save(profile.id, it) },
             saveDurably = { withContext(Dispatchers.IO) { draftStore.save(profile.id, it, durable = true) } },

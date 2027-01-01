@@ -175,30 +175,44 @@ internal constructor(
         }
     }
 
-    override suspend fun upload(file: File, name: String, type: String?, onProgress: (Long) -> Unit): String {
-        val part = MultipartBody.Part.createFormData("file", name, FileBody(file, type?.toMediaTypeOrNull(), onProgress))
-        val response =
-            try {
-                uploads.uploadFile(part)
-            } catch (_: SerializationException) {
-                throw UploadException(UploadProblem.Server(ServerProblem.NotShepherd))
-            } catch (_: IOException) {
-                throw UploadException(
-                    if (file.exists()) UploadProblem.Server(ServerProblem.Unreachable) else UploadProblem.Unreadable
-                )
-            }
-        response.body()?.takeIf { response.isSuccessful }?.let { return it.path }
-        val refusal = response.shepherdError()
-        if (response.code() == 401 && refusal != null) onSignInExpired()
-        throw UploadException(
-            when {
-                response.code() == 413 -> UploadProblem.TooLarge
-                refusal != null -> UploadProblem.Refused(refusal)
-                response.code() >= 500 -> UploadProblem.Server(ServerProblem.ServerFailure(response.code()))
-                else -> UploadProblem.Server(ServerProblem.NotShepherd)
-            }
-        )
-    }
+    override suspend fun upload(file: File, name: String, type: String?, onProgress: (Long) -> Unit) =
+        uploads.upload(file, name, type, null, onSignInExpired, onProgress)
+}
+
+/**
+ * Sends a file through a client built on [forUploads] and returns its path on the server: next to the work of
+ * [session], or without one where new tasks find it. @throws UploadException
+ */
+internal suspend fun DefaultApi.upload(
+    file: File,
+    name: String,
+    type: String?,
+    session: String?,
+    onSignInExpired: () -> Unit,
+    onProgress: (Long) -> Unit,
+): String {
+    val part = MultipartBody.Part.createFormData("file", name, FileBody(file, type?.toMediaTypeOrNull(), onProgress))
+    val response =
+        try {
+            uploadFile(part, session)
+        } catch (_: SerializationException) {
+            throw UploadException(UploadProblem.Server(ServerProblem.NotShepherd))
+        } catch (_: IOException) {
+            throw UploadException(
+                if (file.exists()) UploadProblem.Server(ServerProblem.Unreachable) else UploadProblem.Unreadable
+            )
+        }
+    response.body()?.takeIf { response.isSuccessful }?.let { return it.path }
+    val refusal = response.shepherdError()
+    if (response.code() == 401 && refusal != null) onSignInExpired()
+    throw UploadException(
+        when {
+            response.code() == 413 -> UploadProblem.TooLarge
+            refusal != null -> UploadProblem.Refused(refusal)
+            response.code() >= 500 -> UploadProblem.Server(ServerProblem.ServerFailure(response.code()))
+            else -> UploadProblem.Server(ServerProblem.NotShepherd)
+        }
+    )
 }
 
 /** A file that tells how much of it was sent. OkHttp may write it again, and the count then restarts. */

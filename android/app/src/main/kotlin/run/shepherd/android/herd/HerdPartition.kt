@@ -10,7 +10,7 @@ import run.shepherd.android.api.models.SessionStatus
 /** The views of the home screen, in their order. Only [All] and [Ready] show running sessions. */
 enum class HerdLens(val label: Int, val description: Int, val glyph: String) {
     Next(R.string.herd_seg_next, R.string.herd_next_title, "↑"),
-    All(R.string.herd_seg_all, R.string.herd_all_title, "▦"),
+    All(R.string.topbar_herd_label, R.string.herd_all_title, "▦"),
     Ready(R.string.herd_seg_ready, R.string.herd_ready_title, "▤"),
     Done(R.string.herd_seg_done, R.string.herd_done_title, "✓"),
     Open(R.string.herd_seg_owed, R.string.herd_owed_title, "☑");

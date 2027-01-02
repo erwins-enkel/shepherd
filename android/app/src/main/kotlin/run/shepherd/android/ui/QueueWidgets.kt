@@ -39,7 +39,7 @@ fun LaneOutcome(lane: ActionLane) {
         val loading = stringResource(R.string.settings_loading)
         LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = loading })
     }
-    lane.feedback?.let { FeedbackLine(it) { lane.feedback = null } }
+    lane.feedback?.let { FeedbackLine(it, { lane.feedback = null }) }
 }
 
 fun QueueSource.asked(list: Shown<*>) = Asked(name, list, ::key)

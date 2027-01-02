@@ -87,6 +87,11 @@ class NeedsYouTest {
     }
 
     @Test
+    fun `a blocked session waits before the server says what for`() {
+        assertEquals(Need(Kind.Waits, words(R.string.hold_blocked_generic)), turn(session(status = SessionStatus.blocked)).need)
+    }
+
+    @Test
     fun `what is put away, merged or only a terminal never needs anyone`() {
         val hold = held(HoldCode.blockedMinusMenu)
         for (session in listOf(session().copy(shelved = true), session(status = SessionStatus.archived), session().copy(terminal = true)))

@@ -63,8 +63,10 @@ import run.shepherd.android.herd.SessionCard
 import run.shepherd.android.herd.SessionKey
 import run.shepherd.android.herd.SessionOrigin
 import run.shepherd.android.herd.Words
+import run.shepherd.android.herd.joined
 import run.shepherd.android.herd.words
 import run.shepherd.android.queues.BatchStart
+import run.shepherd.android.queues.DoneRules
 import run.shepherd.android.queues.UpNextSort
 import run.shepherd.android.server.FeedState
 import run.shepherd.android.server.ServerConnection
@@ -176,6 +178,10 @@ data class HerdRow(
     val note: IntegratedNote? = null,
     /** What a swipe, a long press and TalkBack offer. */
     val actions: List<SessionAction> = emptyList(),
+    /** What its repository is called. */
+    val repo: String = "",
+    /** How long it has rested; null while it works. */
+    val rest: Words? = null,
     /** One line says it all: nothing stands between it and the work it does on its own. */
     val brief: Boolean = false,
 )
@@ -376,6 +382,8 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
             ),
             note = notes.of(at),
             actions = offered?.let(ActionRules::quick).orEmpty(),
+            repo = at.repo,
+            rest = resting(at, now),
             brief = controls.lens == HerdLens.All && at.stage == HerdStage.Active,
         )
     }
@@ -530,6 +538,13 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
                     }
             ),
     )
+}
+
+private fun resting(at: Listed, now: Long): Words? {
+    val shown = at.herd.shown(at.session)
+    if (shown == SessionStatus.running) return null
+    val since = at.herd.activity[at.session.id]?.lastActivityTs?.takeIf { it > 0 } ?: at.session.updatedAt
+    return listOf(words(SessionCard.statusText(shown)), Words.Plain(DoneRules.ago(now - since))).joined(" ")
 }
 
 /** It needs the operator when blocked, or stopped on the way with nothing going on (`IOSCommandBarContext.swift`), unless shelved. */

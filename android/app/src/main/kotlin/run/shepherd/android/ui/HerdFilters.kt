@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
@@ -25,20 +24,6 @@ import androidx.compose.ui.unit.dp
 import run.shepherd.android.R
 import run.shepherd.android.herd.HerdStatus
 import run.shepherd.android.herd.SessionOrigin
-
-/** How many sessions there are and what they are at (`IOSHerdTallies`). [picked] is the filter at work. */
-@Composable
-fun HerdTalliesRow(tallies: HerdTallies, picked: HerdStatus?, onPick: (HerdStatus) -> Unit, modifier: Modifier = Modifier) =
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-        val total = "${stringResource(R.string.native_herd_counter_total)}: ${tallies.total}"
-        Text(
-            tallies.total.toString(),
-            Modifier.padding(end = 8.dp).semantics { contentDescription = total },
-            color = Palette.Ink,
-            style = MaterialTheme.typography.labelLarge,
-        )
-        for (status in HerdStatus.entries) StatusCount(status, tallies.counts[status] ?: 0, status == picked, repo = null) { onPick(status) }
-    }
 
 /** One number that filters by what it counts. [repo]: it counts only there. */
 @Composable
@@ -76,10 +61,10 @@ fun OriginChips(counts: Map<SessionOrigin, Int>, picked: SessionOrigin?, onPick:
         }
     }
 
-private fun statusColor(status: HerdStatus) =
+internal fun statusColor(status: HerdStatus) =
     when (status) {
         HerdStatus.Running -> Palette.Amber
         HerdStatus.Idle -> Palette.Muted
-        HerdStatus.Blocked -> Palette.Red
+        HerdStatus.Blocked -> Palette.RedText
         HerdStatus.Merge -> Palette.Green
     }

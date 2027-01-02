@@ -9,6 +9,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import run.shepherd.android.R
 
 private fun inter(weight: FontWeight) =
@@ -20,7 +21,8 @@ val Inter = FontFamily(inter(FontWeight.Normal), inter(FontWeight.Medium), inter
 /** For what a machine wrote: designations, repositories, code and readouts. */
 val Mono = FontFamily(Font(R.font.jetbrains_mono_regular, FontWeight.Normal), Font(R.font.jetbrains_mono_medium, FontWeight.Medium))
 
-private fun TextStyle.inter() = copy(fontFamily = Inter)
+/** Material spaces letters for Roboto; DESIGN.md has the normal spacing. */
+private fun TextStyle.inter() = copy(fontFamily = Inter, letterSpacing = 0.sp)
 
 internal val ShepherdType =
     with(Typography()) {

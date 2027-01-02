@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
 import run.shepherd.android.api.models.UsagePause
+import run.shepherd.android.herd.Tint
 import run.shepherd.android.usage.ServerUsage
 import run.shepherd.android.usage.UsageRules
 import run.shepherd.android.usage.UsageWindow
@@ -61,7 +62,7 @@ private fun Window(window: UsageWindow, now: Long) =
 
 /** Agent, window, share and, when it is known and ahead, the reset. */
 @Composable
-private fun usageLine(window: UsageWindow, now: Long): String {
+internal fun usageLine(window: UsageWindow, now: Long): String {
     val agent = stringResource(window.agent.label)
     val span = stringResource(window.span.label)
     val pct = window.pct?.toInt().toString()
@@ -69,13 +70,13 @@ private fun usageLine(window: UsageWindow, now: Long): String {
     return stringResource(R.string.native_ios_usage_warning_reset, agent, span, pct, moment(LocalContext.current, reset))
 }
 
-/** A line for each window that is more than half used, above the list. [server] when several are connected. */
+/** A line for each window that is almost used up, above the list. [server] when several are connected. */
 @Composable
 fun UsageWarnings(usage: ServerUsage, server: String?) {
     val state by usage.state.collectAsStateWithLifecycle()
     if (!state.current) return
     val now = System.currentTimeMillis()
-    for (window in UsageRules.hot(state.windows, now))
+    for (window in UsageRules.hot(state.windows, now).filter { UsageRules.tint(it.pct ?: 0.0) == Tint.Red })
         Column(Modifier.fillMaxWidth()) {
             Line(listOfNotNull(server, usageLine(window, now)).joinToString(": "), color(UsageRules.tint(window.pct ?: 0.0)), small = true)
         }

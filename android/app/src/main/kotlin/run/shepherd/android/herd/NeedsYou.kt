@@ -102,7 +102,8 @@ object NeedsYou {
     }
 
     private fun held(at: Listed, resting: Boolean): Words? {
-        val hold = at.herd.holds?.get(at.session.id) ?: return null
+        // The server holds every blocked session. Until it says so, the status does.
+        val hold = at.herd.holds?.get(at.session.id) ?: return blockedLine(at, resting)
         return if (hold.code in Holds.requests || (resting && hold.code in Holds.awaiting)) Holds.line(hold) else null
     }
 
@@ -114,10 +115,12 @@ object NeedsYou {
         return when {
             permission != null -> Holds.permission(permission.permission.takeIf { it != GhPermissionRequest.Permission.unknown_default_open_api }?.value)
             repository != null -> Holds.repository(repository.repo, repository.access)
-            resting && at.herd.shown(at.session) == SessionStatus.blocked -> words(blocked(at.herd.blocks[id]))
-            else -> null
+            else -> blockedLine(at, resting)
         }
     }
+
+    private fun blockedLine(at: Listed, resting: Boolean): Words? =
+        if (resting && at.herd.shown(at.session) == SessionStatus.blocked) words(blocked(at.herd.blocks[at.session.id])) else null
 
     private fun blocked(block: BlockReason?): Int =
         when (block?.shape) {

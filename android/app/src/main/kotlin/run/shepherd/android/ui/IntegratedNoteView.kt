@@ -25,7 +25,7 @@ import run.shepherd.android.machines.Explanation
 @Composable
 fun IntegratedNoteView(note: IntegratedNote, onExplain: (Explanation) -> Unit) =
     Text(
-        "${if (note.warns) "!" else "✓"} ${text(note.label)} ⓘ",
+        "${if (note.warns) "⚠" else "✓"} ${text(note.label)} ⓘ",
         Modifier.fillMaxWidth()
             .clickable(
                 onClickLabel = stringResource(R.string.newtask_info_aria, text(note.explanation.title)),
@@ -35,7 +35,7 @@ fun IntegratedNoteView(note: IntegratedNote, onExplain: (Explanation) -> Unit) =
             }
             .heightIn(min = 48.dp)
             .wrapContentHeight(Alignment.CenterVertically),
-        color = if (note.warns) Palette.Amber else Palette.Muted,
+        color = if (note.warns) Palette.Ink else Palette.Muted,
         style = MaterialTheme.typography.labelMedium,
     )
 

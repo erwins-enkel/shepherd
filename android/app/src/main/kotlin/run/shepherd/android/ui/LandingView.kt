@@ -124,7 +124,7 @@ private fun BandTitle(
     ) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Line("${if (unfolded) "▾" else "▸"} $title", Palette.Bright)
-            waiting?.let { Label(it, Palette.Amber) }
+            waiting?.let { Label(it, Palette.Bright) }
         }
         if (unfolded) Line(summary, Palette.Muted, small = true)
     }
@@ -138,7 +138,7 @@ private fun BandTitle(
 private fun turnColor(turn: LandingTurn): Color =
     when (turn) {
         LandingTurn.Ready -> Palette.Green
-        LandingTurn.Operator -> Palette.Amber
+        LandingTurn.Operator -> Palette.Bright
         LandingTurn.Nobody,
         LandingTurn.Done -> Palette.Muted
     }
@@ -164,7 +164,7 @@ private fun LandingRow(epic: CompletedEpic, rows: LandingRows) {
             Line(card.title, Palette.Bright)
             Label(stringResource(turn.label), color)
             if (!unfolded) Line(text(card.summary), small = true)
-            for (flag in card.flags) Label(text(flag), Palette.Amber)
+            for (flag in card.flags) Label("⚠ ${text(flag)}", Palette.Ink)
         }
         Working(rows.epics, epic)
         if (!unfolded) return@Card
@@ -219,7 +219,7 @@ private fun Folding(unfolded: Boolean, onToggle: () -> Unit, content: @Composabl
 @Composable
 private fun Working(epics: CompletedEpics, epic: CompletedEpic) {
     if (epics.busy(epic.key)) LinearProgressIndicator(Modifier.fillMaxWidth())
-    epics.feedback(epic.key)?.let { FeedbackLine(it) { epics.clearFeedback(epic.key) } }
+    epics.feedback(epic.key)?.let { FeedbackLine(it, { epics.clearFeedback(epic.key) }, Palette.Ink) }
 }
 
 @Composable
@@ -229,7 +229,7 @@ private fun LandingStep(step: LandingCard.Step) {
             LandingCard.Marker.Done -> "✓" to Palette.Muted
             LandingCard.Marker.Running -> "●" to Palette.Amber
             LandingCard.Marker.Failed -> "✗" to Palette.Red
-            LandingCard.Marker.Warning -> "!" to Palette.Amber
+            LandingCard.Marker.Warning -> "⚠" to Palette.Ink
             LandingCard.Marker.Ready -> "●" to Palette.Green
             LandingCard.Marker.Open -> "○" to Palette.Muted
         }
@@ -275,11 +275,11 @@ private fun OutcomeRow(epic: CompletedEpic, epics: CompletedEpics, live: Boolean
                     .joinToString(" · ")
             )
             Line(epic.parentTitle, Palette.Bright)
-            Label(text(row.chip), if (row.succeeded) Palette.Green else Palette.Amber)
+            Label(text(row.chip), if (row.succeeded) Palette.Green else Palette.Ink)
             Line(text(row.summary), small = true)
         }
         Working(epics, epic)
-        row.warning?.let { Line(text(it), Palette.Amber, small = true) }
+        row.warning?.let { Line("⚠ ${text(it)}", Palette.Ink, small = true) }
         row.confirm?.let { action ->
             WideButton(text(row.confirmLabel), live && !epics.busy(epic.key), Palette.Green) { epics.settle(epic, action) }
             Line(stringResource(R.string.succeeded_epics_ack_hint), Palette.Muted, small = true)

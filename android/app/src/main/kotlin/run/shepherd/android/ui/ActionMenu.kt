@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -188,21 +189,21 @@ fun SwipeActions(row: HerdRow, onAction: (SessionAction) -> Unit) {
 
 /** That an action runs, and what became of the last one. */
 @Composable
-fun ActionOutcome(actions: SessionActions, modifier: Modifier = Modifier) {
+fun ActionOutcome(actions: SessionActions, modifier: Modifier = Modifier, alert: Color = Palette.Amber) {
     val feedback = actions.feedback
     if (!actions.busy && feedback == null) return
     Column(modifier.fillMaxWidth()) {
         if (actions.busy) {
             val loading = stringResource(R.string.settings_loading)
-            LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = loading })
+            LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = loading }, trackColor = Palette.Line)
         }
-        if (feedback != null) FeedbackLine(feedback, actions::dismissFeedback)
+        if (feedback != null) FeedbackLine(feedback, actions::dismissFeedback, alert)
     }
 }
 
 /** A success goes by itself; anything else stays until it is closed. */
 @Composable
-fun FeedbackLine(feedback: Feedback, onDismiss: () -> Unit) {
+fun FeedbackLine(feedback: Feedback, onDismiss: () -> Unit, alert: Color = Palette.Amber) {
     if (feedback.tone == Feedback.Tone.Done)
         LaunchedEffect(feedback) {
             delay(SUCCESS_MS)
@@ -214,7 +215,7 @@ fun FeedbackLine(feedback: Feedback, onDismiss: () -> Unit) {
                 text(feedback.text),
                 when (feedback.tone) {
                     Feedback.Tone.Done -> Palette.Green
-                    Feedback.Tone.Warning -> Palette.Amber
+                    Feedback.Tone.Warning -> alert
                     Feedback.Tone.Failed -> Palette.Red
                 },
             )

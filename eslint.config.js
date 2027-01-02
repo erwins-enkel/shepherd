@@ -146,6 +146,12 @@ export default [
   },
   // Generated output — never lint
   {
-    ignores: ["ui/.svelte-kit/", "ui/build/", "ui/dist/", "ui/src/lib/paraglide/"],
+    ignores: [
+      "src/generated/",
+      "ui/.svelte-kit/",
+      "ui/build/",
+      "ui/dist/",
+      "ui/src/lib/paraglide/",
+    ],
   },
 ];

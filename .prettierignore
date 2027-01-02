@@ -25,10 +25,11 @@ dist
 # restored cache JSON in CI (#1192). Bare `.cache` matches root + extension/.cache.
 .cache
 
-# Extension build artifacts copied into public/ (axe-core bundle + esbuild-built recorder/picker)
+# Extension build artifacts copied into public/ (axe-core bundle + esbuild-built recorder/picker/marquee)
 extension/public/axe.min.js
 extension/public/recorder.js
 extension/public/picker.js
+extension/public/marquee.js
 
 # Transient agent worktrees (nested checkouts; not project source)
 .claude/worktrees
@@ -49,10 +50,12 @@ test/fixtures/recap-task561.json
 # Paraglide generated output + vendored inlang plugins/metadata
 ui/src/lib/paraglide
 ui/project.inlang/.meta.json
+ui/project.inlang/cache
 ui/project.inlang/README.md
 ui/project.inlang/plugins
 extension/src/lib/paraglide
 extension/project.inlang/.meta.json
+extension/project.inlang/cache
 extension/project.inlang/README.md
 extension/project.inlang/plugins
 

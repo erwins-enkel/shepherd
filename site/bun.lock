@@ -6,7 +6,7 @@
       "name": "shepherd-site",
       "dependencies": {
         "@fontsource/jetbrains-mono": "^5.3.1",
-        "@fontsource/space-grotesk": "^5.3.1",
+        "@fontsource/space-grotesk": "^6.0.0",
         "@vercel/analytics": "^2.0.1",
         "astro": "^7.5.5",
       },
@@ -123,7 +123,7 @@
 
     "@fontsource/jetbrains-mono": ["@fontsource/jetbrains-mono@5.3.1", "", {}, "sha512-3OfoLKmS/+uhTMWUhJRlrzkw/1L0fFQ76nMa6KEa4XooF2vI1h8kFIf2G7LOt9GMiYnXWHBfFKwDjrpjqy/5bQ=="],
 
-    "@fontsource/space-grotesk": ["@fontsource/space-grotesk@5.3.1", "", {}, "sha512-z5zh+8Ik923J2wJy51NxiDVcGEV5PAkYCXKJ4PMle6m6A6p4nIYKdTcN+MWxxRvsQG25/8Cg3FzY7gn0V9Xsnw=="],
+    "@fontsource/space-grotesk": ["@fontsource/space-grotesk@6.0.0", "", {}, "sha512-vPGh03wfVOkIAm8FDcRx2pHdWeGcZAgMyNgs2+yPJYgKCFDtv+Dc6qJGe1yt4Iy5qD69S4GjfN8jjPdgwTRmbQ=="],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 

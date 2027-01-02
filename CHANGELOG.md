@@ -1,5 +1,48 @@
 # Changelog
 
+## [2.14.0](https://github.com/erwins-enkel/shepherd/compare/v2.13.0...v2.14.0) (2027-01-02)
+
+
+### Features
+
+* **android:** activity fuse instead of the activity strip ([#4875](https://github.com/erwins-enkel/shepherd/issues/4875)) ([d7eec57](https://github.com/erwins-enkel/shepherd/commit/d7eec57fd7cf82c95e57dd26f76fd134594a44c0))
+* **android:** add PR tab and full recap to session detail ([#4863](https://github.com/erwins-enkel/shepherd/issues/4863)) ([21e364e](https://github.com/erwins-enkel/shepherd/commit/21e364e39665cb2b877e4ddcb760ff6623d5a58c)), refs [#4840](https://github.com/erwins-enkel/shepherd/issues/4840)
+* **android:** change the Codex speed with an access token ([#4857](https://github.com/erwins-enkel/shepherd/issues/4857)) ([a66f29f](https://github.com/erwins-enkel/shepherd/commit/a66f29f94962f4fad6a47cca23e9e57c686217e4)), refs [#4843](https://github.com/erwins-enkel/shepherd/issues/4843)
+* **android:** continue a session on another machine ([#4835](https://github.com/erwins-enkel/shepherd/issues/4835)) ([#4867](https://github.com/erwins-enkel/shepherd/issues/4867)) ([af21e4c](https://github.com/erwins-enkel/shepherd/commit/af21e4ce81ddb9026f9184bdd295cfcdee3c3ef1))
+* **android:** count owed steps on the Open view's button ([#4858](https://github.com/erwins-enkel/shepherd/issues/4858)) ([#4864](https://github.com/erwins-enkel/shepherd/issues/4864)) ([cb2df51](https://github.com/erwins-enkel/shepherd/commit/cb2df51d5d8baad1ce03b22459a00c5d49979d90))
+* **android:** exceptions per repository in the Up Next filter ([#4860](https://github.com/erwins-enkel/shepherd/issues/4860)) ([02fbf38](https://github.com/erwins-enkel/shepherd/commit/02fbf38b57874e3e82dce7075701cbbf7dcc03a0)), refs [#4837](https://github.com/erwins-enkel/shepherd/issues/4837)
+* **android:** explain holds by Claude Code Review and PR Steward on the merge card ([#4844](https://github.com/erwins-enkel/shepherd/issues/4844)) ([#4855](https://github.com/erwins-enkel/shepherd/issues/4855)) ([7fdcf5c](https://github.com/erwins-enkel/shepherd/commit/7fdcf5c64dc322c7e0efbe5dfee0b6b44bf70768))
+* **android:** full control over sessions and epics of connected machines ([#4839](https://github.com/erwins-enkel/shepherd/issues/4839)) ([#4865](https://github.com/erwins-enkel/shepherd/issues/4865)) ([b333c05](https://github.com/erwins-enkel/shepherd/commit/b333c05af0f7efe1ca4efad74c0d3624206cccd3))
+* **android:** link issue from launch data on session card ([#4856](https://github.com/erwins-enkel/shepherd/issues/4856)) ([00d08bd](https://github.com/erwins-enkel/shepherd/commit/00d08bde39473a30d04bbef0dc362dbf5dffd059)), refs [#4842](https://github.com/erwins-enkel/shepherd/issues/4842)
+* **android:** merge a session's PR by hand as in the web app ([#4876](https://github.com/erwins-enkel/shepherd/issues/4876)) ([cdafdc2](https://github.com/erwins-enkel/shepherd/commit/cdafdc2fe5cdc1271c9a6f8effe3a7ed1721f624))
+* **android:** one repository list across several servers in New Task ([#4866](https://github.com/erwins-enkel/shepherd/issues/4866)) ([c6cc0a1](https://github.com/erwins-enkel/shepherd/commit/c6cc0a1f52a427158ae22614467b4be5b9eab536)), refs [#4834](https://github.com/erwins-enkel/shepherd/issues/4834)
+* **android:** remaining options of a new task ([#4833](https://github.com/erwins-enkel/shepherd/issues/4833)) ([#4868](https://github.com/erwins-enkel/shepherd/issues/4868)) ([3eac41f](https://github.com/erwins-enkel/shepherd/commit/3eac41f50d2cf8fd8a7f5505944b79794fe5d152))
+* **android:** remaining pull request actions in Up Next ([#4862](https://github.com/erwins-enkel/shepherd/issues/4862)) ([956dc93](https://github.com/erwins-enkel/shepherd/commit/956dc9329418f7b76bc65f204fbb1870c2b4cfc9)), refs [#4838](https://github.com/erwins-enkel/shepherd/issues/4838)
+* **android:** shelve and unshelve from the command bar ([#4873](https://github.com/erwins-enkel/shepherd/issues/4873)) ([#4874](https://github.com/erwins-enkel/shepherd/issues/4874)) ([85e4638](https://github.com/erwins-enkel/shepherd/commit/85e4638c291e2f4b3cff84b89cc349f0270dc9b1))
+* **android:** shelve and unshelve sessions ([#4872](https://github.com/erwins-enkel/shepherd/issues/4872)) ([e87a2cf](https://github.com/erwins-enkel/shepherd/commit/e87a2cf28d4596d6433349c695ff6623db1eb796))
+* **android:** start several tasks from Next, edit what waits ([#4836](https://github.com/erwins-enkel/shepherd/issues/4836)) ([#4869](https://github.com/erwins-enkel/shepherd/issues/4869)) ([4f6c7da](https://github.com/erwins-enkel/shepherd/commit/4f6c7da4f695aa50e76fa9f9d4baa84b7683d9b2))
+* **android:** take photos in the chat, icon-only steers ([#4859](https://github.com/erwins-enkel/shepherd/issues/4859)) ([4cd4348](https://github.com/erwins-enkel/shepherd/commit/4cd4348b0456b8f2b69e14f91a4de606f556bc8d)), refs [#4845](https://github.com/erwins-enkel/shepherd/issues/4845)
+* **android:** tallies, filters and help texts in the session list ([#4861](https://github.com/erwins-enkel/shepherd/issues/4861)) ([05de33f](https://github.com/erwins-enkel/shepherd/commit/05de33f13842a3bcf2232c5c2b1873085e1b96e6)), refs [#4841](https://github.com/erwins-enkel/shepherd/issues/4841)
+* **bootstrap:** cheap CI template for new projects ([#4805](https://github.com/erwins-enkel/shepherd/issues/4805)) ([0dd6c26](https://github.com/erwins-enkel/shepherd/commit/0dd6c263e94d4941b91b288149c48b8d45a9d164))
+* **bootstrap:** input-based suite skipping and nightly full run in the CI template ([#4808](https://github.com/erwins-enkel/shepherd/issues/4808)) ([4d7b897](https://github.com/erwins-enkel/shepherd/commit/4d7b897c817644e4881ce0da632d88c6e57c91be))
+* **sandbox:** add Android SDK switch for sandboxed sessions ([#4775](https://github.com/erwins-enkel/shepherd/issues/4775)) ([022c4db](https://github.com/erwins-enkel/shepherd/commit/022c4dbe4ff8082693bc5d6b0a5f5095cb941825))
+* **sandbox:** route autonomous 443 egress through a per-session proxy ([#4801](https://github.com/erwins-enkel/shepherd/issues/4801)) ([391cca3](https://github.com/erwins-enkel/shepherd/commit/391cca366219007d613df151bd272f5acf37c084))
+* shepherd for Android – native app, chat only, modelled on the iPhone app (epic [#4800](https://github.com/erwins-enkel/shepherd/issues/4800)) ([#4848](https://github.com/erwins-enkel/shepherd/issues/4848)) ([27f803d](https://github.com/erwins-enkel/shepherd/commit/27f803d7144a379bd0ff9bfcc4bd756214e55f27))
+* start only the plan the operator read, from web, iPhone and CLI ([#4814](https://github.com/erwins-enkel/shepherd/issues/4814)) ([#4822](https://github.com/erwins-enkel/shepherd/issues/4822)) ([459585b](https://github.com/erwins-enkel/shepherd/commit/459585b97b60ec9f8a085fcee1415d995e62b55d))
+
+
+### Bug Fixes
+
+* **bootstrap:** close four CI template gaps ([#4812](https://github.com/erwins-enkel/shepherd/issues/4812)) ([#4813](https://github.com/erwins-enkel/shepherd/issues/4813)) ([4ad24ca](https://github.com/erwins-enkel/shepherd/commit/4ad24cadb3668df146e80301c86287c167921c2c))
+* **postgres:** support nested test roles ([#4851](https://github.com/erwins-enkel/shepherd/issues/4851)) ([f4f37de](https://github.com/erwins-enkel/shepherd/commit/f4f37de08f3247cb4713dee5d993b451d213b2fe))
+
+
+### Documentation
+
+* **android:** match Play Console app creation flow ([#4853](https://github.com/erwins-enkel/shepherd/issues/4853)) ([762bb5d](https://github.com/erwins-enkel/shepherd/commit/762bb5d3500591e9ec099bd4bfdc79838eb2dac4))
+* sync docs to recent source changes ([#4777](https://github.com/erwins-enkel/shepherd/issues/4777)) ([f63eb24](https://github.com/erwins-enkel/shepherd/commit/f63eb247ea1cc63e8ffcdb93a6380f616ecfbb92))
+* sync docs to recent source changes ([#4871](https://github.com/erwins-enkel/shepherd/issues/4871)) ([2ff5da2](https://github.com/erwins-enkel/shepherd/commit/2ff5da2246d8cf98f551b14ddc615b94fd2cbddd))
+
 ## [2.13.0](https://github.com/erwins-enkel/shepherd/compare/v2.12.0...v2.13.0) (2026-12-31)
 
 

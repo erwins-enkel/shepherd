@@ -2,6 +2,7 @@ node_modules/
 dist/
 shepherd-capture-*.zip
 src/lib/paraglide/
+project.inlang/cache/
 public/recorder.js
 public/picker.js
 public/marquee.js

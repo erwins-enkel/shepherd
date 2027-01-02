@@ -7,8 +7,15 @@ import run.shepherd.android.api.models.RepoMachinePatch
 import run.shepherd.android.server.RepoServer
 
 /** The settings of one repository on one server. Each change is saved at once (`IOSRepoSettingsControl.swift`). */
-class RepoSettings(val path: String, private val server: RepoServer, scope: CoroutineScope) : RepoState<RepoConfig>(scope) {
+class RepoSettings(
+    val path: String,
+    private val server: RepoServer,
+    scope: CoroutineScope,
+    private val onConfig: (String, RepoConfig) -> Unit = { _, _ -> },
+) : RepoState<RepoConfig>(scope) {
     override suspend fun fetch() = server.config(path)
+
+    override fun adopted(value: RepoConfig) = onConfig(path, value)
 
     fun save(patch: RepoConfigPatch) = save({ server.saveConfig(path, patch) }) { adopt(it) }
 

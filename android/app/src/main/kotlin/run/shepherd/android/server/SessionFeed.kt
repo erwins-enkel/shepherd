@@ -30,13 +30,15 @@ import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.herd.HerdData
 import run.shepherd.android.machines.MachineWords
 
-private typealias Install = (Known) -> Known
+internal typealias Install = (Known) -> Known
+
+private typealias Part = FeedPart
 
 /** One of the reads that together make up the list. */
-private enum class Part(
-    val read: suspend (DefaultApi) -> Install,
+enum class FeedPart(
+    internal val read: suspend (DefaultApi) -> Install,
     /** The list needs it, not only the session's own screen. */
-    val listed: Boolean = true,
+    internal val listed: Boolean = true,
 ) {
     Sessions({ api -> read { api.listSessions() }.let { all -> { known -> known.withSessions(all) } } }),
     Git(part({ gitStates() }) { copy(git = it) }),
@@ -45,6 +47,7 @@ private enum class Part(
     CriticRunning(part({ listReviewsInflight() }) { all -> copy(criticRunning = all.mapTo(mutableSetOf()) { it.id }) }),
     WorkingBlocked(part({ getWorkingBlocked() }) { copy(workingBlocked = it) }),
     Blocks(part({ getBlocks() }) { copy(blocks = it) }),
+    Holds(part({ getHolds() }) { copy(holds = it) }, listed = false),
     PlanGates(part({ listPlanGates() }) { copy(planGates = it) }),
     PlanReviewRunning(part({ listPlanGatesInflight() }) { copy(planReviewRunning = reviewers(it)) }),
     Recaps(part({ listRecaps() }) { copy(recaps = it) }),
@@ -165,6 +168,9 @@ internal constructor(
     private var known = Known()
     private var connected = false
     private val everRead = mutableSetOf<Part>()
+
+    /** Those whose last read failed. */
+    private val failed = mutableSetOf<Part>()
     private val reading = mutableMapOf<Part, Reading>()
     /** Asked for again while already being read. */
     private val again = mutableSetOf<Part>()
@@ -273,6 +279,11 @@ internal constructor(
         if (frame.name in ANNOUNCED && !isRemote(frame)) mutableNews.update { it + (frame.name to (it[frame.name] ?: 0) + 1) }
         when {
             isRemote(frame) -> remote(frame)
+            // It carries the hold, but not what the session asks.
+            frame.name == SESSION_HOLD -> {
+                apply(frame)
+                BLOCKED.forEach(::read)
+            }
             frame.name in REREAD -> REREAD.getValue(frame.name).forEach(::read)
             // It doesn't say whether the epic can be landed.
             frame.name == EPIC_COMPLETED -> {
@@ -303,7 +314,7 @@ internal constructor(
         machineReading[machine]?.frames?.add(frame)
         apply(frame)
         // The whole list comes when the machine is back, and then its details may all have changed.
-        if (frame.name == Known.REMOTE_SESSIONS || frame.name in REREAD) readMachine(machine)
+        if (frame.name == Known.REMOTE_SESSIONS || frame.name == SESSION_HOLD || frame.name in REREAD) readMachine(machine)
     }
 
     /** Reads what [id] says about its sessions. Each answer counts by itself, and none holds up the list. */
@@ -384,10 +395,12 @@ internal constructor(
         }
         if (install != null) {
             everRead += read.part
+            failed -= read.part
             known = install(known)
             for ((number, frame) in frames) if (number > since) known = known.afterOrSame(frame)
             if (read.part == Part.Sessions) known.machines.keys.forEach(::readMachine)
         }
+        else failed += read.part
         if (again.remove(read.part)) read(read.part)
         if (reading.isEmpty()) {
             frames.clear()
@@ -420,6 +433,7 @@ internal constructor(
                 loaded = true,
                 live = live,
                 problem = if (live) null else before.problem,
+                unread = Part.entries.filterTo(mutableSetOf()) { it !in everRead || it in failed },
                 incomplete = Part.entries.any { it.listed && it !in everRead },
                 refreshing = before.refreshing && !settled,
             )
@@ -447,6 +461,7 @@ internal constructor(
 
     internal companion object {
         const val UP_NEXT_CHANGED = "upnext:changed"
+        const val SESSION_HOLD = "session:hold"
         const val HELD_CHANGED = "held:changed"
         const val FILTER_CHANGED = "settings:issue-filter"
         const val DIAGNOSTICS_CHANGED = "diagnostics:status"
@@ -473,14 +488,13 @@ internal constructor(
                 EPIC_CLEARED,
             )
 
+        private val BLOCKED = setOf(Part.WorkingBlocked, Part.Blocks)
+
         /** They only say that something changed. */
         private val REREAD =
-            setOf(Part.WorkingBlocked, Part.Blocks).let { blocked ->
-                mapOf(
-                    "session:hold" to blocked,
-                    HELD_CHANGED to blocked,
-                    STEPS_CHANGED to setOf(Part.OwedSteps),
-                )
-            }
+            mapOf(
+                HELD_CHANGED to BLOCKED,
+                STEPS_CHANGED to setOf(Part.OwedSteps),
+            )
     }
 }

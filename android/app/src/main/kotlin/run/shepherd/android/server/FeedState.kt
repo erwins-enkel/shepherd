@@ -36,6 +36,8 @@ data class FeedState(
     val problem: ServerProblem? = null,
     /** Something that decides about the list was never read, so groups and badges may be wrong. */
     val incomplete: Boolean = false,
+    /** What was never read, or not the last time it was asked for: [herd] may be missing or out of date there. */
+    val unread: Set<FeedPart> = emptySet(),
     /** Until when [herd] was current, once it no longer is. */
     val lastContact: Long? = null,
     /** The operator asked for fresh data and it isn't there yet. */
@@ -106,6 +108,7 @@ private fun HerdData.keep(id: (String) -> Boolean): HerdData =
         criticRunning = criticRunning.filterTo(mutableSetOf(), id),
         workingBlocked = workingBlocked.filterKeys(id),
         blocks = blocks.filterKeys(id),
+        holds = holds?.filterKeys(id),
         planGates = planGates.filterKeys(id),
         planReviewRunning = planReviewRunning.filterKeys(id),
         recaps = recaps.filterKeys(id),
@@ -212,6 +215,7 @@ private val changes: Map<String, Change> =
                 copy(planReviewRunning = planReviewRunning.with(id, reviewer.takeIf { data.read("reviewing") }))
             },
         "session:block" to { id, data -> copy(blocks = blocks.with(id, data.read("block"))) },
+        "session:hold" to { id, data -> copy(holds = holds?.with(id, data.read("hold"))) },
         "session:git" to { id, data -> copy(git = git.with(id, data.read("git"))) },
         "session:activity" to { id, data -> copy(activity = activity.with(id, data.read("activity"))) },
         // A verdict ends the review that reached it.

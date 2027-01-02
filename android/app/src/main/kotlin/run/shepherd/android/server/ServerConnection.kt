@@ -42,6 +42,7 @@ import run.shepherd.android.push.PushPhone
 import run.shepherd.android.push.PushRegistration
 import run.shepherd.android.push.PushStore
 import run.shepherd.android.queues.ServerQueues
+import run.shepherd.android.repo.RepoDefaults
 import run.shepherd.android.repo.ServerRepos
 import run.shepherd.android.steers.ServerSteers
 import run.shepherd.android.task.DraftStore
@@ -249,7 +250,10 @@ class ServerConnection(
     val plans by lazy { ServerPlans(::plansOn, ::sessionsOn, feed, mainScope) }
 
     /** Used from the main thread only. */
-    val repos by lazy { ServerRepos(RepoApi(api, once) { signInExpired() }, mainScope, System::currentTimeMillis) }
+    val repos by lazy { ServerRepos(RepoApi(api, once) { signInExpired() }, mainScope, defaults::learn, System::currentTimeMillis) }
+
+    /** What the repositories decide for the sessions in the list. */
+    val defaults = RepoDefaults(RepoApi(api, once) { signInExpired() }::config, feed.state, scope)
 
     /** Used from the main thread only. */
     val actions by lazy {
@@ -298,6 +302,7 @@ class ServerConnection(
     /** Keeps the session list current and the push registration alive while the app is visible. */
     fun follow(phase: StateFlow<AppPhase>) {
         feed.follow(phase)
+        defaults.follow()
         scope.launch {
             // A check that failed before the network was up is out of date once the list gets through.
             feed.state.map { it.live }.distinctUntilChanged().collectLatest { live ->

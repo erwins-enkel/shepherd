@@ -824,6 +824,9 @@ describe("AssistantChat Action Request (audit F08)", () => {
       )
       .toBeVisible();
     await expect.element(page.getByText('{"desig":"TASK-07"}')).toBeVisible();
+    await expect
+      .element(page.getByRole("group", { name: m.assistant_action_request_args() }))
+      .toHaveTextContent('{"desig":"TASK-07"}');
     await userEvent.click(page.getByRole("button", { name: m.assistant_action_request_approve() }));
     expect(mockResolveAction).toHaveBeenCalledWith("a1", "q1", "approved");
   });

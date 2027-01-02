@@ -113,9 +113,9 @@
           })}
         </p>
         {#if Object.keys(actionRequest.args).length > 0}
-          <code class="ac-args" aria-label={m.assistant_action_request_args()}>
-            {JSON.stringify(actionRequest.args)}
-          </code>
+          <div class="ac-args" role="group" aria-label={m.assistant_action_request_args()}>
+            <code>{JSON.stringify(actionRequest.args)}</code>
+          </div>
         {/if}
         {#if deciding === "failed"}
           <p>{m.assistant_action_request_failed()}</p>

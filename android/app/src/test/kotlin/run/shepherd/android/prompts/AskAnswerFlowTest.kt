@@ -179,6 +179,16 @@ class AskAnswerFlowTest {
     }
 
     @Test
+    fun `a sheet from the list stays with its request and never moves on to the next`() = runTest {
+        val both = listOf(ask(), ask("tu2"))
+        assertEquals("tu1", flow.stillOpen(both, "tu1")?.toolUseId)
+        assertNull(flow.stillOpen(listOf(ask("tu2")), "tu1"), "answered elsewhere")
+        fill(ask())
+        flow.submit(ask())
+        assertNull(flow.stillOpen(both, "tu1"), "answered here")
+    }
+
+    @Test
     fun `the chat still opens the sheet of what the list only showed`() {
         flow.prune(listOf(single))
         flow.form(single)

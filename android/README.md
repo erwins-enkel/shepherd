@@ -303,8 +303,8 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   Grants are listed under Info and can be taken back there.
 - **Critic holds** show in the same place, with a new review or without one. A stalled plan stays in the Plan tab.
 - **Usage** (`usage/`): a window without a value is "unknown" and has no bar. What Claude itself reported counts
-  as a whole; its gaps aren't filled with the server's estimates. The status line has the fullest window, the
-  list warns above 90 %, neither with old values.
+  as a whole; its gaps aren't filled with the server's estimates. The list warns above 50 %, and the status line
+  has the fullest window, neither with old values.
 - **Connection speed** (`latency/`) times only the client for plain reads. Uploads, agent starts and connected
   machines take their own time and don't count.
 - **Updates** (`updates/`): the app follows a server update through the restart, also with the sheet closed, and

@@ -6,14 +6,19 @@ import run.shepherd.android.api.models.PendingAsk
 
 /** How what a session asks can be answered from the session list. */
 sealed interface InPlaceAnswer {
+    /** What the sheet would answer. */
+    val ask: PendingAsk?
+
     /** One question with one answer out of [options]. [other]: or one in the operator's own words, in the sheet. */
-    data class Choice(val ask: PendingAsk, val question: String, val options: List<AskOption>, val other: Boolean) : InPlaceAnswer
+    data class Choice(override val ask: PendingAsk, val question: String, val options: List<AskOption>, val other: Boolean) : InPlaceAnswer
 
     /** A menu or (y/n) prompt of the terminal. */
-    data class Prompt(val card: PromptCard) : InPlaceAnswer
+    data class Prompt(val card: PromptCard) : InPlaceAnswer {
+        override val ask: PendingAsk? = null
+    }
 
     /** More than a tap can answer: the sheet of [ask] does, and then that of the next one. */
-    data class Sheet(val ask: PendingAsk, val question: String) : InPlaceAnswer
+    data class Sheet(override val ask: PendingAsk, val question: String) : InPlaceAnswer
 
     companion object {
         /** Null when only the session's own screen can answer, or nothing is asked. [open]: of [AskAnswerFlow.open]. */

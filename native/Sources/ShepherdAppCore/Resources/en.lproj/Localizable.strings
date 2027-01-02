@@ -967,7 +967,9 @@
 "hold_critic_rework" = "Critic requested changes (%1$@ open) — steered back to the agent.";
 "hold_cta_answer" = "Answer";
 "hold_cta_answer_title" = "Open the plan to answer its open questions";
+"hold_epic_run_stopped" = "Waiting on epic run #%1$@";
 "hold_error" = "Plan review errored — retry.";
+"hold_gh_permission_request" = "Asks for the GitHub %1$@ permission to push — grant or deny.";
 "hold_halted_error" = "Halted on an error — needs you.";
 "hold_halted_usage" = "Paused at the usage limit — resumes at %1$@.";
 "hold_halted_usage_pending" = "Paused at the usage limit.";
@@ -976,6 +978,7 @@
 "hold_manual_steps" = "%1$@ manual step(s) to do before merge — ack to proceed.";
 "hold_merge_rebasing" = "Rebasing in the merge train (attempt %1$@).";
 "hold_merging" = "In the merge train.";
+"hold_misrouted_target" = "This ticket targets %1$@ — its code doesn't belong here. Start it there.";
 "hold_plan_question" = "The plan has questions waiting on your answer.";
 "hold_plan_rework" = "Plan review wants changes (round %1$@/%2$@) — your call.";
 "hold_pr_conflict" = "The PR has merge conflicts — CI can't run until it's rebased.";

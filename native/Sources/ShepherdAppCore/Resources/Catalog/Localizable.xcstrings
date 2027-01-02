@@ -16665,6 +16665,24 @@
         }
       }
     },
+    "hold_epic_run_stopped": {
+      "comment": "%1$@ = epic",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet auf Epic-Lauf #%1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting on epic run #%1$@"
+          }
+        }
+      }
+    },
     "hold_error": {
       "extractionState": "manual",
       "localizations": {
@@ -16678,6 +16696,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plan review errored — retry."
+          }
+        }
+      }
+    },
+    "hold_gh_permission_request": {
+      "comment": "%1$@ = permission",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bittet um die GitHub-Berechtigung %1$@ zum Pushen — erteilen oder ablehnen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asks for the GitHub %1$@ permission to push — grant or deny."
           }
         }
       }
@@ -16818,6 +16854,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "In the merge train."
+          }
+        }
+      }
+    },
+    "hold_misrouted_target": {
+      "comment": "%1$@ = target",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Ticket zielt auf %1$@ — sein Code gehört nicht hierher. Starte es dort."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This ticket targets %1$@ — its code doesn't belong here. Start it there."
           }
         }
       }

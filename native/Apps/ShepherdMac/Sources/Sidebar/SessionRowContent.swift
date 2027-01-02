@@ -176,6 +176,9 @@ struct SessionRowContent {
         case .loginRequest:
             if let host = params?.host, !host.isEmpty { return L.t("hold_login_request", host) }
             return L.t("hold_login_request_generic")
+        case .ghPermissionRequest: return L.t("hold_gh_permission_request", params?.permission ?? "workflows")
+        case .misroutedTarget: return L.t("hold_misrouted_target", params?.target ?? "")
+        case .epicRunStopped: return L.t("hold_epic_run_stopped", String(params?.epic ?? 0))
         case .sharedRepoRequest:
             if params?.access == .createIssues {
                 return L.t("hold_shared_repo_request_issues", params?.repo ?? "?")

@@ -61,6 +61,9 @@ class AskAnswerFlow(private val send: suspend (toolUseId: String, answers: List<
     /** The requests to offer: not the delivered ones, nor those whose answer is on its way. */
     fun open(asks: List<PendingAsk>): List<PendingAsk> = asks.filter(::isOpen)
 
+    /** The request a sheet was opened for, never another one. Null once it is answered or gone. */
+    fun stillOpen(asks: List<PendingAsk>, toolUseId: String): PendingAsk? = open(asks).firstOrNull { it.toolUseId == toolUseId }
+
     private fun isOpen(ask: PendingAsk) =
         !isSending(ask.toolUseId) && outcomes[ask.toolUseId] != AnswerOutcome.Delivered
 

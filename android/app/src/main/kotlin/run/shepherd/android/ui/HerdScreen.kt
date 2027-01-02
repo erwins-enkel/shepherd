@@ -86,7 +86,7 @@ import run.shepherd.android.herd.SessionKey
 import run.shepherd.android.herd.SessionOrigin
 import run.shepherd.android.herd.words
 import run.shepherd.android.machines.Explanation
-import run.shepherd.android.prompts.InPlaceAnswer
+import run.shepherd.android.prompts.requests
 import run.shepherd.android.queues.BatchStart
 import run.shepherd.android.queues.DoneRules
 import run.shepherd.android.queues.OwedWay
@@ -232,7 +232,8 @@ fun HerdScreen(
     // The one row whose buttons are uncovered, the one whose actions have a sheet open, and the one whose question has.
     var swiped by rememberSaveable { mutableStateOf<SessionKey?>(null) }
     var acting by rememberSaveable { mutableStateOf<SessionKey?>(null) }
-    var answering by rememberSaveable { mutableStateOf<SessionKey?>(null) }
+    // With the ask: the sheet must never turn into that of another question.
+    var answering by rememberSaveable { mutableStateOf<Pair<SessionKey, String>?>(null) }
     var explanation by remember { mutableStateOf<Explanation?>(null) }
     val list = rememberLazyListState()
     LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) swiped = null }
@@ -293,7 +294,7 @@ fun HerdScreen(
     for (row in state.needs?.rows.orEmpty()) {
         val at = row.row.key
         val case = cases.firstOrNull { it.at == at } ?: continue
-        key(at) { HoldNeed(case, at in latest.controls.held, answering == at, { model.hold(at, row.need.kind) }) { model.release(at) } }
+        key(at) { HoldNeed(case, at in latest.controls.held, answering?.first == at, { model.hold(at, row.need.kind) }) { model.release(at) } }
     }
     // One that left the list has nothing more to say here.
     val gone = latest.controls.held.keys - latest.needs?.rows.orEmpty().map { it.row.key }.toSet()
@@ -360,7 +361,7 @@ fun HerdScreen(
                                 NeedTaps(
                                     onHold = { model.hold(at, row.need.kind) },
                                     onOpen = { if (swiped == at) swiped = null else onOpen(at) },
-                                    onSheet = { answering = at },
+                                    onSheet = { case.answer?.ask?.let { answering = at to it.toolUseId } },
                                     onMerge = {
                                         acting = at
                                         case.actions.merge.ask()
@@ -557,11 +558,11 @@ fun HerdScreen(
         }
     if (lens == HerdLens.Next) StartSheets(model.start)
     // Here and not in the row, which leaves the screen when the list moves.
-    answering?.let { at ->
+    answering?.let { (at, toolUseId) ->
         val case = cases.firstOrNull { it.at == at }
-        val ask = (case?.answer as? InPlaceAnswer.Sheet)?.ask ?: (case?.answer as? InPlaceAnswer.Choice)?.ask
+        val ask = case?.prompts?.questions?.stillOpen(case.block.requests(), toolUseId)
         // Answered elsewhere, or gone: there is nothing left to ask.
-        if (case == null || ask == null) return@let LaunchedEffect(at) { answering = null }
+        if (case == null || ask == null) return@let LaunchedEffect(at, toolUseId) { answering = null }
         val flow = case.prompts.questions
         AskSheet(
             flow.form(ask),
@@ -784,20 +785,24 @@ private fun ActiveFilters(repo: String?, status: HerdStatus?, origin: SessionOri
     }
 
 /** Tells [onPress] when the first finger goes down and when the last one is up again. It takes nothing from who is below. */
-private fun Modifier.whilePressed(onPress: (Boolean) -> Unit): Modifier =
-    pointerInput(Unit) {
+@Composable
+private fun Modifier.whilePressed(onPress: (Boolean) -> Unit): Modifier {
+    // The gesture outlives the screen's state, which starts over when the connections change.
+    val press by rememberUpdatedState(onPress)
+    return pointerInput(Unit) {
         awaitEachGesture {
             try {
                 awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
-                onPress(true)
+                press(true)
                 do {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                 } while (event.changes.any { it.pressed })
             } finally {
-                onPress(false)
+                press(false)
             }
         }
     }
+}
 
 /** [count] in words, or why there is none. */
 @Composable

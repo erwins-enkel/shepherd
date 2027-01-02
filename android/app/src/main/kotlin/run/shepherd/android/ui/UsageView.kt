@@ -70,15 +70,17 @@ internal fun usageLine(window: UsageWindow, now: Long): String {
     return stringResource(R.string.native_ios_usage_warning_reset, agent, span, pct, moment(LocalContext.current, reset))
 }
 
-/** A line for each window that is almost used up, above the list. [server] when several are connected. */
+/** A line for each window that is more than half used, above the list. [server] when several are connected. */
 @Composable
 fun UsageWarnings(usage: ServerUsage, server: String?) {
     val state by usage.state.collectAsStateWithLifecycle()
     if (!state.current) return
     val now = System.currentTimeMillis()
-    for (window in UsageRules.hot(state.windows, now).filter { UsageRules.tint(it.pct ?: 0.0) == Tint.Red })
+    for (window in UsageRules.hot(state.windows, now))
         Column(Modifier.fillMaxWidth()) {
-            Line(listOfNotNull(server, usageLine(window, now)).joinToString(": "), color(UsageRules.tint(window.pct ?: 0.0)), small = true)
+            val line = listOfNotNull(server, usageLine(window, now)).joinToString(": ")
+            val full = UsageRules.tint(window.pct ?: 0.0) == Tint.Red
+            Line("⚠ $line", if (full) Palette.RedText else Palette.Ink, small = true)
         }
 }
 

@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.1",
-    "@fontsource/space-grotesk": "^5.3.1",
+    "@fontsource/space-grotesk": "^6.0.0",
     "@vercel/analytics": "^2.0.1",
     "astro": "^7.5.5"
   },

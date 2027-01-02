@@ -7,7 +7,7 @@
       "dependencies": {
         "@floating-ui/dom": "^1.8.1",
         "@fontsource-variable/inter": "6.0.0",
-        "@fontsource/bagel-fat-one": "5.3.1",
+        "@fontsource/bagel-fat-one": "6.0.0",
         "@fontsource/jetbrains-mono": "6.0.0",
         "@pierre/diffs": "1.7.3",
         "@xterm/addon-fit": "^0.11.0",
@@ -87,7 +87,7 @@
 
     "@fontsource-variable/inter": ["@fontsource-variable/inter@6.0.0", "", {}, "sha512-sMmOXLk3u91uicB3uoUosbHxmCsVDkUmoLLWerjtW84E7GM7+l7UWnL88QpLGBu+Q+LSVGRUAke1POLzaTCFng=="],
 
-    "@fontsource/bagel-fat-one": ["@fontsource/bagel-fat-one@5.3.1", "", {}, "sha512-J1G6hyF0Ei/pJc4dNCdnA9t8xoZ9BihQ8ObSJG8XhllC0NFxTSOEu8NfNKBDAAmyQMD3QhUayzGmH1aGRLw6Qg=="],
+    "@fontsource/bagel-fat-one": ["@fontsource/bagel-fat-one@6.0.0", "", {}, "sha512-DyepbDRbXiIOWNAun+s4kiDwmJDQTBWqolMuQo6FR1U6zKPKUxEZLRNyiU9hIf6ivnyHiELSqKUqysB/V9zxjg=="],
 
     "@fontsource/jetbrains-mono": ["@fontsource/jetbrains-mono@6.0.0", "", {}, "sha512-S4DbTHiYD4Vt6i84EbC9TJPpk2WdanSxkNYrMvNhV0HW/mR3MWftWpsMNe2/7zwutbDrcsRuOfsl5ZSgnE/Olw=="],
 

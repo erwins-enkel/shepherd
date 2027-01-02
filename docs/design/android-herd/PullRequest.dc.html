@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Session, pull request tab</title>
+    <script src="./support.js"></script>
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+          rel="stylesheet"
+        />
+        <style>
+          body {
+            margin: 0;
+          }
+          a {
+            color: #c4d0cb;
+          }
+          a:hover {
+            color: #eef4f0;
+          }
+        </style>
+      </helmet>
+      <div
+        style="
+          width: 412px;
+          height: 915px;
+          box-sizing: border-box;
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+          background: #0a0d0c;
+          color: #c4d0cb;
+          font-family: Inter, system-ui, sans-serif;
+          font-size: 14px;
+          line-height: 20px;
+          font-variant-numeric: tabular-nums;
+        "
+      >
+        <header
+          style="
+            flex: none;
+            padding-top: 40px;
+            background: #0a0f0d;
+            border-bottom: 1px solid #1b2422;
+          "
+        >
+          <div style="height: 52px; display: flex; align-items: center">
+            <a
+              href="Main.dc.html"
+              aria-label="Back to the herd"
+              style="
+                flex: none;
+                width: 48px;
+                height: 48px;
+                display: grid;
+                place-items: center;
+                color: #c4d0cb;
+              "
+              ><svg
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                aria-hidden="true"
+              >
+                <path d="M11.5 3 5.5 9l6 6"></path></svg
+            ></a>
+            <div style="flex: 1; min-width: 0">
+              <h1
+                style="
+                  margin: 0;
+                  font-size: 15px;
+                  line-height: 20px;
+                  font-weight: 600;
+                  color: #eef4f0;
+                  white-space: nowrap;
+                  overflow: hidden;
+                  text-overflow: ellipsis;
+                "
+              >
+                Merge queue badge on the herd row
+              </h1>
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 8px;
+                  font-size: 12px;
+                  line-height: 16px;
+                "
+              >
+                <svg
+                  width="11"
+                  height="11"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  stroke="#5ad19a"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path d="M1.5 6.5 4.5 9.5 10.5 2.5"></path>
+                </svg>
+                <span style="color: #5ad19a; font-weight: 500">{{ status }}</span>
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #9aa8a2"
+                  >shepherd · TASK-409</span
+                >
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label="Session actions"
+              style="
+                flex: none;
+                width: 48px;
+                height: 48px;
+                border: 0;
+                background: transparent;
+                color: #c4d0cb;
+                display: grid;
+                place-items: center;
+              "
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <circle cx="9" cy="3.5" r="1.5"></circle>
+                <circle cx="9" cy="9" r="1.5"></circle>
+                <circle cx="9" cy="14.5" r="1.5"></circle>
+              </svg>
+            </button>
+          </div>
+          <nav aria-label="Session" style="height: 44px; display: flex; font-size: 13px">
+            <a
+              href="Chat.dc.html"
+              style="
+                flex: 1;
+                display: grid;
+                place-items: center;
+                text-decoration: none;
+                color: #9aa8a2;
+                border-bottom: 2px solid transparent;
+              "
+              >Chat</a
+            >
+            <a
+              href="#pr"
+              aria-current="page"
+              style="
+                flex: 1;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                text-decoration: none;
+                color: #e8a13a;
+                border-bottom: 2px solid #e8a13a;
+              "
+              >PR<span
+                style="width: 6px; height: 6px; border-radius: 50%; background: #5ad19a"
+                role="img"
+                aria-label="Checks passed"
+              ></span
+            ></a>
+            <button
+              type="button"
+              style="
+                flex: 1;
+                border: 0;
+                border-bottom: 2px solid transparent;
+                background: transparent;
+                color: #9aa8a2;
+                font: inherit;
+              "
+            >
+              Activity
+            </button>
+            <button
+              type="button"
+              style="
+                flex: 1;
+                border: 0;
+                border-bottom: 2px solid transparent;
+                background: transparent;
+                color: #9aa8a2;
+                font: inherit;
+              "
+            >
+              Info
+            </button>
+          </nav>
+        </header>
+
+        <div id="pr" style="flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none">
+          <a
+            href="#pr"
+            style="
+              display: flex;
+              align-items: center;
+              gap: 12px;
+              min-height: 72px;
+              box-sizing: border-box;
+              padding: 12px 16px;
+              text-decoration: none;
+              border-bottom: 1px solid #1b2422;
+            "
+          >
+            <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+              <span
+                style="
+                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-size: 12px;
+                  color: #7aaee6;
+                "
+                >PR #4876</span
+              >
+              <span style="font-size: 15px; color: #eef4f0"
+                >feat(ui): merge queue badge on the herd row</span
+              >
+            </span>
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 14 14"
+              fill="none"
+              stroke="#7c8c86"
+              stroke-width="1.5"
+              role="img"
+              aria-label="Opens on GitHub"
+            >
+              <path d="M4 10 11 3M5 3h6v6"></path>
+            </svg>
+          </a>
+
+          <section style="border-bottom: 1px solid #1b2422">
+            <div
+              style="height: 52px; padding: 0 16px; display: flex; align-items: center; gap: 12px"
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                fill="none"
+                stroke="#5ad19a"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="M1.5 6.5 4.5 9.5 10.5 2.5"></path>
+              </svg>
+              <span style="flex: 1">CI</span><span style="color: #5ad19a">Passed</span>
+            </div>
+            <div
+              style="
+                height: 52px;
+                padding: 0 16px;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                border-top: 1px solid #1b2422;
+              "
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                fill="none"
+                stroke="#5ad19a"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="M1.5 6.5 4.5 9.5 10.5 2.5"></path>
+              </svg>
+              <span style="flex: 1">Critic</span><span style="color: #c4d0cb">No findings</span>
+            </div>
+            <div
+              style="
+                height: 52px;
+                padding: 0 16px;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                border-top: 1px solid #1b2422;
+              "
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                fill="none"
+                stroke="#5ad19a"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="M1.5 6.5 4.5 9.5 10.5 2.5"></path>
+              </svg>
+              <span style="flex: 1">Branch</span
+              ><span style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 12px"
+                >up to date with main</span
+              >
+            </div>
+          </section>
+
+          <section
+            style="
+              padding: 20px 16px;
+              border-bottom: 1px solid #1b2422;
+              display: flex;
+              flex-direction: column;
+              gap: 8px;
+            "
+          >
+            <h2 style="margin: 0; font-size: 14px; font-weight: 600; color: #eef4f0">Recap</h2>
+            <p style="margin: 0; line-height: 21px; text-wrap: pretty">
+              A herd row now says when its PR sits in the merge queue. The queue lands it, so the
+              row no longer asks for your merge.
+            </p>
+          </section>
+
+          <button
+            type="button"
+            style="
+              width: 100%;
+              min-height: 52px;
+              padding: 0 16px;
+              border: 0;
+              border-bottom: 1px solid #1b2422;
+              background: transparent;
+              color: #c4d0cb;
+              font: inherit;
+              text-align: left;
+              display: flex;
+              align-items: center;
+              gap: 12px;
+            "
+          >
+            <span style="flex: 1">Ask for a review</span>
+            <svg
+              width="10"
+              height="10"
+              viewBox="0 0 10 10"
+              fill="none"
+              stroke="#7c8c86"
+              stroke-width="1.6"
+              aria-hidden="true"
+            >
+              <path d="M3 1l4 4-4 4"></path>
+            </svg>
+          </button>
+          <button
+            type="button"
+            style="
+              width: 100%;
+              min-height: 52px;
+              padding: 0 16px;
+              border: 0;
+              border-bottom: 1px solid #1b2422;
+              background: transparent;
+              color: #c4d0cb;
+              font: inherit;
+              text-align: left;
+              display: flex;
+              align-items: center;
+              gap: 12px;
+            "
+          >
+            <span style="flex: 1">Convert to draft</span>
+          </button>
+        </div>
+
+        <div
+          style="
+            flex: none;
+            padding: 12px 16px 36px;
+            background: #0f1413;
+            border-top: 1px solid #2c3835;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+          "
+        >
+          <sc-if value="{{ open }}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex">
+              <button
+                type="button"
+                onClick="{{ merge }}"
+                style="
+                  flex: 1;
+                  height: 52px;
+                  border: 0;
+                  border-radius: 2px 0 0 2px;
+                  background: #e8a13a;
+                  color: #0a0d0c;
+                  font: inherit;
+                  font-size: 15px;
+                  font-weight: 600;
+                "
+              >
+                Squash and merge
+              </button>
+              <button
+                type="button"
+                aria-label="Other merge methods"
+                style="
+                  width: 52px;
+                  height: 52px;
+                  border: 0;
+                  border-left: 1px solid #0a0d0c;
+                  border-radius: 0 2px 2px 0;
+                  background: #e8a13a;
+                  color: #0a0d0c;
+                  display: grid;
+                  place-items: center;
+                "
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 10 10"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  aria-hidden="true"
+                >
+                  <path d="M1 3l4 4 4-4"></path>
+                </svg>
+              </button>
+            </div>
+            <p style="margin: 0; font-size: 12px; line-height: 17px; color: #9aa8a2">
+              Merges into
+              <span style="font-family: &quot;JetBrains Mono&quot;, monospace">main</span> and
+              closes issue
+              <span style="font-family: &quot;JetBrains Mono&quot;, monospace">#4790</span>.
+            </p>
+          </sc-if>
+          <sc-if value="{{ merged }}" hint-placeholder-val="{{ false }}">
+            <button
+              type="button"
+              onClick="{{ reset }}"
+              style="
+                height: 52px;
+                border: 1px solid #2c3835;
+                border-radius: 2px;
+                background: transparent;
+                color: #eef4f0;
+                font: inherit;
+                font-size: 15px;
+                font-weight: 600;
+              "
+            >
+              End session
+            </button>
+            <p role="status" style="margin: 0; font-size: 12px; line-height: 17px; color: #9aa8a2">
+              Merged into
+              <span style="font-family: &quot;JetBrains Mono&quot;, monospace">main</span>. Nothing
+              is owed after the merge.
+            </p>
+          </sc-if>
+        </div>
+      </div>
+    </x-dc>
+    <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+      class Component extends DCLogic {
+        constructor(props) { super(props); this.state = { merged: false }; }
+        renderVals() {
+          const merged = this.state.merged;
+          return {
+            merged, open: !merged, status: merged ? 'Merged' : 'Ready 2h 10m',
+            merge: () => this.setState({ merged: true }),
+            reset: () => this.setState({ merged: false }),
+          };
+        }
+      }
+    </script>
+  </body>
+</html>

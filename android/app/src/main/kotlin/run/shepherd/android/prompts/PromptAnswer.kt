@@ -20,6 +20,10 @@ class PromptAnswer(
     var sending by mutableStateOf(false)
         private set
 
+    /** The last answer arrived. Until it was seen or the next prompt comes. */
+    var delivered by mutableStateOf(false)
+        private set
+
     private var answered by mutableStateOf<BlockPrompt?>(null)
     private var settled by mutableStateOf(false)
 
@@ -30,12 +34,14 @@ class PromptAnswer(
         if (!isOpen(prompt)) return
         sending = true
         notice = null
+        delivered = false
         answered = prompt
         scope.launch {
             val outcome = send(prompt.id, option)
             sending = false
             // The server takes one answer per id, so trying again after a lost one is safe.
             settled = outcome in SETTLED
+            delivered = outcome == AnswerOutcome.Delivered
             notice = outcome.takeIf { it != AnswerOutcome.Delivered }
         }
     }
@@ -44,12 +50,14 @@ class PromptAnswer(
     fun sync(prompt: BlockPrompt) {
         val before = answered ?: return
         if (sending || prompt.id == before.id) return
+        delivered = false
         val stayed = notice in STILL_OPEN && prompt.text == before.text
         if (!stayed) notice = null
     }
 
     fun clearNotice() {
         notice = null
+        delivered = false
     }
 
     private companion object {

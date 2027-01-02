@@ -117,7 +117,7 @@ private fun hint(voice: Dictation): Int =
 @Composable
 fun VoicePreview(voice: Dictation) =
     Column(
-        Modifier.fillMaxWidth().background(Palette.Panel2).padding(10.dp).heightIn(max = 120.dp).verticalScroll(rememberScrollState(), reverseScrolling = true)
+        Modifier.fillMaxWidth().background(Palette.Inset).padding(10.dp).heightIn(max = 120.dp).verticalScroll(rememberScrollState(), reverseScrolling = true)
     ) {
         val discarding = voice.state == State.Cancelling
         val text =

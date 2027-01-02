@@ -68,7 +68,7 @@ fun ArtifactCard(artifacts: List<SessionArtifact>, canHide: Boolean, onHide: () 
             TextButton({ menu = true }) {
                 Text("⋯", Modifier.semantics { contentDescription = more }, style = MaterialTheme.typography.titleLarge)
             }
-            DropdownMenu(menu, { menu = false }, containerColor = Palette.Panel2) {
+            DropdownMenu(menu, { menu = false }, containerColor = Palette.Sel) {
                 ArtifactItems(artifacts, canHide, onHide, onShow) { menu = false }
             }
         }
@@ -94,7 +94,7 @@ fun ArtifactItems(
         DropdownMenuItem(
             text = {
                 Column {
-                    Text(text, color = if (enabled) Palette.Ink else Palette.Faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(text, color = if (enabled) Palette.Ink else Palette.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     detail?.let { Line(it, Palette.Muted, small = true) }
                 }
             },

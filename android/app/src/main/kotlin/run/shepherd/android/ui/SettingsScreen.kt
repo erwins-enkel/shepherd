@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import run.shepherd.android.R
 import run.shepherd.android.server.ServersState
 import run.shepherd.android.updates.AppUpdate
@@ -48,5 +47,5 @@ private fun appVersion(): String? {
 fun Detail(label: String, value: String) =
     Column(Modifier.semantics(mergeDescendants = true) {}) {
         Text(label, color = Palette.Muted, style = MaterialTheme.typography.bodySmall)
-        Text(value, fontFamily = FontFamily.Monospace)
+        Text(value, fontFamily = Mono)
     }

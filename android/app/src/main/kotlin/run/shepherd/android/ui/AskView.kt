@@ -93,7 +93,7 @@ private fun AskRow(ask: PendingAsk, onAnswer: () -> Unit) =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AskSheet(
+internal fun AskSheet(
     form: QuestionForm,
     warning: AnswerOutcome?,
     openInBrowser: () -> Unit,

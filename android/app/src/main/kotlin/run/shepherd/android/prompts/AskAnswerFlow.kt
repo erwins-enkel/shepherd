@@ -33,9 +33,8 @@ class AskAnswerFlow(private val send: suspend (toolUseId: String, answers: List<
     /** Call it when the chat appears and whenever the open requests change. */
     fun sync(asks: List<PendingAsk>) {
         val open = asks.mapTo(mutableSetOf()) { it.toolUseId }
-        forms.keys.retainAll(open)
-        outcomes.keys.filter { it !in open && !isSending(it) }.forEach(outcomes::remove)
-        val fresh = asks.map { it.toolUseId }.filter(seen::add)
+        prune(asks)
+        val fresh = asks.filter { seen.add(it.toolUseId) && isOpen(it) }.map { it.toolUseId }
         if (presented !in open) presented = null
         val first = fresh.firstOrNull() ?: return
         // A new question makes the outcome of one that is gone stale.
@@ -44,8 +43,26 @@ class AskAnswerFlow(private val send: suspend (toolUseId: String, answers: List<
         if (presented == null) presented = first
     }
 
+    /** For a place that shows the requests but never opens the sheet by itself: forgets those that are gone. */
+    fun prune(asks: List<PendingAsk>) {
+        val open = asks.mapTo(mutableSetOf()) { it.toolUseId }
+        forms.keys.retainAll(open)
+        outcomes.keys.filter { it !in open && !isSending(it) }.forEach(outcomes::remove)
+    }
+
+    /** Answers a request of one single choice with its [option]. */
+    suspend fun choose(ask: PendingAsk, option: Int) {
+        if (!isOpen(ask)) return
+        val form = form(ask)
+        form.choose(form.questions.single(), option)
+        submit(ask)
+    }
+
     /** The requests to offer: not the delivered ones, nor those whose answer is on its way. */
     fun open(asks: List<PendingAsk>): List<PendingAsk> = asks.filter(::isOpen)
+
+    /** The request a sheet was opened for, never another one. Null once it is answered or gone. */
+    fun stillOpen(asks: List<PendingAsk>, toolUseId: String): PendingAsk? = open(asks).firstOrNull { it.toolUseId == toolUseId }
 
     private fun isOpen(ask: PendingAsk) =
         !isSending(ask.toolUseId) && outcomes[ask.toolUseId] != AnswerOutcome.Delivered

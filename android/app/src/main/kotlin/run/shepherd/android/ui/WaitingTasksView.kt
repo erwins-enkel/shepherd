@@ -17,7 +17,7 @@ import run.shepherd.android.machines.WaitingTasks
 
 /** One server's tasks that wait for a machine, as in the web app's `RemoteDispatchRow.svelte`. [live]: it can be told. */
 fun LazyListScope.waitingTasks(waiting: WaitingTasks, tasks: List<RemoteDispatch>, server: String?, live: Boolean, onExplain: (Explanation) -> Unit) {
-    waiting.feedback?.let { item("waiting outcome") { FeedbackLine(it) { waiting.feedback = null } } }
+    waiting.feedback?.let { item("waiting outcome") { FeedbackLine(it, { waiting.feedback = null }, Palette.Ink) } }
     items(tasks, key = { "waiting ${it.id}" }, contentType = { "waiting" }) { WaitingTask(waiting, it, server, live, onExplain) }
 }
 

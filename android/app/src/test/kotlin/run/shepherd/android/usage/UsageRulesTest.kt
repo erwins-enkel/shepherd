@@ -149,4 +149,13 @@ class UsageRulesTest {
         runCurrent()
         assertEquals(7.0, usage.state.value.windows.first().pct)
     }
+
+    @Test
+    fun `the nearest window is the fullest one that still says something about now`() {
+        fun window(pct: Double?, resetAt: Long? = null, stale: Boolean = false) =
+            UsageWindow(UsageWindow.Agent.Claude, Span.Week, pct, resetAt, stale)
+        val windows = listOf(window(20.0), window(60.0), window(null), window(99.0, resetAt = 5), window(98.0, stale = true))
+        assertEquals(60.0, UsageRules.nearest(windows, now = 10)?.pct)
+        assertEquals(null, UsageRules.nearest(windows.drop(2), now = 10))
+    }
 }

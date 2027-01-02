@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
 import run.shepherd.android.api.models.UsagePause
+import run.shepherd.android.herd.Tint
 import run.shepherd.android.usage.ServerUsage
 import run.shepherd.android.usage.UsageRules
 import run.shepherd.android.usage.UsageWindow
@@ -61,7 +62,7 @@ private fun Window(window: UsageWindow, now: Long) =
 
 /** Agent, window, share and, when it is known and ahead, the reset. */
 @Composable
-private fun usageLine(window: UsageWindow, now: Long): String {
+internal fun usageLine(window: UsageWindow, now: Long): String {
     val agent = stringResource(window.agent.label)
     val span = stringResource(window.span.label)
     val pct = window.pct?.toInt().toString()
@@ -77,7 +78,9 @@ fun UsageWarnings(usage: ServerUsage, server: String?) {
     val now = System.currentTimeMillis()
     for (window in UsageRules.hot(state.windows, now))
         Column(Modifier.fillMaxWidth()) {
-            Line(listOfNotNull(server, usageLine(window, now)).joinToString(": "), color(UsageRules.tint(window.pct ?: 0.0)), small = true)
+            val line = listOfNotNull(server, usageLine(window, now)).joinToString(": ")
+            val full = UsageRules.tint(window.pct ?: 0.0) == Tint.Red
+            Line("⚠ $line", if (full) Palette.RedText else Palette.Ink, small = true)
         }
 }
 

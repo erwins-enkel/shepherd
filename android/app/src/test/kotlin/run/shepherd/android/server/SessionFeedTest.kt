@@ -29,6 +29,7 @@ import run.shepherd.android.machines.dispatchJson
 import run.shepherd.android.push.FakePhone
 import run.shepherd.android.push.MemoryPush
 import run.shepherd.android.task.MemoryDrafts
+import run.shepherd.android.api.models.HoldCode
 import run.shepherd.android.api.models.PrState
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.api.models.SpawnPhase
@@ -44,7 +45,7 @@ class SessionFeedTest {
     private val feed = connection.feed
 
     private val maps =
-        listOf("git", "activity", "reviews", "working-blocked", "blocks", "plan-gates", "recaps", "queues", "claude-alive", "review-feedback/pending", "gh-permission-requests", "shared-repo-requests", "subagents", "background-busy")
+        listOf("git", "activity", "reviews", "working-blocked", "blocks", "plan-gates", "recaps", "queues", "claude-alive", "review-feedback/pending", "holds", "gh-permission-requests", "shared-repo-requests", "subagents", "background-busy")
             .map { "GET /api/$it" }
 
     @BeforeTest
@@ -382,6 +383,38 @@ class SessionFeedTest {
         server.on("GET /api/blocks", 200, """{"s1":{"shape":"menu","options":[],"tail":[]}}""")
         socket.send("held:changed", """{"count":1}""")
         await("blocked") { "s1" in it.herd.blocks }
+    }
+
+    @Test
+    fun `a hold follows its event, also one that comes during the read`() {
+        val (asked, go) = stall("GET /api/holds", 200, """{"s1":{"code":"ci-red"},"s2":{"code":"halted-error"}}""")
+        connection.follow(phase)
+        asked.arrive()
+        val socket = socket()
+        socket.send("session:hold", """{"id":"s1","hold":{"code":"login-request","params":{"host":"example.com"}}}""")
+        socket.send("session:status", """{"id":"s1","status":"blocked"}""")
+        Thread.sleep(100)
+        go.countDown()
+        val first = await("read") { it.live && it.herd.holds != null }
+        assertEquals(listOf(HoldCode.loginMinusRequest, HoldCode.haltedMinusError), listOf("s1", "s2").map { first.herd.holds?.get(it)?.code })
+        socket.send("session:hold", """{"id":"s2","hold":null}""")
+        await("cleared") { it.herd.holds?.keys == setOf("s1") }
+    }
+
+    @Test
+    fun `holds that can't be read are named, at first and later`() {
+        server.on("GET /api/holds", 404)
+        val (_, first) = live()
+        assertEquals(setOf(FeedPart.Holds), first.unread)
+        assertNull(first.herd.holds)
+        assertFalse(first.incomplete, "the groups and badges don't need them")
+        server.on("GET /api/holds", 200, """{"s1":{"code":"halted-error"}}""")
+        feed.refresh()
+        await("read") { it.unread.isEmpty() && !it.refreshing }
+        server.on("GET /api/holds", 500)
+        feed.refresh()
+        val after = await("unread") { FeedPart.Holds in it.unread && !it.refreshing }
+        assertEquals(setOf("s1"), after.herd.holds?.keys)
     }
 
     private val comment =

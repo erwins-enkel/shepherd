@@ -73,12 +73,13 @@ fun LazyListScope.epicSection(section: HerdSection.Epic, epics: EpicRows, onTogg
     val group = section.group
     val epic = section.epic
     val name = "epic ${section.server} ${epic.host.orEmpty()} ${group.key.repo}#${group.key.parent}"
-    item(name, contentType = "epic") { if (group.remote == null) OwnHeader(section, epics, onToggle) else RemoteHeader(section, group.remote, epics, onToggle) }
+    val inset = InsetRows(this)
+    inset.item(name, contentType = "epic") { if (group.remote == null) OwnHeader(section, epics, onToggle) else RemoteHeader(section, group.remote, epics, onToggle) }
     if (section.collapsed) return
     items(section.rows, key = { it.key }, contentType = { "card" }) { Box(Modifier.padding(start = 12.dp)) { card(it) } }
-    items(group.reviews, key = { "$name review ${it.issue}" }) { ReviewRow(it) }
+    inset.items(group.reviews, key = { "$name review ${it.issue}" }) { ReviewRow(it) }
     group.fold?.let { fold ->
-        item("$name fold") { Fold(fold, group.key.parent, section.unfolded, { epics.onUnfold(epic) }) { epics.onOpen(epic) } }
+        inset.item("$name fold") { Fold(fold, group.key.parent, section.unfolded, { epics.onUnfold(epic) }) { epics.onOpen(epic) } }
     }
 }
 
@@ -126,6 +127,7 @@ private fun Heading(section: HerdSection.Epic, epics: EpicRows, onToggle: () -> 
                 }
                 Cues(group.cues)
             }
+            if (section.above > 0) Label(stringResource(R.string.herd_repo_in_groups_above, section.above.toString()))
             if (group.sessionless) {
                 val paused = digest?.epic?.run?.status == EpicRunStatus.paused
                 Label(stringResource(if (paused) R.string.epic_sessionless_paused else R.string.epic_sessionless_running))
@@ -189,7 +191,7 @@ private fun OwnHeader(section: HerdSection.Epic, epics: EpicRows, onToggle: () -
             }
         }
         group.hold?.let { HoldCard(it, false, enabled, control.canApproveHold(entry), control::resolve) { epics.onOpenSession(SessionKey(section.server, it)) } }
-        control.feedback?.let { FeedbackLine(it, control::clearFeedback) }
+        control.feedback?.let { FeedbackLine(it, control::clearFeedback, Palette.Ink) }
     }
     // The epic beside the list asks itself.
     if (epics.opened != section.epic) control.takeover?.let { TakeoverQuestion(group.key.parent, it, control) }
@@ -210,7 +212,7 @@ private fun Cues(cues: EpicCues) {
     val all =
         listOf(
             Triple(cues.ciFailed, R.string.epic_group_cue_ci_failed, Palette.Red),
-            Triple(cues.needsRework, R.string.epic_group_cue_changes_requested, Palette.Amber),
+            Triple(cues.needsRework, R.string.epic_group_cue_changes_requested, Palette.Ink),
             Triple(cues.mergeBlocked, R.string.epic_group_cue_merge_blocked, Palette.Red),
             Triple(cues.ready, R.string.epic_group_cue_ready, Palette.Green),
             Triple(cues.blocked, R.string.epic_group_cue_blocked, Palette.Red),
@@ -241,7 +243,7 @@ fun StateDot(child: EpicChild) {
             child.isMerged -> Palette.Blue
             child.isInFlight -> Palette.Amber
             child.isReady -> Palette.Green
-            else -> Palette.Faint
+            else -> Palette.Muted
         }
     Box(Modifier.size(8.dp).background(color, CircleShape))
 }
@@ -255,7 +257,7 @@ private fun ReviewRow(review: ArchivedReview) {
             Line("#${review.issue} ${review.title}")
             Line(
                 "${stringResource(R.string.native_ios_epic_open_pr, review.number.toString())} · ${stringResource(R.string.epic_archived_review_status)}",
-                if (url == null) Palette.Muted else Palette.Amber,
+                if (url == null) Palette.Muted else Palette.Ink,
                 small = true,
             )
         }
@@ -328,7 +330,7 @@ fun ChainStrip(chain: EpicChain) {
     ) {
         Column(Modifier.weight(1f)) {
             Label(stringResource(R.string.native_ios_epic_needs))
-            Label(text(EpicText.needs(chain, limit = 2)), if (chain.needs.all { it.merged }) Palette.Ink else Palette.Amber)
+            Label(text(EpicText.needs(chain, limit = 2)), if (chain.needs.all { it.merged }) Palette.Ink else Palette.Bright)
         }
         Column {
             Label(stringResource(R.string.native_ios_epic_stage, chain.stage.toString(), chain.stageCount.toString()), Palette.Blue)

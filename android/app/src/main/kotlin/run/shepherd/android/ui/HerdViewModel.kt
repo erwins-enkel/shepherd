@@ -54,6 +54,8 @@ import run.shepherd.android.herd.IntegratedNotes
 import run.shepherd.android.herd.Listed
 import run.shepherd.android.herd.MergedHerd
 import run.shepherd.android.herd.NaturalOrder
+import run.shepherd.android.herd.Need
+import run.shepherd.android.herd.NeedsYou
 import run.shepherd.android.herd.RepoChip
 import run.shepherd.android.herd.RepoRow
 import run.shepherd.android.herd.SessionBadges
@@ -61,8 +63,10 @@ import run.shepherd.android.herd.SessionCard
 import run.shepherd.android.herd.SessionKey
 import run.shepherd.android.herd.SessionOrigin
 import run.shepherd.android.herd.Words
+import run.shepherd.android.herd.joined
 import run.shepherd.android.herd.words
 import run.shepherd.android.queues.BatchStart
+import run.shepherd.android.queues.DoneRules
 import run.shepherd.android.queues.UpNextSort
 import run.shepherd.android.server.FeedState
 import run.shepherd.android.server.ServerConnection
@@ -122,7 +126,13 @@ data class HerdControls(
     val unfoldedEpics: Set<ServerEpic> = emptySet(),
     /** The servers whose outage the operator has taken note of. The next one is said again. */
     val dismissed: Set<UUID> = emptySet(),
+    /** They keep their place among those that need the operator while an answer or a step is under way or has something to say. */
+    val held: Map<SessionKey, Need.Kind> = emptyMap(),
 ) {
+    /** Something keeps sessions out of the list. */
+    val filtering: Boolean
+        get() = repo != null || status != null || origin != null
+
     /** The command bar takes its repositories from all sessions, and only [HerdLens.All] without a filter shows them all. */
     fun showing(repo: String): HerdControls = copy(repo = repo, lens = HerdLens.All, status = null, origin = null)
 
@@ -168,7 +178,33 @@ data class HerdRow(
     val note: IntegratedNote? = null,
     /** What a swipe, a long press and TalkBack offer. */
     val actions: List<SessionAction> = emptyList(),
+    /** What its repository is called. */
+    val repo: String = "",
+    /** How long it has rested; null while it works. */
+    val rest: Words? = null,
+    /** One line says it all: nothing stands between it and the work it does on its own. */
+    val brief: Boolean = false,
 )
+
+/** A session that needs the operator. */
+data class NeedRow(val row: HerdRow, val need: Need)
+
+/** What the operator is needed for, above everything else. */
+data class Needs(
+    val rows: List<NeedRow> = emptyList(),
+    /** How many of [rows] still need the operator. The others only say what became of an answer. */
+    val count: Int = 0,
+    /** How many more there are that a filter keeps out. */
+    val outside: Int = 0,
+    /** The servers and machines that couldn't be asked for everything that decides. */
+    val unread: List<String> = emptyList(),
+    /** Whether a session belongs here isn't known yet, or this app is too old to know. */
+    val unsure: Boolean = false,
+) {
+    /** Only what was really read shows that nothing does. */
+    val none: Boolean
+        get() = count == 0 && outside == 0 && unread.isEmpty() && !unsure
+}
 
 sealed interface HerdSection {
     val rows: List<HerdRow>
@@ -182,6 +218,15 @@ sealed interface HerdSection {
         override val collapsed: Boolean,
     ) : HerdSection
 
+    /** Those that neither need the operator nor have a pull request, the working ones first. */
+    data class Working(override val rows: List<HerdRow>) : HerdSection {
+        override val collapsed: Boolean
+            get() = false
+
+        val heading: Words
+            get() = words(if (rows.any { it.card.status == SessionStatus.running }) R.string.android_herd_on_their_own else R.string.topbar_idle_label)
+    }
+
     /** An epic with the sessions of its children. */
     data class Epic(
         val server: UUID,
@@ -191,6 +236,8 @@ sealed interface HerdSection {
         override val rows: List<HerdRow>,
         override val collapsed: Boolean,
         val unfolded: Boolean,
+        /** How many of its sessions are shown further up, because they need the operator. */
+        val above: Int = 0,
     ) : HerdSection {
         val epic: ServerEpic
             get() = ServerEpic(server, group.key, group.remote?.host?.instanceId)
@@ -198,7 +245,7 @@ sealed interface HerdSection {
 
     data class Repo(
         val name: String,
-        /** How many of its sessions are shown with their epic instead. */
+        /** How many of its sessions are shown further up instead: with their epic, or because they need the operator. */
         val above: Int,
         val counts: Map<HerdStatus, Int>,
         override val rows: List<HerdRow>,
@@ -236,6 +283,8 @@ data class HerdTallies(val total: Int, val counts: Map<HerdStatus, Int>)
 data class HerdUiState(
     val controls: HerdControls = HerdControls(),
     val repos: List<RepoChip> = emptyList(),
+    /** Null in a view that isn't about all sessions, and until a server has said which it has. */
+    val needs: Needs? = null,
     val content: HerdContent = HerdContent.Loading,
     val servers: List<ServerLine> = emptyList(),
     val refreshing: Boolean = false,
@@ -303,6 +352,21 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
         filter { (controls.status == null || it.status == controls.status) && (controls.origin == null || SessionOrigin.of(it.session) == controls.origin) }
     val shownBySource = inView.mapValues { (_, listed) -> listed.picked() }
     val shownMirrored = mirroredInView.picked()
+    val turns = if (controls.lens == HerdLens.All) present.associate { it.key to NeedsYou.of(it) } else emptyMap()
+    val shownKeys = (shownBySource.values.flatten() + shownMirrored).mapTo(mutableSetOf()) { it.key }
+    /** What each of them needs, also if it is only kept here. */
+    val needed =
+        present
+            .mapNotNull { at ->
+                val need = turns[at.key]?.need
+                val held = controls.held[at.key]?.takeIf { turns.isNotEmpty() }
+                when {
+                    held != null -> at to (need?.takeIf { it.kind == held } ?: Need(held))
+                    need != null && at.key in shownKeys -> at to need
+                    else -> null
+                }
+            }
+    val above = needed.mapTo(mutableSetOf()) { it.first.key }
     val showCli = SessionBadges.showsCli(shownBySource.values.flatten().map { it.session } + shownMirrored.map { it.session })
     val several = sources.size > 1
     val notes = IntegratedNotes(sources)
@@ -318,6 +382,9 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
             ),
             note = notes.of(at),
             actions = offered?.let(ActionRules::quick).orEmpty(),
+            repo = at.repo,
+            rest = resting(at, now),
+            brief = controls.lens == HerdLens.All && at.stage == HerdStage.Active,
         )
     }
     val places = EpicPlaces(sources)
@@ -332,10 +399,12 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
             .mapValues { (_, all) -> all.filter { it.at.key in inList && it.at.stage != HerdStage.Shelved } }
     val away = joined.values.flatten().mapTo(mutableSetOf()) { it.at.key }
     members += away
-    fun section(server: UUID, group: EpicGroup, rows: List<HerdRow>): HerdSection.Epic {
+    fun section(server: UUID, group: EpicGroup, all: List<HerdRow>): HerdSection.Epic {
+        // A step of an epic shows where it stands, so it is never only a line.
+        val rows = all.filter { it.key !in above }.map { it.copy(brief = false) }
         val epic = ServerEpic(server, group.key, group.remote?.host?.instanceId)
         val clock = group.digest?.let { EpicText.clock(it.epic, now) }
-        return HerdSection.Epic(server, group, clock, rows, epic in controls.collapsedEpics, epic in controls.unfoldedEpics)
+        return HerdSection.Epic(server, group, clock, rows, epic in controls.collapsedEpics, epic in controls.unfoldedEpics, all.size - rows.size)
     }
     fun rows(group: EpicGroup, joined: List<Joined>) = joined.map { row(it.at).copy(chain = group.digest?.chain(it.child.number)) }
     for ((source, all) in shownBySource) {
@@ -371,7 +440,12 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
             sources.first { it.server == place.server }.feed.machines[place.host]?.herd?.sessions.orEmpty()
         }
     for ((place, group) in ledGroups) epicSections += section(place.server, group, rows(group, joined[place].orEmpty()))
-    val stages = shown.filter { it.key !in members }.groupBy { it.stage }
+    val stages = shown.filter { it.key !in members && it.key !in above }.groupBy { it.stage }
+    val working =
+        stages[HerdStage.Active]
+            ?.takeIf { controls.lens == HerdLens.All }
+            ?.let(MergedHerd::inOrder)
+            ?.sortedBy { it.status != HerdStatus.Running }
     val waiting =
         if (controls.lens != HerdLens.All || repo != null || picking) emptyMap()
         else sources.associate { it.server to it.feed.herd.dispatches }.filterValues { it.isNotEmpty() }
@@ -397,11 +471,13 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
                         else -> words(R.string.native_sidebar_empty)
                     }
                 )
-            controls.layout.byRepo -> HerdContent.Sections(epicSections + repoSections(shown, members, controls, ::row))
+            controls.layout.byRepo -> HerdContent.Sections(epicSections + repoSections(shown, members + above, controls, ::row))
             else ->
                 HerdContent.Sections(
-                    epicSections +
+                    listOfNotNull(working?.let { HerdSection.Working(it.map(::row)) }) +
+                        epicSections +
                         HerdStage.entries.mapNotNull { stage ->
+                            if (working != null && stage == HerdStage.Active) return@mapNotNull null
                             val rows = MergedHerd.inOrder(stages[stage] ?: return@mapNotNull null)
                             val git = rows.mapNotNull { at -> at.herd.git[at.session.id]?.let { at.session.id to it } }.toMap()
                             val heading = HerdPartition.heading(HerdGroup(stage, rows.map { it.session }), git)
@@ -413,6 +489,21 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
         // The other views have repositories of their own.
         controls = if (controls.lens.ofSessions) controls.copy(repo = repo?.name) else controls,
         repos = repos,
+        needs =
+            if (controls.lens != HerdLens.All || sources.none { it.feed.loaded }) null
+            else
+                Needs(
+                    rows =
+                        needed.groupBy({ it.second.kind }, { it.first }).toSortedMap().values.flatMap(MergedHerd::inOrder).map { at ->
+                            NeedRow(row(at).copy(brief = false), needed.first { it.first === at }.second)
+                        },
+                    count = needed.count { (at, _) -> turns[at.key]?.need != null },
+                    outside = turns.count { (key, turn) -> turn.need != null && key !in above },
+                    unread =
+                        sources.filterNot(NeedsYou::known).map { it.name } +
+                            sources.flatMap { it.feed.machines.values }.filter { !NeedsYou.known(it) && !merged.hides(it) }.map { it.host.name },
+                    unsure = turns.values.any { it.unsure },
+                ),
         content = content,
         servers =
             sources.map {
@@ -447,6 +538,13 @@ fun herdUiState(sources: List<HerdSource>, controls: HerdControls, now: Long): H
                     }
             ),
     )
+}
+
+private fun resting(at: Listed, now: Long): Words? {
+    val shown = at.herd.shown(at.session)
+    if (shown == SessionStatus.running) return null
+    val since = at.herd.activity[at.session.id]?.lastActivityTs?.takeIf { it > 0 } ?: at.session.updatedAt
+    return listOf(words(SessionCard.statusText(shown)), Words.Plain(DoneRules.ago(now - since))).joined(" ")
 }
 
 /** It needs the operator when blocked, or stopped on the way with nothing going on (`IOSCommandBarContext.swift`), unless shelved. */
@@ -538,11 +636,11 @@ class HerdViewModel(
     }
 
     private fun source(connection: ServerConnection): Flow<HerdSource> =
-        combine(connection.feed.state, connection.epics.directory.entries, connection.identity.state, name(connection)) { feed, epics, identity, name ->
+        combine(connection.feed.state, connection.epics.directory.entries, connection.identity.state, name(connection), connection.defaults.state) { feed, epics, identity, name, defaults ->
             val id = connection.profile.id
             // The next outage is news again.
             if (feed.live && id in controls.value.dismissed) controls.update { it.copy(dismissed = it.dismissed - id) }
-            HerdSource(id, name, identity?.instance, feed, epics)
+            HerdSource(id, name, identity?.instance, feed, epics, defaults)
         }
 
     private fun name(connection: ServerConnection): Flow<String> =
@@ -573,6 +671,13 @@ class HerdViewModel(
     fun count(status: HerdStatus) = controls.update { it.counted(status) }
 
     fun clearStatus() = controls.update { it.copy(status = null) }
+
+    fun clearFilters() = controls.update { it.copy(repo = null, status = null, origin = null) }
+
+    /** Keeps [session] where it is among those that need the operator, until [release]. */
+    fun hold(session: SessionKey, kind: Need.Kind) = controls.update { it.copy(held = it.held + (session to kind)) }
+
+    fun release(session: SessionKey) = controls.update { it.copy(held = it.held - session) }
 
     fun pickOrigin(origin: SessionOrigin?) = controls.update { it.from(origin) }
 

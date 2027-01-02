@@ -27,9 +27,9 @@ data class UsageWindow(
         Codex(R.string.android_usage_codex),
     }
 
-    enum class Span(val label: Int) {
-        FiveHours(R.string.usage_limits_window_5h),
-        Week(R.string.usage_limits_window_week),
+    enum class Span(val label: Int, /** For where every letter counts. */ val short: Int) {
+        FiveHours(R.string.usage_limits_window_5h, R.string.newtask_provider_capacity_window_5h),
+        Week(R.string.usage_limits_window_week, R.string.newtask_provider_capacity_window_week),
     }
 
     /** It started over since, so [pct] is about the window before. */
@@ -89,12 +89,16 @@ object UsageRules {
             else -> Tint.Muted
         }
 
+    /** The one the operator runs into first. What may be out of date says nothing about now. */
+    fun nearest(windows: List<UsageWindow>, now: Long): UsageWindow? =
+        windows.filter { it.pct != null && !it.stale && !it.isOver(now) }.maxByOrNull { it.pct ?: 0.0 }
+
     fun fill(pct: Double): Float = (pct.coerceIn(0.0, 100.0) / 100).toFloat()
 
     /** Those the list should warn about. What may be out of date warns about nothing. */
     fun hot(windows: List<UsageWindow>, now: Long): List<UsageWindow> =
         windows.filter { it.pct != null && it.pct > AMBER && !it.stale && !it.isOver(now) }
 
-    private const val RED = 90
-    private const val AMBER = 50
+    const val RED = 90
+    const val AMBER = 50
 }

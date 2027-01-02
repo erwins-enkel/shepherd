@@ -298,7 +298,7 @@ private fun OperatorText(text: String, note: @Composable ColumnScope.() -> Unit 
         SelectionContainer {
             Text(
                 text,
-                Modifier.background(Palette.Panel2, MaterialTheme.shapes.small).padding(10.dp),
+                Modifier.background(Palette.Sel, MaterialTheme.shapes.small).padding(10.dp),
                 color = Palette.Bright,
                 style = MaterialTheme.typography.bodyMedium,
             )

@@ -21,7 +21,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
@@ -277,7 +276,7 @@ private fun Log(text: String) {
     val scroll = rememberScrollState()
     LaunchedEffect(text, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
     SelectionContainer(Modifier.heightIn(max = 220.dp).verticalScroll(scroll)) {
-        Text(text, color = Palette.Muted, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+        Text(text, color = Palette.Muted, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
     }
 }
 

@@ -55,5 +55,5 @@ fun Explained(explanation: Explanation, onExplain: (Explanation) -> Unit, conten
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         content()
         val about = stringResource(R.string.newtask_info_aria, text(explanation.title))
-        TextButton({ onExplain(explanation) }) { Text("ⓘ", Modifier.semantics { contentDescription = about }) }
+        TextButton({ onExplain(explanation) }) { Text("ⓘ", Modifier.semantics { contentDescription = about }, color = Palette.Muted) }
     }

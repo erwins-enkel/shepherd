@@ -35,7 +35,7 @@ sealed interface ProgressStrip {
 
     companion object {
         /** Only the operator can clear these. */
-        private val operators =
+        val operators =
             setOf(
                 MergeWaitCode.critic_error,
                 MergeWaitCode.rebase_cap,
@@ -74,6 +74,9 @@ sealed interface ProgressStrip {
                 !handedBack && ClaudeHold.of(git, wait) != null -> null
                 else -> AutoMerge(wait, handedBack || if (wait == MergeWaitCode.changes_requested) !autoAddress else wait in operators)
             }
+
+        /** What the merge waits for, when it is for the operator to clear. */
+        fun operatorReason(code: MergeWaitCode): Words? = AutoMerge(code, yours = true).reason(null)
 
         fun waitOf(session: String, automation: Collection<AutoMergeStatus>): MergeWaitCode? =
             automation.firstNotNullOfOrNull { status -> status.waiting?.firstOrNull { it.sessionId == session } }?.code

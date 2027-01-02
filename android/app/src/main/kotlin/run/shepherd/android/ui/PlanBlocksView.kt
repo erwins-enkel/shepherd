@@ -21,7 +21,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import run.shepherd.android.R
@@ -97,7 +96,7 @@ fun Title(text: String, mono: Boolean = false) =
         text,
         Modifier.semantics { heading() },
         color = Palette.Bright,
-        fontFamily = if (mono) FontFamily.Monospace else null,
+        fontFamily = if (mono) Mono else null,
         fontWeight = FontWeight.SemiBold,
         style = MaterialTheme.typography.titleSmall,
     )
@@ -133,8 +132,8 @@ private fun Code(filename: String, code: String?, truncated: Boolean?) {
 private fun CodeText(code: String) =
     Text(
         code,
-        Modifier.fillMaxWidth().background(Palette.Panel2).horizontalScroll(rememberScrollState()).padding(8.dp),
-        fontFamily = FontFamily.Monospace,
+        Modifier.fillMaxWidth().background(Palette.Inset).horizontalScroll(rememberScrollState()).padding(8.dp),
+        fontFamily = Mono,
         softWrap = false,
         style = MaterialTheme.typography.bodySmall,
     )
@@ -172,7 +171,7 @@ private fun FilesView(files: VisualBlockFileTree) = Block {
             Text(
                 if (row.entry == null) "▸ ${row.name}" else row.name,
                 color = if (row.entry == null) Palette.Muted else Palette.Ink,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = Mono,
                 style = MaterialTheme.typography.bodySmall,
             )
             if (change != null) Line(listOfNotNull(change, row.entry.note).joinToString(" · "), Palette.Muted, small = true)

@@ -14,7 +14,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -50,7 +49,7 @@ fun ConnectScreen(
             enabled = !state.busy,
             label = { Text(stringResource(R.string.native_welcome_remote_url_label)) },
             placeholder = { Text(stringResource(R.string.native_welcome_remote_url_placeholder)) },
-            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = Mono),
             singleLine = true,
             isError = state.addressError != null,
             supportingText = state.addressError?.let { { Text(stringResource(addressErrorText(it))) } },

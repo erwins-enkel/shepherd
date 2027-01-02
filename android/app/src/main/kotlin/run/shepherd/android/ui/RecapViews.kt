@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import run.shepherd.android.R
@@ -97,7 +96,7 @@ fun FullRecap(recap: Recap) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Line(stringResource(R.string.recap_changed_files), Palette.Muted)
         for (file in files)
-            Text(file, color = Palette.Ink, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+            Text(file, color = Palette.Ink, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
     }
 }
 

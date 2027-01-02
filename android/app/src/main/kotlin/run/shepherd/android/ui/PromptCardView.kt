@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import run.shepherd.android.R
 import run.shepherd.android.prompts.PromptAnswer
@@ -62,19 +61,19 @@ fun PromptCardView(answer: PromptAnswer, card: PromptCard?, openInBrowser: () ->
 /** Untrusted terminal text and plans: shown as they are, never as Markdown. */
 @Composable
 private fun TerminalText(text: String) = SelectionContainer {
-    Text(text, color = Palette.Bright, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+    Text(text, color = Palette.Bright, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
 private fun Note(text: Int) =
     Text(stringResource(text), color = Palette.Muted, style = MaterialTheme.typography.bodyMedium)
 
-/** How an answer went, with a way to put the message away. */
+/** How an answer went, with a way to put the message away. [alert]: the colour of what went wrong. */
 @Composable
-fun OutcomeLine(outcome: AnswerOutcome, onClear: () -> Unit) =
+fun OutcomeLine(outcome: AnswerOutcome, onClear: () -> Unit, alert: Color = Palette.Amber) =
     Row(verticalAlignment = Alignment.CenterVertically) {
-        val color: Color = if (outcome == AnswerOutcome.Delivered) Palette.Green else Palette.Amber
-        Column(Modifier.weight(1f)) { StatusLine(stringResource(outcomeText(outcome)), color) }
+        val fine = outcome == AnswerOutcome.Delivered
+        Column(Modifier.weight(1f)) { StatusLine("${if (fine) "✓" else "⚠"} ${stringResource(outcomeText(outcome))}", if (fine) Palette.Green else alert) }
         val close = stringResource(R.string.common_close)
         TextButton(onClear) { Text("✕", Modifier.semantics { contentDescription = close }, color = Palette.Muted) }
     }

@@ -2,10 +2,17 @@ package run.shepherd.android.repo
 
 import kotlinx.coroutines.CoroutineScope
 import run.shepherd.android.api.models.Repo
+import run.shepherd.android.api.models.RepoConfig
 import run.shepherd.android.server.RepoServer
 
 /** The repositories of one server, and the settings of each one that was opened. Used from the main thread only. */
-class ServerRepos(private val server: RepoServer, private val scope: CoroutineScope, private val now: () -> Long) {
+class ServerRepos(
+    private val server: RepoServer,
+    private val scope: CoroutineScope,
+    /** Hears of every configuration that was read or saved here. */
+    private val onConfig: (path: String, config: RepoConfig) -> Unit = { _, _ -> },
+    private val now: () -> Long,
+) {
     private val settings = mutableMapOf<String, RepoSettings>()
     private val secrets = mutableMapOf<String, RepoSecrets>()
     private val projects = mutableMapOf<String, RepoProject>()
@@ -16,7 +23,7 @@ class ServerRepos(private val server: RepoServer, private val scope: CoroutineSc
             override suspend fun fetch() = server.repos()
         }
 
-    fun settings(path: String) = settings.getOrPut(path) { RepoSettings(path, server, scope) }
+    fun settings(path: String) = settings.getOrPut(path) { RepoSettings(path, server, scope, onConfig) }
 
     fun secrets(path: String) = secrets.getOrPut(path) { RepoSecrets(path, server, scope) }
 

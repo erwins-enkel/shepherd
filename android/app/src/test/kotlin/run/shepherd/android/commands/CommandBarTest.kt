@@ -28,7 +28,7 @@ class CommandBarTest {
             R.string.commandbar_cmd_shelve_kw to "shelve unshelve park hide",
             R.string.native_toolbar_servers to "Servers",
             R.string.herd_seg_next to "Next",
-            R.string.herd_seg_all to "All",
+            R.string.topbar_herd_label to "Herd",
             R.string.herd_seg_ready to "Ready",
             R.string.herd_seg_done to "Done",
             R.string.herd_seg_owed to "Owed",

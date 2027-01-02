@@ -117,6 +117,20 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   minute without input and in the background, and reads Android's animation setting itself: Compose misses a change
   made while the app is in the background.
 
+### What needs you
+
+- **`NeedsYou`** decides which sessions are on top, and only there. What waits for a person always counts; red CI and
+  a ready pull request count unless an automation takes care of them. What can't be read never counts as taken care of.
+- **Fail closed:** the heading says "Nothing needs you" only if everything the rule goes by was read from every server
+  and machine and no filter hides anyone. Otherwise it says so and names who couldn't be read.
+- **Once:** a session on top is missing from its group, and the heading of its epic or repository counts it as above.
+- **Answers** (`InPlaceAnswer`): one question with one choice, or a complete terminal prompt, has its buttons in the
+  row. Everything else opens the sheet or the session. They go through `AskAnswerFlow` and `PromptAnswer` like in the
+  chat; "Fix CI" goes through `PrFollowUp` and "Merge" through `PrMerge` with its confirmation.
+- **Nothing moves under a finger:** the list is frozen while it is touched, buttons ignore taps for 350 ms after the rows
+  changed, and a row whose action runs or failed is held (`HerdControls.held`) until its outcome was seen.
+- **Amber** is for New, what works and the active tab. Warnings in the herd are written in Ink with a ⚠.
+
 ## Large screens
 
 - **Two columns** (`Panes`) when the window is at least 600 dp wide and 480 dp high: the list, and beside it
@@ -132,7 +146,8 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
 ## Command bar and app shortcuts
 
 - **Opening:** pull the list down and let go; pulling further reads everything again (`CommandPull`). Ctrl+K
-  does it with a keyboard, also over an open session or epic. TalkBack has both as actions of the list's heading.
+  does it with a keyboard, also over an open session or epic. So does the button next to New. TalkBack has
+  both as actions of the list's heading.
 - **`CommandBar`** is ported from Swift (`IOSCommandBarPresentation`), test cases included. Unlike the iPhone
   app it searches every session that isn't archived, whatever view and repository are picked.
 - **Shelve** is there for the open session if its menu has it (`CommandSession.shelved`). It ranks a little lower:
@@ -288,7 +303,8 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   Grants are listed under Info and can be taken back there.
 - **Critic holds** show in the same place, with a new review or without one. A stalled plan stays in the Plan tab.
 - **Usage** (`usage/`): a window without a value is "unknown" and has no bar. What Claude itself reported counts
-  as a whole; its gaps aren't filled with the server's estimates. The list warns above 50 %, never with old values.
+  as a whole; its gaps aren't filled with the server's estimates. The list warns above 50 %, and the status line
+  has the fullest window, neither with old values.
 - **Connection speed** (`latency/`) times only the client for plain reads. Uploads, agent starts and connected
   machines take their own time and don't count.
 - **Updates** (`updates/`): the app follows a server update through the restart, also with the sheet closed, and

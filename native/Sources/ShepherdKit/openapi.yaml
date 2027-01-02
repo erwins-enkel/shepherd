@@ -5983,7 +5983,10 @@ components:
         - ready-merge
         - manual-steps
         - login-request
+        - gh-permission-request
         - shared-repo-request
+        - misrouted-target
+        - epic-run-stopped
         - automerge-held
     HoldParams:
       type: object
@@ -6008,10 +6011,18 @@ components:
           type: integer
         host:
           type: string
+        permission:
+          type: string
         repo:
           type: string
         access:
           $ref: "#/components/schemas/RepoAccess"
+        target:
+          type: string
+        epic:
+          type: integer
+        leadEpic:
+          type: integer
         waitCode:
           $ref: "#/components/schemas/MergeWaitCode"
     HoldReason:

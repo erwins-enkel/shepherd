@@ -220,7 +220,7 @@ Shadows are permitted in exactly one situation: a summoned overlay. Bottom sheet
 
 - **Shape:** Gently squared (2px radius) — the default for a **standalone** button. Square enough to read as instrument hardware, never pill-shaped. Two softenings are sanctioned, neither reaching the forbidden full pill (999px): a _status chip_ steps to the 6px chip radius (see Status Chip below), and an interactive control that sits **inside a status/action chip row** may adopt that same 6px radius so the row reads as one cohesive chip set. A button standing on its own outside such a row stays 2px.
 - **Default:** Outline ghost. Transparent fill, 1px Bright Hairline border, Phosphor Ink text, uppercase 11px label at +0.12em, padding 7px 14px.
-- **Primary / Active:** Same ghost geometry, but border and text switch to Signal Amber with an inset amber glow (`inset 0 0 18px -10px`). The amber primary is never a solid amber fill; the glow does the emphasis.
+- **Primary / Active:** Same ghost geometry, but border and text switch to Signal Amber with an inset amber glow (`inset 0 0 18px -10px`). The amber primary is never a solid amber fill; the glow does the emphasis. **Phone exception:** the floating New button over the phone list (`MobileFabs.svelte`, and the Android app's `HerdActions`) is a solid amber fill with `bg` text, because an outline would not stand out from the rows passing below it. It is the only one on the screen.
 - **Hover:** Background lifts to `hover` (#0c1110); border brightens. No motion beyond the tonal shift.
 
 ### Status Chip

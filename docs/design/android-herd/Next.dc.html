@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Up next</title>
+    <script src="./support.js"></script>
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+          rel="stylesheet"
+        />
+        <style>
+          body {
+            margin: 0;
+          }
+          a {
+            color: #c4d0cb;
+          }
+          a:hover {
+            color: #eef4f0;
+          }
+        </style>
+      </helmet>
+      <div
+        style="
+          width: 412px;
+          height: 915px;
+          box-sizing: border-box;
+          position: relative;
+          overflow: hidden;
+          display: flex;
+          flex-direction: column;
+          background: #0a0d0c;
+          color: #c4d0cb;
+          font-family: Inter, system-ui, sans-serif;
+          font-size: 13px;
+          font-variant-numeric: tabular-nums;
+          padding-top: 40px;
+        "
+      >
+        <div style="flex: none; background: #0a0f0d">
+          <div
+            style="
+              height: 30px;
+              padding: 0 16px;
+              display: flex;
+              align-items: center;
+              gap: 16px;
+              font-family: &quot;JetBrains Mono&quot;, monospace;
+              font-size: 12px;
+              color: #eef4f0;
+            "
+          >
+            <span aria-label="7 sessions">7</span>
+            <span aria-label="3 working" style="display: flex; align-items: center; gap: 5px"
+              ><span style="width: 8px; height: 8px; border-radius: 50%; background: #e8a13a"></span
+              >3</span
+            >
+            <span aria-label="1 idle" style="display: flex; align-items: center; gap: 5px"
+              ><span
+                style="width: 6px; height: 6px; border-radius: 50%; border: 1px dashed #7c8c86"
+              ></span
+              >1</span
+            >
+            <span aria-label="1 blocked" style="display: flex; align-items: center; gap: 5px"
+              ><span style="color: #e5484d; font-weight: 500">!</span>1</span
+            >
+            <span aria-label="1 ready to merge" style="display: flex; align-items: center; gap: 4px"
+              ><svg
+                width="10"
+                height="10"
+                viewBox="0 0 10 10"
+                fill="none"
+                stroke="#5ad19a"
+                stroke-width="1.6"
+                aria-hidden="true"
+              >
+                <path d="M1.5 5.2 4 7.7 8.5 2.5"></path></svg
+              >1</span
+            >
+            <span
+              aria-label="5-hour usage window 38 percent"
+              style="margin-left: auto; display: flex; gap: 6px"
+              ><span style="color: #7c8c86">5h</span>38%</span
+            >
+          </div>
+          <div style="height: 2px; background: #1b2422" aria-hidden="true">
+            <div style="width: 38%; height: 2px; background: #7c8c86"></div>
+          </div>
+        </div>
+
+        <div
+          style="
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            scrollbar-width: none;
+            background: #0f1413;
+            padding-bottom: 80px;
+          "
+        >
+          <div style="height: 52px; display: flex; align-items: center; padding-left: 16px">
+            <h1 style="flex: 1; margin: 0; font-size: 15px; font-weight: 600; color: #eef4f0">
+              Up next
+            </h1>
+            <button
+              type="button"
+              aria-label="Filter, 1 active"
+              style="
+                width: 52px;
+                height: 52px;
+                border: 0;
+                background: transparent;
+                color: #e8a13a;
+                display: grid;
+                place-items: center;
+              "
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M2.5 3.5h13L10.5 9.5v5l-3-1.5V9.5z"></path>
+              </svg>
+            </button>
+            <button
+              type="button"
+              aria-label="Sort: recommended"
+              style="
+                width: 52px;
+                height: 52px;
+                border: 0;
+                background: transparent;
+                color: #c4d0cb;
+                display: grid;
+                place-items: center;
+              "
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                aria-hidden="true"
+              >
+                <path d="M5.5 14.5v-11L2.5 6.5M12.5 3.5v11l3-3"></path>
+              </svg>
+            </button>
+          </div>
+          <sc-for list="{{ groups }}" as="g" hint-placeholder-count="3">
+            <section>
+              <h2
+                style="
+                  margin: 0;
+                  height: 36px;
+                  display: flex;
+                  align-items: center;
+                  gap: 8px;
+                  padding: 0 16px;
+                  border-top: 1px solid #1b2422;
+                  background: #0c100f;
+                  font-size: 12px;
+                  font-weight: 500;
+                  color: #9aa8a2;
+                "
+              >
+                {{ g.name }}
+              </h2>
+              <sc-for list="{{ g.items }}" as="it" hint-placeholder-count="2">
+                <div
+                  style="display: flex; align-items: center; min-height: 76px; border-top: 1px solid #1b2422; background: {{ it.ground }}"
+                >
+                  <label
+                    style="
+                      flex: none;
+                      width: 48px;
+                      align-self: stretch;
+                      display: grid;
+                      place-items: center;
+                    "
+                    ><input
+                      type="checkbox"
+                      checked="{{ it.on }}"
+                      onChange="{{ it.toggle }}"
+                      aria-label="{{ it.pick }}"
+                      style="
+                        width: 18px;
+                        height: 18px;
+                        margin: 0;
+                        accent-color: #e8a13a;
+                        color-scheme: dark;
+                      "
+                  /></label>
+                  <button
+                    type="button"
+                    style="
+                      flex: 1;
+                      min-width: 0;
+                      align-self: stretch;
+                      padding: 10px 0;
+                      border: 0;
+                      background: transparent;
+                      color: inherit;
+                      font: inherit;
+                      text-align: left;
+                      display: flex;
+                      flex-direction: column;
+                      justify-content: center;
+                      gap: 4px;
+                    "
+                  >
+                    <span
+                      style="
+                        font-size: 15px;
+                        line-height: 20px;
+                        font-weight: 500;
+                        color: #eef4f0;
+                        text-wrap: pretty;
+                      "
+                      >{{ it.title }}</span
+                    >
+                    <span
+                      style="
+                        font-family: &quot;JetBrains Mono&quot;, monospace;
+                        font-size: 12px;
+                        line-height: 16px;
+                        color: #9aa8a2;
+                      "
+                      >{{ it.meta }}</span
+                    >
+                  </button>
+                  <sc-if value="{{ it.act }}" hint-placeholder-val="{{ true }}"
+                    ><button
+                      type="button"
+                      aria-label="{{ it.start }}"
+                      style="flex: none; align-self: stretch; width: 76px; border: 0; background: transparent; color: {{ it.actInk }}; font: inherit; font-size: 13px; font-weight: 600"
+                    >
+                      {{ it.act }}
+                    </button></sc-if
+                  >
+                  <sc-if value="{{ it.on }}" hint-placeholder-val="{{ false }}"
+                    ><span
+                      style="
+                        flex: none;
+                        width: 76px;
+                        text-align: center;
+                        font-size: 13px;
+                        color: #9aa8a2;
+                      "
+                      >Selected</span
+                    ></sc-if
+                  >
+                </div>
+              </sc-for>
+            </section>
+          </sc-for>
+        </div>
+
+        <sc-if value="{{ batch }}" hint-placeholder-val="{{ true }}">
+          <div
+            style="
+              position: absolute;
+              left: 16px;
+              right: 16px;
+              bottom: 92px;
+              height: 52px;
+              display: flex;
+              border-radius: 2px;
+              background: #e8a13a;
+              color: #0a0d0c;
+            "
+          >
+            <button
+              type="button"
+              style="
+                flex: 1;
+                border: 0;
+                background: transparent;
+                color: inherit;
+                font: inherit;
+                font-size: 15px;
+                font-weight: 600;
+              "
+            >
+              {{ batchLabel }}
+            </button>
+            <button
+              type="button"
+              onClick="{{ clear }}"
+              aria-label="Clear the selection"
+              style="
+                width: 52px;
+                border: 0;
+                border-left: 1px solid #0a0d0c;
+                background: transparent;
+                color: inherit;
+                display: grid;
+                place-items: center;
+              "
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="M3 3l10 10M13 3 3 13"></path>
+              </svg>
+            </button>
+          </div>
+        </sc-if>
+        <sc-if value="{{ single }}" hint-placeholder-val="{{ false }}">
+          <div style="position: absolute; right: 16px; bottom: 92px; display: flex; gap: 10px">
+            <button
+              type="button"
+              aria-label="Search and commands"
+              style="
+                width: 48px;
+                height: 48px;
+                border: 1px solid #2c3835;
+                border-radius: 2px;
+                background: #0f1413;
+                color: #eef4f0;
+                display: grid;
+                place-items: center;
+              "
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                aria-hidden="true"
+              >
+                <circle cx="7.5" cy="7.5" r="5"></circle>
+                <path d="M11.2 11.2 16 16"></path>
+              </svg>
+            </button>
+            <a
+              href="NewTask.dc.html"
+              style="
+                height: 48px;
+                padding: 0 20px;
+                border-radius: 2px;
+                background: #e8a13a;
+                color: #0a0d0c;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                text-decoration: none;
+                font-size: 13px;
+                font-weight: 600;
+                letter-spacing: 0.1em;
+                text-transform: uppercase;
+              "
+              ><svg
+                width="13"
+                height="13"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="M8 2v12M2 8h12"></path></svg
+              >New</a
+            >
+          </div>
+        </sc-if>
+
+        <nav
+          aria-label="Views"
+          style="
+            flex: none;
+            height: 80px;
+            box-sizing: border-box;
+            padding-bottom: 24px;
+            display: flex;
+            background: #0f1413;
+            border-top: 1px solid #1b2422;
+            font-size: 13px;
+          "
+        >
+          <a
+            href="#top"
+            aria-current="page"
+            style="
+              flex: 1;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              gap: 6px;
+              text-decoration: none;
+              color: #e8a13a;
+              background: #0a0d0c;
+              border-top: 2px solid #e8a13a;
+            "
+            >Next<span style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 11px"
+              >4</span
+            ></a
+          >
+          <a
+            href="Main.dc.html"
+            style="
+              flex: 1;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              text-decoration: none;
+              color: #7c8c86;
+              border-top: 2px solid transparent;
+            "
+            >All</a
+          >
+          <a
+            href="Main.dc.html"
+            style="
+              flex: 1;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              text-decoration: none;
+              color: #7c8c86;
+              border-top: 2px solid transparent;
+            "
+            >Ready</a
+          >
+          <a
+            href="Repos.dc.html"
+            style="
+              flex: 1;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              text-decoration: none;
+              color: #c4d0cb;
+              border-left: 1px solid #1b2422;
+              border-top: 2px solid transparent;
+            "
+            >Repos</a
+          >
+          <a
+            href="Menu.dc.html"
+            style="
+              flex: 1;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              text-decoration: none;
+              color: #c4d0cb;
+              border-top: 2px solid transparent;
+            "
+            >Menu</a
+          >
+        </nav>
+      </div>
+    </x-dc>
+    <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+      class Component extends DCLogic {
+        constructor(props) { super(props); this.state = { on: { 4820: true, 102: true } }; }
+        renderVals() {
+          const on = this.state.on;
+          const item = (n, title, repo, age) => ({
+            title, meta: `#${n} · ${repo} · ${age}`, on: !!on[n], ground: on[n] ? '#18211e' : 'transparent',
+            act: on[n] ? '' : 'Start', actInk: '#e8a13a', start: on[n] ? 'Selected' : `Start #${n}`, pick: `Select #${n} ${title}`,
+            toggle: () => this.setState({ on: { ...on, [n]: !on[n] } }),
+          });
+          const count = Object.values(on).filter(Boolean).length;
+          return {
+            groups: [
+              { name: 'Priority', items: [item(4820, 'Push notification opens the wrong session', 'shepherd', '2h')] },
+              { name: 'Queued', items: [item(102, 'VAT rate missing on credit notes', 'invoice-api', '5h'), item(236, 'Search places by street name', 'community-map', '1d'), item(4809, 'Remember the last used repo in New Task', 'shepherd', '1d')] },
+            ],
+            batch: count > 0, single: count === 0, batchLabel: `Start ${count} selected`,
+            clear: () => this.setState({ on: {} }),
+          };
+        }
+      }
+    </script>
+  </body>
+</html>

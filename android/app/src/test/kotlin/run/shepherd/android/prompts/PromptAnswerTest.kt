@@ -92,4 +92,23 @@ class PromptAnswerTest {
         answer.sync(BlockPrompt("p3", listOf("Another?"), false, true))
         assertNull(answer.notice)
     }
+
+    @Test
+    fun `what arrived is said until it was seen or the next prompt comes`() = runTest {
+        val answer = answer()
+        answer.answer(prompt, 0)
+        assertFalse(answer.delivered)
+        runCurrent()
+        assertTrue(answer.delivered)
+        answer.clearNotice()
+        assertFalse(answer.delivered)
+        assertFalse(answer.isOpen(prompt), "the block may still show it")
+        val next = prompt.copy(id = "p2")
+        answer.answer(next, 0)
+        runCurrent()
+        answer.sync(next)
+        assertTrue(answer.delivered)
+        answer.sync(prompt.copy(id = "p3"))
+        assertFalse(answer.delivered)
+    }
 }

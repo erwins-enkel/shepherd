@@ -21,22 +21,27 @@ private val Colors =
         onBackground = Palette.Ink,
         surface = Palette.Bg,
         onSurface = Palette.Ink,
-        surfaceVariant = Palette.Panel2,
+        surfaceVariant = Palette.Sel,
         onSurfaceVariant = Palette.Muted,
+        surfaceContainerLowest = Palette.Inset,
+        surfaceContainerLow = Palette.Head,
         surfaceContainer = Palette.Panel,
-        outline = Palette.Line,
+        surfaceContainerHigh = Palette.Panel,
+        surfaceContainerHighest = Palette.Sel,
+        outline = Palette.LineBright,
         outlineVariant = Palette.Line,
     )
 
-val CornerRadius = 6.dp
-private val Corner = RoundedCornerShape(CornerRadius)
+private val Control = RoundedCornerShape(2.dp)
+private val Raised = RoundedCornerShape(12.dp)
 
 /** Shepherd is dark on every device setting, like the iPhone app. */
 @Composable
 fun ShepherdTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = Colors,
-        shapes = Shapes(extraSmall = Corner, small = Corner, medium = Corner),
+        typography = ShepherdType,
+        shapes = Shapes(extraSmall = Control, small = Control, medium = Control, extraLarge = Raised),
         content = content,
     )
 }

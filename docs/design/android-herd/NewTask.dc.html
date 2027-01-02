@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>New task</title>
+    <script src="./support.js"></script>
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+          rel="stylesheet"
+        />
+        <style>
+          body {
+            margin: 0;
+          }
+          a {
+            color: #c4d0cb;
+          }
+          a:hover {
+            color: #eef4f0;
+          }
+          textarea::placeholder {
+            color: #7c8c86;
+            opacity: 1;
+          }
+          textarea:focus {
+            outline: none;
+          }
+        </style>
+      </helmet>
+      <div
+        style="
+          width: 412px;
+          height: 915px;
+          box-sizing: border-box;
+          padding-top: 40px;
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+          background: #0a0d0c;
+          color: #c4d0cb;
+          font-family: Inter, system-ui, sans-serif;
+          font-size: 14px;
+          line-height: 20px;
+        "
+      >
+        <h1
+          style="
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            margin: 0;
+            overflow: hidden;
+            clip-path: inset(50%);
+          "
+        >
+          New task
+        </h1>
+        <header
+          style="
+            flex: none;
+            height: 52px;
+            display: flex;
+            align-items: center;
+            border-bottom: 1px solid #1b2422;
+            background: #0a0f0d;
+          "
+        >
+          <button
+            type="button"
+            aria-label="Repo shepherd, base branch main. Change"
+            style="
+              height: 52px;
+              padding: 0 16px;
+              border: 0;
+              background: transparent;
+              color: #eef4f0;
+              font: inherit;
+              font-size: 15px;
+              font-weight: 600;
+              display: flex;
+              align-items: center;
+              gap: 10px;
+            "
+          >
+            shepherd
+            <span
+              style="
+                font-family: &quot;JetBrains Mono&quot;, monospace;
+                font-size: 12px;
+                font-weight: 400;
+                color: #9aa8a2;
+              "
+              >main</span
+            >
+            <svg
+              width="10"
+              height="10"
+              viewBox="0 0 10 10"
+              fill="none"
+              stroke="#9aa8a2"
+              stroke-width="1.6"
+              aria-hidden="true"
+            >
+              <path d="M1 3l4 4 4-4"></path>
+            </svg>
+          </button>
+          <span style="flex: 1"></span>
+          <a
+            href="Main.dc.html"
+            aria-label="Close, keep the draft"
+            style="width: 52px; height: 52px; display: grid; place-items: center"
+            ><svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              aria-hidden="true"
+            >
+              <path d="M3 3l10 10M13 3 3 13"></path></svg
+          ></a>
+        </header>
+
+        <div
+          style="flex: 1; min-height: 0; display: flex; flex-direction: column; background: #070a09"
+        >
+          <label
+            for="prompt"
+            style="
+              position: absolute;
+              width: 1px;
+              height: 1px;
+              overflow: hidden;
+              clip-path: inset(50%);
+            "
+            >Prompt</label
+          >
+          <textarea
+            id="prompt"
+            value="{{ text }}"
+            onChange="{{ type }}"
+            placeholder="Describe the feature, fix, or task…"
+            style="
+              flex: 1;
+              min-height: 0;
+              width: 100%;
+              box-sizing: border-box;
+              padding: 16px;
+              border: 0;
+              resize: none;
+              background: transparent;
+              color: #eef4f0;
+              font: inherit;
+              font-size: 17px;
+              line-height: 25px;
+            "
+          ></textarea>
+          <sc-if value="{{ issue }}" hint-placeholder-val="{{ false }}">
+            <div
+              style="
+                flex: none;
+                margin: 0 16px 8px;
+                height: 44px;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding-left: 12px;
+                border: 1px solid #2c3835;
+                border-radius: 6px;
+                background: #0c100f;
+              "
+            >
+              <span
+                style="
+                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-size: 12px;
+                  color: #7aaee6;
+                "
+                >#4812</span
+              >
+              <span
+                style="
+                  flex: 1;
+                  min-width: 0;
+                  font-size: 13px;
+                  white-space: nowrap;
+                  overflow: hidden;
+                  text-overflow: ellipsis;
+                "
+                >Usage gauge jumps after resume</span
+              >
+              <button
+                type="button"
+                onClick="{{ toggleIssue }}"
+                aria-label="Remove the issue"
+                style="
+                  width: 44px;
+                  height: 42px;
+                  border: 0;
+                  background: transparent;
+                  color: #9aa8a2;
+                  display: grid;
+                  place-items: center;
+                "
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  aria-hidden="true"
+                >
+                  <path d="M3 3l10 10M13 3 3 13"></path>
+                </svg>
+              </button>
+            </div>
+          </sc-if>
+          <div
+            style="
+              flex: none;
+              height: 56px;
+              padding: 0 8px;
+              display: flex;
+              align-items: center;
+              color: #c4d0cb;
+            "
+          >
+            <button
+              type="button"
+              aria-label="Attach"
+              style="
+                width: 48px;
+                height: 48px;
+                border: 0;
+                background: transparent;
+                color: inherit;
+                display: grid;
+                place-items: center;
+              "
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                aria-hidden="true"
+              >
+                <path
+                  d="M14.5 8.2 8.7 14a3.3 3.3 0 0 1-4.7-4.7l6-6a2.2 2.2 0 0 1 3.1 3.1l-5.9 5.9a1.1 1.1 0 0 1-1.6-1.6l5.3-5.2"
+                ></path>
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick="{{ toggleIssue }}"
+              aria-label="Choose an issue"
+              style="
+                width: 48px;
+                height: 48px;
+                border: 0;
+                background: transparent;
+                color: inherit;
+                font-family: &quot;JetBrains Mono&quot;, monospace;
+                font-size: 18px;
+              "
+            >
+              #
+            </button>
+            <button
+              type="button"
+              aria-label="Commands"
+              style="
+                width: 48px;
+                height: 48px;
+                border: 0;
+                background: transparent;
+                color: inherit;
+                font-family: &quot;JetBrains Mono&quot;, monospace;
+                font-size: 18px;
+              "
+            >
+              /
+            </button>
+            <button
+              type="button"
+              style="
+                height: 48px;
+                padding: 0 12px;
+                border: 0;
+                background: transparent;
+                color: inherit;
+                font: inherit;
+                font-size: 13px;
+              "
+            >
+              Shape
+            </button>
+            <span style="flex: 1"></span>
+            <button
+              type="button"
+              aria-label="Hold to speak, slide up to lock"
+              style="
+                width: 48px;
+                height: 44px;
+                border: 1px solid #2c3835;
+                border-radius: 3px;
+                background: #0f1413;
+                color: #e8a13a;
+                display: grid;
+                place-items: center;
+              "
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <rect x="6.5" y="1.8" width="5" height="8.6" rx="2.5"></rect>
+                <path d="M3.5 8.5a5.5 5.5 0 0 0 11 0M9 14v2.5"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div style="flex: none; background: #0f1413; border-top: 1px solid #1b2422">
+          <div
+            role="group"
+            aria-label="Kind of task"
+            style="height: 48px; display: flex; border-bottom: 1px solid #1b2422"
+          >
+            <sc-for list="{{ kinds }}" as="k" hint-placeholder-count="4">
+              <button
+                type="button"
+                onClick="{{ k.pick }}"
+                aria-pressed="{{ k.on }}"
+                style="flex: 1; border: 0; border-bottom: 2px solid {{ k.edge }}; background: {{ k.ground }}; color: {{ k.ink }}; font: inherit; font-size: 13px"
+              >
+                {{ k.name }}
+              </button>
+            </sc-for>
+          </div>
+          <button
+            type="button"
+            style="
+              width: 100%;
+              height: 52px;
+              padding: 0 16px;
+              border: 0;
+              background: transparent;
+              color: #c4d0cb;
+              font: inherit;
+              text-align: left;
+              display: flex;
+              align-items: center;
+              gap: 12px;
+            "
+          >
+            <span style="flex: 1">Claude Code, default model</span>
+            <span style="font-size: 12px; color: #9aa8a2">Plan gate off</span>
+            <svg
+              width="10"
+              height="10"
+              viewBox="0 0 10 10"
+              fill="none"
+              stroke="#9aa8a2"
+              stroke-width="1.6"
+              aria-hidden="true"
+            >
+              <path d="M1 3l4 4 4-4"></path>
+            </svg>
+          </button>
+          <div style="padding: 4px 16px 36px">
+            <button
+              type="button"
+              disabled="{{ locked }}"
+              style="width: 100%; height: 52px; border: 1px solid {{ goEdge }}; border-radius: 2px; background: {{ goGround }}; color: {{ goInk }}; font: inherit; font-size: 15px; font-weight: 600"
+            >
+              {{ goLabel }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </x-dc>
+    <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+      class Component extends DCLogic {
+        constructor(props) { super(props); this.state = { text: '', kind: 'Code', issue: true }; }
+        renderVals() {
+          const s = this.state;
+          const ok = s.issue || s.text.trim() !== '';
+          return {
+            text: s.text,
+            type: (e) => this.setState({ text: e.target.value }),
+            issue: s.issue,
+            toggleIssue: () => this.setState({ issue: !s.issue }),
+            kinds: ['Code', 'Research', 'Epic', 'Plain'].map((name) => {
+              const on = name === s.kind;
+              return { name, on, pick: () => this.setState({ kind: name }), ink: on ? '#e8a13a' : '#9aa8a2', edge: on ? '#e8a13a' : 'transparent', ground: on ? '#0a0d0c' : 'transparent' };
+            }),
+            locked: !ok,
+            goLabel: ok ? 'Create & run' : 'Type a prompt or pick an issue',
+            goGround: ok ? '#e8a13a' : 'transparent', goInk: ok ? '#0a0d0c' : '#9aa8a2', goEdge: ok ? '#e8a13a' : '#2c3835',
+          };
+        }
+      }
+    </script>
+  </body>
+</html>

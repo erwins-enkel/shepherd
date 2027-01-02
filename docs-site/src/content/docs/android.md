@@ -42,9 +42,16 @@ phone need it.
 
 ## What you can do
 
-- **Sessions:** a live list with groups and filters for repository, status and origin. Tap a number
-  at the top to see only those sessions. A command bar finds sessions, repositories and actions.
-  Pull the list down to open it.
+- **Needs you:** the herd starts with the sessions that wait for you. Answer a question, have red CI
+  fixed or merge a ready pull request right in the list. A merge still asks you to confirm. Pull
+  requests that Shepherd fixes or merges by itself aren't listed there. If something couldn't be
+  checked, the heading says so.
+- **Sessions:** below that, what works on its own takes one line each, then come the other groups.
+  The line at the top counts the herd and shows the usage window that is nearest to its limit.
+- **Repos and Menu:** pick a repository, group by it or open its settings under **Repos**. **Menu** has
+  usage, the filters for status and origin, finished sessions, owed steps, servers and settings.
+- **Command bar:** finds sessions, repositories and actions. Tap the magnifying glass or pull the
+  list down.
 - **Shelve:** press and hold a session, or open its menu, to put it aside. The command bar does it for the
   open session. It waits in a folded
   **Shelved** group at the bottom until you unshelve it, also when you shelved it in the browser.
@@ -52,7 +59,7 @@ phone need it.
   steers.
 - **Questions and prompts:** answer an agent's questions and permission prompts with buttons.
 - **Plans and epics:** review and approve plans, edit the build queue, start and steer epics.
-- **Next, Done and Open:** one list for all servers. Start or queue several issues at once, edit tasks
+- **Next, finished and owed:** one list for all servers. Start or queue several issues at once, edit tasks
   that wait, and hand the steps a merged pull request left open to an agent.
 - **Pull requests:** see what CI and the reviews say, then merge. A session's PR tab lists every
   check; from there you create or close the pull request, change its draft state or request a review.

@@ -1,0 +1,110 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2027-01-02T18:02:23Z" },
+  "title": "Shepherd Android design pass",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 412, "h": 915, "title": "Herd", "is_interactive": true },
+    "Chat.dc.html": {
+      "x": 492,
+      "y": 0,
+      "w": 412,
+      "h": 915,
+      "title": "Chat, agent asks",
+      "is_interactive": true
+    },
+    "PullRequest.dc.html": {
+      "x": 984,
+      "y": 0,
+      "w": 412,
+      "h": 915,
+      "title": "Pull request",
+      "is_interactive": true
+    },
+    "NewTask.dc.html": {
+      "x": 1476,
+      "y": 0,
+      "w": 412,
+      "h": 915,
+      "title": "New task",
+      "is_interactive": true
+    },
+    "Next.dc.html": {
+      "x": 1968,
+      "y": 0,
+      "w": 412,
+      "h": 915,
+      "title": "Up next",
+      "is_interactive": true
+    },
+    "Menu.dc.html": {
+      "x": 2460,
+      "y": 0,
+      "w": 412,
+      "h": 915,
+      "title": "Menu sheet",
+      "is_interactive": true
+    },
+    "Repos.dc.html": {
+      "x": 2952,
+      "y": 0,
+      "w": 412,
+      "h": 915,
+      "title": "Repos sheet",
+      "is_interactive": true
+    },
+    "NeedsYou.dc.html": {
+      "x": 0,
+      "y": 1360,
+      "w": 412,
+      "h": 915,
+      "title": "Needs you first",
+      "is_interactive": true
+    },
+    "Shade.dc.html": {
+      "x": 492,
+      "y": 1360,
+      "w": 412,
+      "h": 915,
+      "title": "Answer from the notification"
+    },
+    "TodayHerd.dc.html": { "x": 0, "y": 2720, "w": 412, "h": 915, "title": "Android today: herd" },
+    "PwaHerd.dc.html": { "x": 492, "y": 2720, "w": 412, "h": 915, "title": "PWA today: herd" },
+    "TodayChat.dc.html": {
+      "x": 984,
+      "y": 2720,
+      "w": 412,
+      "h": 915,
+      "title": "Android today: chat"
+    },
+    "PwaChat.dc.html": { "x": 1476, "y": 2720, "w": 412, "h": 915, "title": "PWA today: chat" }
+  },
+  "order": [
+    "Main.dc.html",
+    "Chat.dc.html",
+    "PullRequest.dc.html",
+    "NewTask.dc.html",
+    "Next.dc.html",
+    "Menu.dc.html",
+    "Repos.dc.html",
+    "NeedsYou.dc.html",
+    "Shade.dc.html",
+    "TodayHerd.dc.html",
+    "PwaHerd.dc.html",
+    "TodayChat.dc.html",
+    "PwaChat.dc.html"
+  ],
+  "notes": {
+    "t1": {
+      "x": 0,
+      "y": -300,
+      "text": "Proposal: the PWA's layout, native",
+      "kind": "title1",
+      "maxW": 3364
+    },
+    "t2": { "x": 0, "y": 1060, "text": "Beyond the PWA", "kind": "title1", "maxW": 904 },
+    "t3": { "x": 0, "y": 2420, "text": "Today", "kind": "title1", "maxW": 1888 }
+  },
+  "designSystems": []
+}

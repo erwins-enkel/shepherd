@@ -11,14 +11,22 @@
         "Sessions/IOSHerdGroupBar.swift",
         "Sessions/IOSHerdRepoSections.swift"
       ],
-      "status": "done"
+      "status": "done",
+      "reason": "The layout follows the web app on a phone: a status line on top, tabs and the sheets Repos and Menu at the bottom."
+    },
+    {
+      "id": "needs-you",
+      "feature": "What needs the operator on top of the herd, answered, repaired or merged from its row",
+      "ios": [],
+      "status": "done",
+      "reason": "Android only so far."
     },
     {
       "id": "card",
       "feature": "Session card with status, badges and progress",
       "ios": ["Sessions/SessionCardView.swift", "Sessions/IOSSessionOrigin.swift"],
       "status": "done",
-      "reason": "For activity Android follows the web app: a fuse that burns down on the card's edge. The iPhone still has the strip of cells."
+      "reason": "Android has flat rows between lines, and one line for a session that works. For activity Android follows the web app: a fuse that burns down on the card's edge. The iPhone still has the strip of cells."
     },
     {
       "id": "swipe-actions",

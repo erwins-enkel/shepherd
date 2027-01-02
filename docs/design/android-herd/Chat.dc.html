@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Session chat, agent asks</title>
+    <script src="./support.js"></script>
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+          rel="stylesheet"
+        />
+        <style>
+          body {
+            margin: 0;
+          }
+          a {
+            color: #c4d0cb;
+          }
+          a:hover {
+            color: #eef4f0;
+          }
+          input::placeholder {
+            color: #7c8c86;
+            opacity: 1;
+          }
+          input:focus {
+            outline: none;
+          }
+          @keyframes fuse-sweep {
+            from {
+              transform: translateX(calc(-100% + 14px));
+            }
+            to {
+              transform: translateX(0);
+            }
+          }
+          @media (prefers-reduced-motion: reduce) {
+            .fuse-light {
+              animation: none !important;
+            }
+          }
+        </style>
+      </helmet>
+      <div
+        style="
+          width: 412px;
+          height: 915px;
+          box-sizing: border-box;
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+          background: #0a0d0c;
+          color: #c4d0cb;
+          font-family: Inter, system-ui, sans-serif;
+          font-size: 15px;
+          line-height: 22px;
+        "
+      >
+        <header
+          style="flex: none; padding-top: 40px; background: {{ headGround }}; border-bottom: 1px solid #1b2422"
+        >
+          <div style="height: 52px; display: flex; align-items: center">
+            <a
+              href="Main.dc.html"
+              aria-label="Back to the herd"
+              style="
+                flex: none;
+                width: 48px;
+                height: 48px;
+                display: grid;
+                place-items: center;
+                color: #c4d0cb;
+              "
+              ><svg
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                aria-hidden="true"
+              >
+                <path d="M11.5 3 5.5 9l6 6"></path></svg
+            ></a>
+            <div style="flex: 1; min-width: 0">
+              <h1
+                style="
+                  margin: 0;
+                  font-size: 15px;
+                  line-height: 20px;
+                  font-weight: 600;
+                  color: #eef4f0;
+                  white-space: nowrap;
+                  overflow: hidden;
+                  text-overflow: ellipsis;
+                "
+              >
+                Android command bar loses focus after rotate
+              </h1>
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 8px;
+                  font-size: 12px;
+                  line-height: 16px;
+                "
+              >
+                <span
+                  style="width: 8px; height: 8px; border-radius: 50%; background: {{ tone }}"
+                  aria-hidden="true"
+                ></span>
+                <span style="color: {{ tone }}; font-weight: 500">{{ status }}</span>
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #9aa8a2"
+                  >shepherd · TASK-412</span
+                >
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label="Session actions"
+              style="
+                flex: none;
+                width: 48px;
+                height: 48px;
+                border: 0;
+                background: transparent;
+                color: #c4d0cb;
+                display: grid;
+                place-items: center;
+              "
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <circle cx="9" cy="3.5" r="1.5"></circle>
+                <circle cx="9" cy="9" r="1.5"></circle>
+                <circle cx="9" cy="14.5" r="1.5"></circle>
+              </svg>
+            </button>
+          </div>
+          <nav aria-label="Session" style="height: 44px; display: flex; font-size: 13px">
+            <a
+              href="#chat"
+              aria-current="page"
+              style="
+                flex: 1;
+                display: grid;
+                place-items: center;
+                text-decoration: none;
+                color: #e8a13a;
+                border-bottom: 2px solid #e8a13a;
+              "
+              >Chat</a
+            >
+            <a
+              href="PullRequest.dc.html"
+              style="
+                flex: 1;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                text-decoration: none;
+                color: #9aa8a2;
+                border-bottom: 2px solid transparent;
+              "
+              >PR<span
+                style="width: 6px; height: 6px; border-radius: 50%; background: #e8a13a"
+                role="img"
+                aria-label="CI running"
+              ></span
+            ></a>
+            <button
+              type="button"
+              style="
+                flex: 1;
+                border: 0;
+                border-bottom: 2px solid transparent;
+                background: transparent;
+                color: #9aa8a2;
+                font: inherit;
+              "
+            >
+              Activity
+            </button>
+            <button
+              type="button"
+              style="
+                flex: 1;
+                border: 0;
+                border-bottom: 2px solid transparent;
+                background: transparent;
+                color: #9aa8a2;
+                font: inherit;
+              "
+            >
+              Info
+            </button>
+          </nav>
+        </header>
+
+        <div
+          id="chat"
+          style="
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            scrollbar-width: none;
+            display: flex;
+            flex-direction: column-reverse;
+          "
+        >
+          <div style="padding: 16px; display: flex; flex-direction: column; gap: 12px">
+            <div
+              style="
+                align-self: flex-end;
+                max-width: 320px;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-end;
+                gap: 4px;
+              "
+            >
+              <span
+                style="
+                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-size: 11px;
+                  line-height: 14px;
+                  color: #7c8c86;
+                "
+                >18:37 You</span
+              >
+              <div
+                style="
+                  padding: 10px 12px;
+                  border: 1px solid #3a3220;
+                  border-radius: 6px;
+                  background: #17160f;
+                  color: #eef4f0;
+                "
+              >
+                After rotating the phone the search field loses focus and the keyboard closes.
+              </div>
+            </div>
+            <span
+              style="
+                font-family: &quot;JetBrains Mono&quot;, monospace;
+                font-size: 11px;
+                line-height: 14px;
+                color: #7c8c86;
+              "
+              >18:38</span
+            >
+            <p style="margin: -8px 0 0">
+              I'll look at how the current state is kept before changing anything.
+            </p>
+            <button
+              type="button"
+              style="
+                height: 44px;
+                margin: -8px 0;
+                padding: 0;
+                border: 0;
+                background: transparent;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                color: #7c8c86;
+                font: inherit;
+                font-size: 12px;
+                text-align: left;
+              "
+            >
+              <svg
+                width="8"
+                height="8"
+                viewBox="0 0 10 10"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                aria-hidden="true"
+              >
+                <path d="M3 1l4 4-4 4"></path>
+              </svg>
+              <span style="flex: none">3 tool calls</span>
+              <span
+                style="
+                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  color: #c4d0cb;
+                  white-space: nowrap;
+                  overflow: hidden;
+                  text-overflow: ellipsis;
+                "
+                >./gradlew :app:testDebugUnitTest --tests '*CommandBarTest'</span
+              >
+            </button>
+            <span
+              style="
+                font-family: &quot;JetBrains Mono&quot;, monospace;
+                font-size: 11px;
+                line-height: 14px;
+                color: #7c8c86;
+              "
+              >18:39</span
+            >
+            <p style="margin: -8px 0 0">
+              The field's
+              <code
+                style="
+                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-size: 13px;
+                  background: #070a09;
+                  padding: 1px 4px;
+                "
+                >FocusRequester</code
+              >
+              is remembered without a key, so after a
+              <strong style="color: #eef4f0; font-weight: 600">configuration change</strong> it
+              points to a node that is gone.
+            </p>
+            <p style="margin: 0">
+              I request focus again when the sheet enters composition. It is 4 lines and keeps the
+              draft. All 23 tests pass.
+            </p>
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                border: 1px solid #1b2422;
+                background: #070a09;
+              "
+            >
+              <code
+                style="
+                  flex: 1;
+                  min-width: 0;
+                  padding: 0 12px;
+                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-size: 12px;
+                  line-height: 20px;
+                  overflow-wrap: anywhere;
+                "
+                >LaunchedEffect(Unit) { focus.requestFocus() }</code
+              >
+              <button
+                type="button"
+                aria-label="Copy code"
+                style="
+                  flex: none;
+                  width: 44px;
+                  height: 44px;
+                  border: 0;
+                  background: transparent;
+                  color: #7c8c86;
+                  display: grid;
+                  place-items: center;
+                "
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                  aria-hidden="true"
+                >
+                  <rect x="5" y="5" width="9" height="9"></rect>
+                  <path d="M11 5V2H2v9h3"></path>
+                </svg>
+              </button>
+            </div>
+            <sc-for list="{{ sent }}" as="msg" hint-placeholder-count="0">
+              <div
+                style="
+                  align-self: flex-end;
+                  max-width: 320px;
+                  display: flex;
+                  flex-direction: column;
+                  align-items: flex-end;
+                  gap: 4px;
+                "
+              >
+                <span
+                  style="
+                    font-family: &quot;JetBrains Mono&quot;, monospace;
+                    font-size: 11px;
+                    line-height: 14px;
+                    color: #7c8c86;
+                  "
+                  >now You</span
+                >
+                <div
+                  style="
+                    padding: 10px 12px;
+                    border: 1px solid #3a3220;
+                    border-radius: 6px;
+                    background: #17160f;
+                    color: #eef4f0;
+                    overflow-wrap: anywhere;
+                  "
+                >
+                  {{ msg }}
+                </div>
+              </div>
+            </sc-for>
+            <sc-if value="{{ working }}" hint-placeholder-val="{{ false }}">
+              <div
+                role="status"
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 12px;
+                  font-size: 13px;
+                  color: #e8a13a;
+                "
+              >
+                <span
+                  aria-hidden="true"
+                  style="width: 40px; height: 3px; overflow: hidden; background: #7a581f"
+                  ><span
+                    class="fuse-light"
+                    style="
+                      display: flex;
+                      justify-content: flex-end;
+                      width: 100%;
+                      height: 3px;
+                      animation: fuse-sweep 0.9s ease-in-out infinite alternate;
+                    "
+                    ><span style="width: 14px; height: 3px; background: #ffd391"></span></span
+                ></span>
+                Working…
+              </div>
+            </sc-if>
+          </div>
+        </div>
+
+        <sc-if value="{{ asking }}" hint-placeholder-val="{{ true }}">
+          <section
+            aria-label="Open question"
+            style="
+              flex: none;
+              padding: 14px 16px 12px;
+              background: #0f1413;
+              border-top: 1px solid #2c3835;
+              display: flex;
+              flex-direction: column;
+              gap: 10px;
+            "
+          >
+            <h2
+              style="
+                margin: 0;
+                font-size: 15px;
+                line-height: 21px;
+                font-weight: 600;
+                color: #eef4f0;
+              "
+            >
+              Should the keyboard reopen when a notification closed the bar?
+            </h2>
+            <div
+              style="
+                display: flex;
+                flex-direction: column;
+                border: 1px solid #2c3835;
+                border-radius: 2px;
+              "
+            >
+              <button
+                type="button"
+                onClick="{{ yes }}"
+                style="
+                  min-height: 48px;
+                  padding: 6px 12px;
+                  border: 0;
+                  background: transparent;
+                  color: #c4d0cb;
+                  font: inherit;
+                  font-size: 14px;
+                  line-height: 20px;
+                  text-align: left;
+                  display: flex;
+                  align-items: center;
+                  gap: 12px;
+                "
+              >
+                <span
+                  style="
+                    font-family: &quot;JetBrains Mono&quot;, monospace;
+                    font-size: 12px;
+                    color: #e8a13a;
+                  "
+                  >1</span
+                ><span style="flex: 1">Yes, reopen it with the draft</span>
+              </button>
+              <button
+                type="button"
+                onClick="{{ no }}"
+                style="
+                  min-height: 48px;
+                  padding: 6px 12px;
+                  border: 0;
+                  border-top: 1px solid #1b2422;
+                  background: transparent;
+                  color: #c4d0cb;
+                  font: inherit;
+                  font-size: 14px;
+                  line-height: 20px;
+                  text-align: left;
+                  display: flex;
+                  align-items: center;
+                  gap: 12px;
+                "
+              >
+                <span
+                  style="
+                    font-family: &quot;JetBrains Mono&quot;, monospace;
+                    font-size: 12px;
+                    color: #e8a13a;
+                  "
+                  >2</span
+                ><span style="flex: 1">No, keep the draft but stay closed</span>
+              </button>
+            </div>
+          </section>
+        </sc-if>
+
+        <sc-if value="{{ steersOpen }}" hint-placeholder-val="{{ false }}">
+          <div
+            style="
+              flex: none;
+              padding: 8px 12px 0;
+              display: flex;
+              gap: 8px;
+              overflow-x: auto;
+              scrollbar-width: none;
+              background: #0a0f0d;
+              border-top: 1px solid #1b2422;
+            "
+          >
+            <sc-for list="{{ steers }}" as="st" hint-placeholder-count="4"
+              ><button
+                type="button"
+                onClick="{{ st.send }}"
+                style="
+                  flex: none;
+                  height: 44px;
+                  padding: 0 14px;
+                  border: 1px solid #2c3835;
+                  border-radius: 6px;
+                  background: #0c100f;
+                  color: #c4d0cb;
+                  font: inherit;
+                  font-size: 13px;
+                "
+              >
+                {{ st.name }}
+              </button></sc-for
+            >
+          </div>
+        </sc-if>
+
+        <div
+          style="flex: none; padding: 8px 12px 32px; background: #0a0f0d; border-top: 1px solid {{ composerEdge }}"
+        >
+          <div
+            style="
+              height: 52px;
+              box-sizing: border-box;
+              display: flex;
+              align-items: center;
+              padding: 0 3px;
+              border: 1px solid #2c3835;
+              border-radius: 6px;
+              background: #070a09;
+            "
+          >
+            <button
+              type="button"
+              onClick="{{ toggleSteers }}"
+              aria-expanded="{{ steersOpen }}"
+              aria-label="Saved steers"
+              style="flex: none; width: 44px; height: 44px; border: 0; background: transparent; color: {{ steerInk }}; display: grid; place-items: center"
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M10 2 4 10h4l-1 6 6-8H9z"></path>
+              </svg>
+            </button>
+            <label
+              for="msg"
+              style="
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                overflow: hidden;
+                clip-path: inset(50%);
+              "
+              >Message to the agent</label
+            >
+            <input
+              id="msg"
+              type="text"
+              value="{{ text }}"
+              onChange="{{ type }}"
+              placeholder="{{ hint }}"
+              style="
+                flex: 1;
+                min-width: 0;
+                height: 44px;
+                padding: 0 6px;
+                border: 0;
+                background: transparent;
+                color: #eef4f0;
+                font: inherit;
+                font-size: 16px;
+              "
+            />
+            <button
+              type="button"
+              aria-label="Attach"
+              style="
+                flex: none;
+                width: 44px;
+                height: 44px;
+                border: 0;
+                background: transparent;
+                color: #9aa8a2;
+                display: grid;
+                place-items: center;
+              "
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                aria-hidden="true"
+              >
+                <path
+                  d="M14.5 8.2 8.7 14a3.3 3.3 0 0 1-4.7-4.7l6-6a2.2 2.2 0 0 1 3.1 3.1l-5.9 5.9a1.1 1.1 0 0 1-1.6-1.6l5.3-5.2"
+                ></path>
+              </svg>
+            </button>
+            <sc-if value="{{ showStop }}" hint-placeholder-val="{{ false }}"
+              ><button
+                type="button"
+                onClick="{{ stop }}"
+                aria-label="Stop the agent"
+                style="
+                  flex: none;
+                  width: 44px;
+                  height: 44px;
+                  border: 0;
+                  background: transparent;
+                  color: #eef4f0;
+                  display: grid;
+                  place-items: center;
+                "
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  aria-hidden="true"
+                >
+                  <rect x="2.5" y="2.5" width="11" height="11"></rect>
+                </svg></button
+            ></sc-if>
+            <sc-if value="{{ typed }}" hint-placeholder-val="{{ false }}"
+              ><button
+                type="button"
+                onClick="{{ send }}"
+                style="
+                  flex: none;
+                  width: 64px;
+                  height: 44px;
+                  border: 0;
+                  border-radius: 3px;
+                  background: #e8a13a;
+                  color: #0a0d0c;
+                  font: inherit;
+                  font-size: 13px;
+                  font-weight: 600;
+                "
+              >
+                Send
+              </button></sc-if
+            >
+            <sc-if value="{{ empty }}" hint-placeholder-val="{{ true }}"
+              ><button
+                type="button"
+                aria-label="Hold to speak, slide up to lock"
+                style="
+                  flex: none;
+                  width: 48px;
+                  height: 44px;
+                  border: 0;
+                  border-radius: 3px;
+                  background: #e8a13a;
+                  color: #0a0d0c;
+                  display: grid;
+                  place-items: center;
+                "
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 18 18"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <rect x="6.5" y="1.8" width="5" height="8.6" rx="2.5"></rect>
+                  <path d="M3.5 8.5a5.5 5.5 0 0 0 11 0M9 14v2.5"></path>
+                </svg></button
+            ></sc-if>
+          </div>
+        </div>
+      </div>
+    </x-dc>
+    <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+      class Component extends DCLogic {
+        constructor(props) {
+          super(props);
+          this.state = { text: '', sent: [], mode: 'asking', steers: false };
+        }
+        renderVals() {
+          const s = this.state;
+          const say = (words) => this.setState({ sent: [...s.sent, words], mode: 'working', text: '', steers: false });
+          const typed = s.text.trim() !== '';
+          const look = {
+            asking: { status: 'Blocked 48m', tone: '#f0686c', headGround: '#1d1011' },
+            working: { status: 'Working', tone: '#e8a13a', headGround: '#14130d' },
+            stopped: { status: 'Waiting', tone: '#9aa8a2', headGround: '#0a0f0d' },
+          }[s.mode];
+          return {
+            ...look,
+            sent: s.sent,
+            text: s.text,
+            type: (e) => this.setState({ text: e.target.value }),
+            typed, empty: !typed,
+            send: () => say(s.text.trim()),
+            asking: s.mode === 'asking', working: s.mode === 'working',
+            showStop: s.mode === 'working' && !typed,
+            stop: () => this.setState({ mode: 'stopped' }),
+            yes: () => say('Yes, reopen it with the draft'),
+            no: () => say('No, keep the draft but stay closed'),
+            hint: s.mode === 'asking' ? 'Or answer in words' : 'Message the agent',
+            steersOpen: s.steers,
+            toggleSteers: () => this.setState({ steers: !s.steers }),
+            steerInk: s.steers ? '#e8a13a' : '#9aa8a2',
+            composerEdge: s.steers ? 'transparent' : '#1b2422',
+            steers: ['commit & push', 'rebase', 'run tests', 'Edit steers'].map((name) => ({ name, send: name === 'Edit steers' ? () => {} : () => say(name) })),
+          };
+        }
+      }
+    </script>
+  </body>
+</html>

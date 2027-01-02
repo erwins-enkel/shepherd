@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Herd, needs you first</title>
+    <script src="./support.js"></script>
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+          rel="stylesheet"
+        />
+        <style>
+          body {
+            margin: 0;
+          }
+          a {
+            color: #c4d0cb;
+          }
+          a:hover {
+            color: #eef4f0;
+          }
+          @keyframes fuse-sweep {
+            from {
+              transform: translateX(calc(-100% + 14px));
+            }
+            to {
+              transform: translateX(0);
+            }
+          }
+          @media (prefers-reduced-motion: reduce) {
+            .fuse-light {
+              animation: none !important;
+            }
+          }
+        </style>
+      </helmet>
+      <div
+        style="
+          width: 412px;
+          height: 915px;
+          box-sizing: border-box;
+          position: relative;
+          overflow: hidden;
+          display: flex;
+          flex-direction: column;
+          background: #0a0d0c;
+          color: #c4d0cb;
+          font-family: Inter, system-ui, sans-serif;
+          font-size: 13px;
+          font-variant-numeric: tabular-nums;
+          padding-top: 40px;
+        "
+      >
+        <div style="flex: none; background: #0a0f0d">
+          <div
+            style="
+              height: 30px;
+              padding: 0 16px;
+              display: flex;
+              align-items: center;
+              gap: 16px;
+              font-family: &quot;JetBrains Mono&quot;, monospace;
+              font-size: 12px;
+              color: #eef4f0;
+            "
+          >
+            <span>7</span>
+            <span style="display: flex; align-items: center; gap: 5px"
+              ><span
+                role="img"
+                aria-label="Working"
+                style="width: 8px; height: 8px; border-radius: 50%; background: #e8a13a"
+              ></span
+              >{{ nWorking }}</span
+            >
+            <span style="display: flex; align-items: center; gap: 5px"
+              ><span
+                role="img"
+                aria-label="Idle"
+                style="width: 6px; height: 6px; border-radius: 50%; border: 1px dashed #7c8c86"
+              ></span
+              >1</span
+            >
+            <span style="display: flex; align-items: center; gap: 5px"
+              ><span role="img" aria-label="Blocked" style="color: #e5484d; font-weight: 500"
+                >!</span
+              >{{ nBlocked }}</span
+            >
+            <span style="display: flex; align-items: center; gap: 4px"
+              ><svg
+                width="10"
+                height="10"
+                viewBox="0 0 10 10"
+                fill="none"
+                stroke="#5ad19a"
+                stroke-width="1.6"
+                role="img"
+                aria-label="Ready"
+              >
+                <path d="M1.5 5.2 4 7.7 8.5 2.5"></path></svg
+              >{{ nReady }}</span
+            >
+            <span
+              aria-label="5-hour usage window 38 percent"
+              style="margin-left: auto; display: flex; gap: 6px"
+              ><span style="color: #7c8c86">5h</span>38%</span
+            >
+          </div>
+          <div style="height: 2px; background: #1b2422" aria-hidden="true">
+            <div style="width: 38%; height: 2px; background: #7c8c86"></div>
+          </div>
+        </div>
+
+        <div
+          style="
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            scrollbar-width: none;
+            background: #0f1413;
+            padding-bottom: 76px;
+          "
+        >
+          <h1
+            style="
+              margin: 0;
+              height: 48px;
+              padding: 0 16px;
+              display: flex;
+              align-items: center;
+              font-size: 15px;
+              font-weight: 600;
+              color: #eef4f0;
+            "
+          >
+            {{ title }}
+          </h1>
+
+          <sc-if value="{{ question }}" hint-placeholder-val="{{ true }}">
+            <section
+              style="
+                border-top: 1px solid #1b2422;
+                background: #1a1011;
+                padding: 12px 16px 14px;
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+              "
+            >
+              <a href="Chat.dc.html" style="display: flex; gap: 12px; text-decoration: none">
+                <span
+                  style="
+                    flex: none;
+                    margin-top: 5px;
+                    width: 10px;
+                    height: 10px;
+                    border-radius: 50%;
+                    background: #e5484d;
+                    box-shadow: 0 0 0 4px rgba(229, 72, 77, 0.22);
+                  "
+                  role="img"
+                  aria-label="Blocked"
+                ></span>
+                <span
+                  style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px"
+                >
+                  <span
+                    style="
+                      display: flex;
+                      gap: 12px;
+                      font-family: &quot;JetBrains Mono&quot;, monospace;
+                      font-size: 12px;
+                      line-height: 20px;
+                      color: #a9b5b0;
+                    "
+                    ><span style="flex: 1">shepherd · TASK-412</span><span>48m</span></span
+                  >
+                  <span
+                    style="
+                      font-size: 15px;
+                      line-height: 21px;
+                      font-weight: 500;
+                      color: #eef4f0;
+                      text-wrap: pretty;
+                    "
+                    >Should the keyboard reopen when a notification closed the bar?</span
+                  >
+                </span>
+              </a>
+              <div style="display: flex; flex-direction: column; gap: 8px; padding-left: 22px">
+                <button
+                  type="button"
+                  onClick="{{ answer }}"
+                  style="
+                    min-height: 44px;
+                    padding: 0 12px;
+                    border: 1px solid #5a3436;
+                    border-radius: 2px;
+                    background: transparent;
+                    color: #eef4f0;
+                    font: inherit;
+                    font-size: 14px;
+                    text-align: left;
+                  "
+                >
+                  Yes, reopen it with the draft
+                </button>
+                <button
+                  type="button"
+                  onClick="{{ answer }}"
+                  style="
+                    min-height: 44px;
+                    padding: 0 12px;
+                    border: 1px solid #5a3436;
+                    border-radius: 2px;
+                    background: transparent;
+                    color: #eef4f0;
+                    font: inherit;
+                    font-size: 14px;
+                    text-align: left;
+                  "
+                >
+                  No, keep the draft but stay closed
+                </button>
+              </div>
+            </section>
+          </sc-if>
+
+          <sc-if value="{{ failed }}" hint-placeholder-val="{{ true }}">
+            <section
+              style="
+                border-top: 1px solid #1b2422;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                padding: 12px 16px;
+              "
+            >
+              <a
+                href="PullRequest.dc.html"
+                style="flex: 1; min-width: 0; display: flex; gap: 12px; text-decoration: none"
+              >
+                <span style="flex: none; width: 10px; padding-top: 6px"
+                  ><span
+                    role="img"
+                    aria-label="Waiting"
+                    style="
+                      display: block;
+                      width: 7px;
+                      height: 7px;
+                      border-radius: 50%;
+                      border: 1.5px solid #7c8c86;
+                    "
+                  ></span
+                ></span>
+                <span
+                  style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px"
+                >
+                  <span
+                    style="
+                      font-size: 15px;
+                      line-height: 20px;
+                      font-weight: 500;
+                      color: #eef4f0;
+                      white-space: nowrap;
+                      overflow: hidden;
+                      text-overflow: ellipsis;
+                    "
+                    >Export invoices as ZUGFeRD PDF</span
+                  >
+                  <span
+                    style="
+                      font-family: &quot;JetBrains Mono&quot;, monospace;
+                      font-size: 12px;
+                      line-height: 16px;
+                      color: #9aa8a2;
+                    "
+                    >invoice-api · <span style="color: #f0686c">CI failed</span></span
+                  >
+                </span>
+              </a>
+              <button
+                type="button"
+                onClick="{{ fix }}"
+                style="
+                  flex: none;
+                  height: 44px;
+                  padding: 0 16px;
+                  border: 1px solid #2c3835;
+                  border-radius: 2px;
+                  background: transparent;
+                  color: #eef4f0;
+                  font: inherit;
+                  font-size: 13px;
+                  font-weight: 500;
+                "
+              >
+                Fix CI
+              </button>
+            </section>
+          </sc-if>
+
+          <sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}">
+            <section
+              style="
+                border-top: 1px solid #1b2422;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                padding: 12px 16px;
+              "
+            >
+              <a
+                href="PullRequest.dc.html"
+                style="flex: 1; min-width: 0; display: flex; gap: 12px; text-decoration: none"
+              >
+                <span style="flex: none; width: 10px; padding-top: 4px"
+                  ><svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 12 12"
+                    fill="none"
+                    stroke="#5ad19a"
+                    stroke-width="2"
+                    role="img"
+                    aria-label="Ready"
+                  >
+                    <path d="M1.5 6.5 4.5 9.5 10.5 2.5"></path></svg
+                ></span>
+                <span
+                  style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px"
+                >
+                  <span
+                    style="
+                      font-size: 15px;
+                      line-height: 20px;
+                      font-weight: 500;
+                      color: #eef4f0;
+                      white-space: nowrap;
+                      overflow: hidden;
+                      text-overflow: ellipsis;
+                    "
+                    >Merge queue badge on the herd row</span
+                  >
+                  <span
+                    style="
+                      font-family: &quot;JetBrains Mono&quot;, monospace;
+                      font-size: 12px;
+                      line-height: 16px;
+                      color: #9aa8a2;
+                    "
+                    >shepherd · <span style="color: #5ad19a">PR #4876</span></span
+                  >
+                </span>
+              </a>
+              <button
+                type="button"
+                onClick="{{ merge }}"
+                style="
+                  flex: none;
+                  height: 44px;
+                  padding: 0 16px;
+                  border: 1px solid #2c3835;
+                  border-radius: 2px;
+                  background: transparent;
+                  color: #eef4f0;
+                  font: inherit;
+                  font-size: 13px;
+                  font-weight: 500;
+                "
+              >
+                Merge
+              </button>
+            </section>
+          </sc-if>
+
+          <h2
+            style="
+              margin: 0;
+              height: 40px;
+              padding: 0 16px;
+              display: flex;
+              align-items: center;
+              border-top: 1px solid #2c3835;
+              background: #0c100f;
+              font-size: 12px;
+              font-weight: 500;
+              color: #9aa8a2;
+            "
+          >
+            Working on their own
+          </h2>
+          <sc-for list="{{ rows }}" as="r" hint-placeholder-count="4">
+            <a
+              href="Chat.dc.html"
+              style="
+                position: relative;
+                height: 48px;
+                box-sizing: border-box;
+                padding: 0 16px;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                border-top: 1px solid #1b2422;
+                text-decoration: none;
+              "
+            >
+              <span
+                style="flex: 1; min-width: 0; font-size: 14px; color: {{ r.ink }}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis"
+                >{{ r.name }}</span
+              >
+              <span
+                style="
+                  flex: none;
+                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-size: 12px;
+                  color: #9aa8a2;
+                "
+                >{{ r.time }}</span
+              >
+              <sc-if value="{{ r.fuse }}" hint-placeholder-val="{{ true }}">
+                <span
+                  aria-hidden="true"
+                  style="
+                    position: absolute;
+                    left: 0;
+                    right: 0;
+                    bottom: 0;
+                    height: 2px;
+                    background: #1b2422;
+                  "
+                  ><span
+                    style="display: block; width: {{ r.fuse }}; height: 2px; overflow: hidden; background: #7a581f"
+                    ><span
+                      class="fuse-light"
+                      style="display: flex; justify-content: flex-end; width: 100%; height: 2px; animation: fuse-sweep {{ r.tempo }} ease-in-out infinite alternate"
+                      ><span
+                        style="width: 14px; height: 2px; background: #ffd391"
+                      ></span></span></span
+                ></span>
+              </sc-if>
+            </a>
+          </sc-for>
+        </div>
+
+        <div style="position: absolute; right: 16px; bottom: 92px; display: flex; gap: 10px">
+          <button
+            type="button"
+            aria-label="Search and commands"
+            style="
+              width: 48px;
+              height: 48px;
+              border: 1px solid #2c3835;
+              border-radius: 2px;
+              background: #0f1413;
+              color: #eef4f0;
+              display: grid;
+              place-items: center;
+            "
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 18 18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              aria-hidden="true"
+            >
+              <circle cx="7.5" cy="7.5" r="5"></circle>
+              <path d="M11.2 11.2 16 16"></path>
+            </svg>
+          </button>
+          <a
+            href="NewTask.dc.html"
+            style="
+              height: 48px;
+              padding: 0 20px;
+              border-radius: 2px;
+              background: #e8a13a;
+              color: #0a0d0c;
+              display: flex;
+              align-items: center;
+              gap: 10px;
+              text-decoration: none;
+              font-size: 13px;
+              font-weight: 600;
+              letter-spacing: 0.1em;
+              text-transform: uppercase;
+            "
+            ><svg
+              width="13"
+              height="13"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <path d="M8 2v12M2 8h12"></path></svg
+            >New</a
+          >
+        </div>
+
+        <nav
+          aria-label="Views"
+          style="
+            flex: none;
+            height: 80px;
+            box-sizing: border-box;
+            padding-bottom: 24px;
+            display: flex;
+            background: #0f1413;
+            border-top: 1px solid #1b2422;
+            font-size: 13px;
+          "
+        >
+          <a
+            href="Next.dc.html"
+            style="
+              flex: 1;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              gap: 6px;
+              text-decoration: none;
+              color: #7c8c86;
+              border-top: 2px solid transparent;
+            "
+            >Next<span style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 11px"
+              >4</span
+            ></a
+          >
+          <a
+            href="#top"
+            aria-current="page"
+            style="
+              flex: 1;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              text-decoration: none;
+              color: #e8a13a;
+              background: #0a0d0c;
+              border-top: 2px solid #e8a13a;
+            "
+            >Herd</a
+          >
+          <a
+            href="Repos.dc.html"
+            style="
+              flex: 1;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              text-decoration: none;
+              color: #c4d0cb;
+              border-left: 1px solid #1b2422;
+              border-top: 2px solid transparent;
+            "
+            >Repos</a
+          >
+          <a
+            href="Menu.dc.html"
+            style="
+              flex: 1;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              text-decoration: none;
+              color: #c4d0cb;
+              border-top: 2px solid transparent;
+            "
+            >Menu</a
+          >
+        </nav>
+      </div>
+    </x-dc>
+    <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+      class Component extends DCLogic {
+        constructor(props) { super(props); this.state = { q: true, f: true, r: true }; }
+        renderVals() {
+          const s = this.state;
+          const open = [s.q, s.f, s.r].filter(Boolean).length;
+          const live = (name, time, fuse, tempo) => ({ name, time, fuse, tempo, ink: '#c4d0cb' });
+          const rows = [
+            ...(s.q ? [] : [live('Android command bar loses focus after rotate', 'now', '100%', '0.9s')]),
+            ...(s.f ? [] : [live('Export invoices as ZUGFeRD PDF', 'now', '100%', '0.9s')]),
+            live('Usage gauge jumps after resume', '4m', '98%', '1.4s'),
+            live('Retry webhook deliveries with backoff', '9m', '61%', '2.8s'),
+            live('Cluster markers by zoom level', '22m', '92%', '0.9s'),
+            { name: 'Offline tiles for the last viewed area', time: 'idle 6h', fuse: '', ink: '#9aa8a2' },
+          ];
+          return {
+            question: s.q, failed: s.f, ready: s.r, rows,
+            title: open ? `${open} ${open === 1 ? 'needs' : 'need'} you` : 'Nothing needs you',
+            nWorking: 3 + (s.q ? 0 : 1) + (s.f ? 0 : 1), nBlocked: s.q ? 1 : 0, nReady: s.r ? 1 : 0,
+            answer: () => this.setState({ q: false }), fix: () => this.setState({ f: false }), merge: () => this.setState({ r: false }),
+          };
+        }
+      }
+    </script>
+  </body>
+</html>

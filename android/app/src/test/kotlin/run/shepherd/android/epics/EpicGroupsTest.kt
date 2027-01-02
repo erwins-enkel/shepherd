@@ -63,11 +63,12 @@ class EpicGroupsTest {
     @Test
     fun `a child's session is shown once, under its epic`() {
         val all = sections(HerdData(listOf(member("s-189", 189), other)))
-        assertEquals(listOf(listOf("s-189"), listOf("other")), all.map { it.ids() })
+        // What works on its own comes before the epics.
+        assertEquals(listOf(listOf("other"), listOf("s-189")), all.map { it.ids() })
         val group = all.epics().single()
         assertEquals(calendar, group.group.key)
         assertEquals(189, group.rows.single().chain?.number)
-        assertNull(all.last().rows.single().chain)
+        assertNull(all.first().rows.single().chain)
     }
 
     @Test

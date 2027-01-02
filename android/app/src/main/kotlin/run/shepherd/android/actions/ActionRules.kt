@@ -113,13 +113,14 @@ object ActionRules {
     /** Also null where the server never merges on its own (`sessionFullAuto` in src/full-auto.ts). */
     fun autoMerge(at: ActionSituation, repo: RepoConfig?): Switch? {
         val session = at.session
-        val never =
-            session.epicParent != null ||
-                MergeRowRules.epicBranch.matches(session.baseBranch) ||
-                (session.agentProvider == AgentProvider.codex && !session.isolated) ||
-                repo?.draftMode == true
-        return if (automatic(at) && !never) switch(at, session.autoMergeEnabled, repo?.autoMergeEnabled) else null
+        return if (automatic(at) && !neverMerges(session, repo)) switch(at, session.autoMergeEnabled, repo?.autoMergeEnabled) else null
     }
+
+    /** The server never merges such a session on its own, whatever its switch says. */
+    fun neverMerges(session: Session, repo: RepoConfig?): Boolean =
+        MergeRowRules.epicChild(session) ||
+            (session.agentProvider == AgentProvider.codex && !session.isolated) ||
+            repo?.draftMode == true
 
     private fun switch(at: ActionSituation, own: Boolean?, repo: Boolean?) =
         Switch(own ?: repo, inherited = own == null, untold = own == null && at.session.host != null)

@@ -74,6 +74,10 @@ tasks.withType<Test>().configureEach {
     val design = rootDir.resolve("../DESIGN.json")
     inputs.files(design, rootDir.resolve("../DESIGN.md")).withPathSensitivity(PathSensitivity.NONE)
     systemProperty("shepherd.design", design.path)
+    // HoldsTest compares the classes of holds with the web app's.
+    val lib = rootDir.resolve("../ui/src/lib")
+    inputs.files(lib.resolve("hold.ts"), lib.resolve("auto-merge-banner.ts")).withPathSensitivity(PathSensitivity.NONE)
+    systemProperty("shepherd.ui.lib", lib.path)
 }
 
 // The push connector asks for the server edition of Tink; Android has its own.

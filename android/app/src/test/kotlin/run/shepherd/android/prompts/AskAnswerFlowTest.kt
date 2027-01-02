@@ -146,4 +146,43 @@ class AskAnswerFlowTest {
         assertEquals(AnswerOutcome.Unverified to null, flow.warning(asks[0]) to flow.warning(asks[1]))
         assertEquals(listOf(asks[0]), flow.open(asks))
     }
+
+    private val single = PendingAsk("tu1", listOf(question("Which mode?", "Fast", "Safe")))
+
+    @Test
+    fun `an option tapped in the list is sent once, and the chat doesn't ask again meanwhile`() = runTest {
+        val held = CompletableDeferred<AnswerOutcome>()
+        outcome = { held.await() }
+        flow.prune(listOf(single))
+        assertNull(flow.presented)
+        launch { flow.choose(single, 1) }
+        runCurrent()
+        launch { flow.choose(single, 0) }
+        runCurrent()
+        assertEquals(listOf(listOf(RawAnswer("tu1", "0", listOf(1)))), sent)
+        flow.sync(listOf(single))
+        assertNull(flow.presented)
+        held.complete(AnswerOutcome.Delivered)
+        runCurrent()
+        flow.choose(single, 0)
+        assertEquals(1, sent.size)
+        assertEquals(Status("tu1", AnswerOutcome.Delivered), flow.status)
+    }
+
+    @Test
+    fun `an answer from the list that failed can be given again`() = runTest {
+        outcome = { AnswerOutcome.Stale }
+        flow.choose(single, 0)
+        assertEquals(AnswerOutcome.Stale, flow.warning(single))
+        flow.choose(single, 1)
+        assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun `the chat still opens the sheet of what the list only showed`() {
+        flow.prune(listOf(single))
+        flow.form(single)
+        flow.sync(listOf(single))
+        assertEquals("tu1", flow.presented)
+    }
 }

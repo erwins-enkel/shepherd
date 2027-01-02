@@ -10933,5 +10933,14 @@
   "android_newtask_filter_unread": "Your issue filter couldn't be loaded. All open issues are shown.",
   "android_newtask_command_cli": "Only {cli} knows {command}. Remove it from the prompt to choose another coding CLI.",
   "android_newtask_held_open": "Show held tasks",
-  "android_newtask_filter_repo_exception": "This repo's exception in your default issue filter hides its issues. Change it in the Next view under Filter › Per-repo exceptions."
+  "android_newtask_filter_repo_exception": "This repo's exception in your default issue filter hides its issues. Change it in the Next view under Filter › Per-repo exceptions.",
+  "android_needs_one": "1 needs you",
+  "android_needs_count": "{count} need you",
+  "android_needs_none": "Nothing needs you",
+  "android_needs_none_known": "Nothing known to need you",
+  "android_needs_unread": "Couldn't be checked completely: {names}",
+  "android_needs_unsure": "Some sessions are still being checked, or need a newer app.",
+  "android_needs_outside": "{count} more outside this filter. Show all",
+  "android_herd_on_their_own": "Working on their own",
+  "android_herd_menu_settings": "Servers & settings"
 }

@@ -2,6 +2,7 @@ package run.shepherd.android.herd
 
 import java.io.Serializable
 import java.util.UUID
+import run.shepherd.android.api.models.RepoConfig
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.epics.EpicEntry
 import run.shepherd.android.epics.EpicKey
@@ -19,6 +20,8 @@ data class HerdSource(
     val instance: String?,
     val feed: FeedState,
     val epics: Map<EpicKey, EpicEntry> = emptyMap(),
+    /** What its repositories decide for their sessions, as [run.shepherd.android.repo.RepoDefaults.state]. */
+    val defaults: Map<String, RepoConfig?> = emptyMap(),
 )
 
 /** One row before it is a card. */

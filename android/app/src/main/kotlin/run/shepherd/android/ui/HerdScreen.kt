@@ -351,6 +351,7 @@ fun HerdScreen(
                     }, onToggle = { section ->
                         when (section) {
                             is HerdSection.Stage -> model.toggle(section.stage)
+                            is HerdSection.Working -> Unit
                             is HerdSection.Epic -> model.toggle(section.epic)
                             is HerdSection.Repo -> model.toggleRepo(section.name)
                         }
@@ -724,6 +725,7 @@ private fun LazyListScope.content(
                 val key =
                     when (section) {
                         is HerdSection.Stage -> "stage ${section.stage}"
+                        is HerdSection.Working -> "working"
                         is HerdSection.Repo -> "repo ${section.name}"
                         is HerdSection.Epic -> continue
                     }
@@ -751,6 +753,7 @@ private fun SectionHeading(section: HerdSection, modifier: Modifier, onToggle: (
     val title =
         when (section) {
             is HerdSection.Stage -> section.heading?.let { text(it) } ?: return
+            is HerdSection.Working -> text(section.heading)
             is HerdSection.Repo -> section.name
             is HerdSection.Epic -> return
         }

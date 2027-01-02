@@ -10933,5 +10933,14 @@
   "android_newtask_filter_unread": "Dein Issue-Filter konnte nicht geladen werden. Es werden alle offenen Issues angezeigt.",
   "android_newtask_command_cli": "Nur {cli} kennt {command}. Entferne es aus dem Prompt, um eine andere Coding-CLI zu wählen.",
   "android_newtask_held_open": "Zurückgehaltene Aufgaben anzeigen",
-  "android_newtask_filter_repo_exception": "Die Ausnahme für dieses Repo in deinem Standardfilter blendet seine Issues aus. Ändern kannst du sie in der Ansicht „Nächstes“ unter Filter › Ausnahmen pro Repo."
+  "android_newtask_filter_repo_exception": "Die Ausnahme für dieses Repo in deinem Standardfilter blendet seine Issues aus. Ändern kannst du sie in der Ansicht „Nächstes“ unter Filter › Ausnahmen pro Repo.",
+  "android_needs_one": "1 braucht dich",
+  "android_needs_count": "{count} brauchen dich",
+  "android_needs_none": "Nichts braucht dich",
+  "android_needs_none_known": "Soweit bekannt, braucht dich nichts",
+  "android_needs_unread": "Nicht vollständig geprüft: {names}",
+  "android_needs_unsure": "Einige Sitzungen werden noch geprüft oder brauchen eine neuere App.",
+  "android_needs_outside": "{count} weitere außerhalb dieses Filters. Alle anzeigen",
+  "android_herd_on_their_own": "Arbeiten selbstständig",
+  "android_herd_menu_settings": "Server & Einstellungen"
 }

@@ -47,7 +47,7 @@
   "dependencies": {
     "@floating-ui/dom": "^1.8.1",
     "@fontsource-variable/inter": "6.0.0",
-    "@fontsource/bagel-fat-one": "5.3.1",
+    "@fontsource/bagel-fat-one": "6.0.0",
     "@fontsource/jetbrains-mono": "6.0.0",
     "@pierre/diffs": "1.7.3",
     "@xterm/addon-fit": "^0.11.0",

@@ -25,7 +25,7 @@ fun color(tint: Tint): Color =
     when (tint) {
         Tint.Muted -> Palette.Muted
         Tint.Amber -> Palette.Amber
-        Tint.Red -> Palette.Red
+        Tint.Red -> Palette.RedText
         Tint.Green -> Palette.Green
         Tint.Blue -> Palette.Blue
         Tint.Bright -> Palette.Bright

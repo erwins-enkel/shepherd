@@ -107,7 +107,7 @@ private fun OverrideRow(repo: Repo, queues: ServerQueues, current: Boolean) {
             Line(listOfNotNull(repo.display, fork).joinToString(" · "), Palette.Muted, small = true)
             Line("$rule ▾", if (stored != null && enabled) Palette.Amber else Palette.Muted)
         }
-        DropdownMenu(open, { open = false }, containerColor = Palette.Panel2) {
+        DropdownMenu(open, { open = false }, containerColor = Palette.Sel) {
             Option(standard, stored == null) { pick(null) }
             for (option in RepoOverride.entries) Option(stringResource(option.label), option == known) { pick(option) }
         }

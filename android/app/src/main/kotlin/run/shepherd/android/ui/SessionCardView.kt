@@ -103,7 +103,7 @@ fun SessionCardView(
                 onRefresh()
                 true
             }
-    val background = if (opened) Palette.Panel2 else Palette.Panel
+    val background = if (opened) Palette.Sel else Palette.Panel
     Box(modifier) {
         Column(
             Modifier.fillMaxWidth()
@@ -171,7 +171,7 @@ fun SessionCardView(
                 fuse,
                 track = if (opened) Palette.LineBright else Palette.Line,
                 background,
-                Modifier.align(Alignment.BottomCenter).padding(horizontal = CornerRadius).fillMaxWidth().height(2.dp),
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp),
             )
         }
     }

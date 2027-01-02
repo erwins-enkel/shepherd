@@ -72,7 +72,7 @@ androidComponents.onVariants { variant ->
 tasks.withType<Test>().configureEach {
     // PaletteTest compares the theme with the design tokens.
     val design = rootDir.resolve("../DESIGN.json")
-    inputs.file(design).withPathSensitivity(PathSensitivity.NONE)
+    inputs.files(design, rootDir.resolve("../DESIGN.md")).withPathSensitivity(PathSensitivity.NONE)
     systemProperty("shepherd.design", design.path)
 }
 

@@ -146,7 +146,7 @@ fun AttachMenu(enabled: Boolean, onPicked: (List<PickedFile>) -> Unit) {
         ) {
             Text("+", Modifier.semantics { contentDescription = label })
         }
-        DropdownMenu(open, { open = false }, containerColor = Palette.Panel2) {
+        DropdownMenu(open, { open = false }, containerColor = Palette.Sel) {
             @Composable
             fun item(text: Int, enabled: Boolean = true, action: () -> Unit) =
                 DropdownMenuItem(

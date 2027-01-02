@@ -247,7 +247,7 @@ private fun MoreMenu(
     @Composable
     fun Item(text: String, enabled: Boolean = true, onClick: () -> Unit) =
         DropdownMenuItem(
-            text = { Text(text, color = if (enabled) Palette.Ink else Palette.Faint) },
+            text = { Text(text, color = if (enabled) Palette.Ink else Palette.Muted) },
             onClick = {
                 open = false
                 onClick()
@@ -258,7 +258,7 @@ private fun MoreMenu(
         TextButton({ open = true }) {
             Text("⋯", Modifier.semantics { contentDescription = label }, style = MaterialTheme.typography.titleLarge)
         }
-        DropdownMenu(open, { open = false }, containerColor = Palette.Panel2) {
+        DropdownMenu(open, { open = false }, containerColor = Palette.Sel) {
             if (kind != MergeKind.Merged && MergeRowRules.checksCleared(git) && at.criticOn != false)
                 Item(
                     stringResource(

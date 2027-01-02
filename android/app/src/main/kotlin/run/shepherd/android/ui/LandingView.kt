@@ -231,7 +231,7 @@ private fun LandingStep(step: LandingCard.Step) {
             LandingCard.Marker.Failed -> "✗" to Palette.Red
             LandingCard.Marker.Warning -> "!" to Palette.Amber
             LandingCard.Marker.Ready -> "●" to Palette.Green
-            LandingCard.Marker.Open -> "○" to Palette.Faint
+            LandingCard.Marker.Open -> "○" to Palette.Muted
         }
     Column(Modifier.semantics(mergeDescendants = true) {}) {
         Line(listOf("$sign ${text(step.label)}", text(step.value)).filter { it.isNotEmpty() }.joinToString(" · "), color, small = true)

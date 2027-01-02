@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import run.shepherd.android.R
 import run.shepherd.android.prompts.PromptAnswer
@@ -62,7 +61,7 @@ fun PromptCardView(answer: PromptAnswer, card: PromptCard?, openInBrowser: () ->
 /** Untrusted terminal text and plans: shown as they are, never as Markdown. */
 @Composable
 private fun TerminalText(text: String) = SelectionContainer {
-    Text(text, color = Palette.Bright, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+    Text(text, color = Palette.Bright, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

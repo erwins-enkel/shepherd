@@ -26,7 +26,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -64,8 +63,8 @@ private fun Content(content: ChatBlock.Content, onOpen: (String) -> Unit) {
         is ChatBlock.Preformatted ->
             Text(
                 content.text,
-                Modifier.fillMaxWidth().background(Palette.Panel2).horizontalScroll(rememberScrollState()).padding(8.dp),
-                fontFamily = FontFamily.Monospace,
+                Modifier.fillMaxWidth().background(Palette.Inset).horizontalScroll(rememberScrollState()).padding(8.dp),
+                fontFamily = Mono,
                 softWrap = false,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -100,7 +99,7 @@ private fun annotated(text: StyledText, onOpen: (String) -> Unit): AnnotatedStri
                         TextStyle.Italic -> addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, end)
                         TextStyle.Strike -> addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), start, end)
                         TextStyle.Code ->
-                            addStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = Palette.Panel2), start, end)
+                            addStyle(SpanStyle(fontFamily = Mono, background = Palette.Inset), start, end)
                         is TextStyle.Web -> addLink(link(style.url) { openLink(style.url) }, start, end)
                         is TextStyle.Session -> addLink(link(style.id) { onOpen(style.id) }, start, end)
                     }

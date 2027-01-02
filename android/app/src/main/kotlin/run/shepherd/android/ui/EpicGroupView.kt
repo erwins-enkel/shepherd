@@ -241,7 +241,7 @@ fun StateDot(child: EpicChild) {
             child.isMerged -> Palette.Blue
             child.isInFlight -> Palette.Amber
             child.isReady -> Palette.Green
-            else -> Palette.Faint
+            else -> Palette.Muted
         }
     Box(Modifier.size(8.dp).background(color, CircleShape))
 }

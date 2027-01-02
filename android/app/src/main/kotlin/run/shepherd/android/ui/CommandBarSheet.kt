@@ -202,7 +202,7 @@ private fun ResultRow(row: CommandRow, first: Boolean, pinned: Boolean, enabled:
     val shape = MaterialTheme.shapes.small
     Row(
         Modifier.fillMaxWidth()
-            .background(if (first) Palette.Panel2 else Palette.Panel, shape)
+            .background(if (first) Palette.Sel else Palette.Panel, shape)
             .border(1.dp, if (first) Palette.Amber else Palette.Line, shape)
             .clip(shape)
             .combinedClickable(enabled = enabled, onLongClick = onPin, onClick = onRun)

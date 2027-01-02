@@ -37,7 +37,7 @@ export const { getStaticPaths, GET } = await OGImageRoute({
     bgGradient: [BG, BG_AMBER_TINT],
     border: { color: AMBER, width: 12, side: "inline-start" },
     padding: 80,
-    fonts: [`${FONTS}-400-normal.woff`, `${FONTS}-700-normal.woff`],
+    fonts: [`${FONTS}-400-normal.woff2`, `${FONTS}-700-normal.woff2`],
     font: {
       title: { families: ["Space Grotesk"], weight: "Bold", color: INK_BRIGHT, size: 72, lineHeight: 1.1 },
       description: { families: ["Space Grotesk"], weight: "Normal", color: INK, size: 34, lineHeight: 1.35 },
